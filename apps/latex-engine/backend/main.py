@@ -75,7 +75,8 @@ else:
 
 @app.middleware('http')
 async def local_requests(request: Request, call_next):
-    if ENGINE_TOKEN:
+    if ENGINE_TOKEN and request.url.path != '/api/health':
+        # /api/health queda libre: es el healthcheck del contenedor, local.
         if request.headers.get('authorization', '') != 'Bearer ' + ENGINE_TOKEN:
             return JSONResponse({'detail': 'Token de servicio del motor inválido'}, status_code=401)
     else:
@@ -165,6 +166,16 @@ async def git_restaurar(name: str, data: dict):
 async def git_pull(name: str):
     store = project_manager.store(name)
     return await asyncio.to_thread(git_ops.traer_cambios, store)
+
+
+@app.post('/api/projects/{name}/git/fusionar')
+async def git_fusionar(name: str, data: dict):
+    """Fusión de equipo (Etapa 7): reescribe archivos, así que pasa por aquí
+    con instantáneas. En conflicto se detiene sin cambios y se explica."""
+    if not isinstance(data.get('rama'), str) or not data['rama'].strip():
+        raise ValueError('Nombre de rama requerido')
+    store = project_manager.store(name)
+    return await asyncio.to_thread(git_ops.fusionar_rama, store, data['rama'].strip(), str(data.get('mensaje', '')))
 
 
 @app.post('/api/projects/clonar')

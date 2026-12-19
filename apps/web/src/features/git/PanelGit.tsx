@@ -55,8 +55,11 @@ export default function PanelGit(props: { nombre: string }) {
   const [politica, setPolitica] = useState('apagado');
   const [aviso, setAviso] = useState<{ texto: string; tipo: 'error' | 'ok' } | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [seccion, setSeccion] = useState<'historial' | 'ramas' | 'remoto'>('historial');
+  const [seccion, setSeccion] = useState<'historial' | 'ramas' | 'remoto' | 'equipo'>('historial');
   const [comparacion, setComparacion] = useState<{ ruta: string; inserciones: number; borrados: number }[] | null>(null);
+  const [miembros, setMiembros] = useState<Array<{ correo: string; nombre: string; rol: string }>>([]);
+  const [miRol, setMiRol] = useState<string | null>(null);
+  const [miembrosEquipo, setMiembrosEquipo] = useState<string[]>([]);
 
   async function cargar() {
     try {
@@ -72,6 +75,10 @@ export default function PanelGit(props: { nombre: string }) {
       setBitacora(datos.bitacora);
       const lista = await api<{ proyectos: Array<{ nombre: string; auto_commit: string }> }>('/api/proyectos');
       setPolitica(lista.proyectos.find((p) => p.nombre === nombre)?.auto_commit ?? 'apagado');
+      const equipo = await api<{ miembros: Array<{ correo: string; nombre: string; rol: string }>; mi_rol: string | null }>(`/api/equipo/${proyectoCod}`).catch(() => ({ miembros: [], mi_rol: null }));
+      setMiembros(equipo.miembros);
+      setMiRol(equipo.mi_rol);
+      setMiembrosEquipo(datos.ramas.filter((r) => r.startsWith('equipo/')));
     } catch (error) {
       setAviso({ texto: error instanceof Error ? error.message : 'No se pudo cargar Git', tipo: 'error' });
     }
@@ -105,6 +112,12 @@ export default function PanelGit(props: { nombre: string }) {
     const mensaje = prompt(titulo);
     return mensaje?.trim() || null;
   }
+
+  async function fusionarRama(rama: string): Promise<Record<string, unknown> | null> {
+    return accion({ accion: 'fusionar_rama', rama });
+  }
+
+  void fusionarRama;
 
   return (
     <div className="mt-3">
@@ -153,7 +166,7 @@ export default function PanelGit(props: { nombre: string }) {
       {estado.activo ? (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            {(['historial', 'ramas', 'remoto'] as const).map((s) => (
+            {(['historial', 'ramas', 'remoto', 'equipo'] as const).map((s) => (
               <button
                 key={s}
                 onClick={() => setSeccion(s)}
@@ -329,6 +342,106 @@ export default function PanelGit(props: { nombre: string }) {
                     Clonar como proyecto nuevo
                   </button>
                 </form>
+              </div>
+            </div>
+          ) : null}
+
+          {seccion === 'equipo' ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">Miembros del proyecto</h4>
+                <ul className="mb-3 space-y-1 text-sm">
+                  {miembros.map((m) => (
+                    <li key={m.correo} className="flex items-center justify-between gap-2">
+                      <span className="text-navy-700 dark:text-white">{m.nombre || m.correo} · {m.correo}</span>
+                      <span className="text-xs text-gray-500 dark:text-white/60">{m.rol}</span>
+                    </li>
+                  ))}
+                  {miembros.length === 0 ? <li className="text-xs text-gray-500">Solo tú por ahora.</li> : null}
+                </ul>
+                {miRol === 'lider' ? (
+                  <form
+                    className="flex flex-wrap gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const datos = new FormData(e.currentTarget);
+                      api(`/api/equipo/${proyectoCod}`, {
+                        method: 'POST',
+                        body: JSON.stringify({ accion: 'agregar', correo: datos.get('correo'), rol: datos.get('rol') }),
+                      })
+                        .then(() => cargar())
+                        .catch((error) => setAviso({ texto: error instanceof Error ? error.message : 'Falló', tipo: 'error' }));
+                    }}
+                  >
+                    <input name="correo" type="email" required placeholder="correo del integrante (cuenta de esta instalación)" className="h-9 flex-1 rounded-lg border bg-white/0 p-2 text-sm dark:bg-white/5 dark:text-white" />
+                    <select name="rol" className="h-9 rounded-lg border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white">
+                      <option value="miembro">Miembro</option>
+                      <option value="lider">Líder</option>
+                    </select>
+                    <button className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white">Agregar</button>
+                  </form>
+                ) : null}
+                <p className="mt-2 text-xs text-gray-500 dark:text-white/60">
+                  En modo distribuido, cada integrante clona el repositorio desde el remoto (GitHub, Gitea u otra
+                  instalación) y trabaja en su rama «equipo/…».
+                </p>
+              </div>
+              <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">Ramas de integrantes y fusión</h4>
+                <div className="mb-3 flex gap-2">
+                  <button
+                    onClick={() => accion({ accion: 'mi_rama' }, 'Rama propia creada.')}
+                    className="rounded-xl bg-brand-500 px-3 py-2 text-xs font-medium text-white"
+                  >
+                    Crear mi rama
+                  </button>
+                  <button
+                    onClick={() => {
+                      const rama = pedirMensaje('Cambiar a mi rama (equipo/…):');
+                      if (rama) accion({ accion: 'rama', rama, crear: !ramas.includes(rama) }, `Cambiado a ${rama}.`);
+                    }}
+                    className="rounded-xl border border-gray-300 px-3 py-2 text-xs text-navy-700 dark:border-white/20 dark:text-white"
+                  >
+                    Trabajar en una rama
+                  </button>
+                </div>
+                <ul className="space-y-1 text-sm">
+                  {miembrosEquipo.map((rama) => (
+                    <li key={rama} className="flex items-center justify-between gap-2">
+                      <code className="text-navy-700 dark:text-white/80">{rama}</code>
+                      <div className="flex gap-2 text-xs">
+                        <button
+                          onClick={() =>
+                            api<{ archivos: { ruta: string; inserciones: number; borrados: number }[] }>(`/api/git/${proyectoCod}`, {
+                              method: 'POST',
+                              body: JSON.stringify({ accion: 'comparar', rama }),
+                            })
+                              .then((r) => {
+                                setSeccion('ramas');
+                                setComparacion(r.archivos);
+                              })
+                              .catch(() => undefined)
+                          }
+                          className="text-brand-500 hover:underline"
+                        >
+                          comparar con main
+                        </button>
+                        {miRol === 'lider' || miRol === null ? (
+                          <button
+                            onClick={() => {
+                              if (!confirm(`¿Aprobar y fusionar ${rama} en ${estado.rama}? Se guardan instantáneas y queda en la bitácora.`)) return;
+                              accion({ accion: 'fusionar_rama', rama }, 'Fusión aprobada y realizada.');
+                            }}
+                            className="font-medium text-green-700 hover:underline"
+                          >
+                            aprobar y fusionar
+                          </button>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))}
+                  {miembrosEquipo.length === 0 ? <li className="text-xs text-gray-500">Sin ramas de integrantes todavía.</li> : null}
+                </ul>
               </div>
             </div>
           ) : null}

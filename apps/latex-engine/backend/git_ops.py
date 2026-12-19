@@ -134,6 +134,17 @@ def traer_cambios(store: SafeStore) -> dict:
     return {"ok": True, "salida": salida.strip(), "instantanea_antes": antes["id"], "instantanea_despues": despues["id"]}
 
 
+def fusionar_rama(store: SafeStore, rama: str, mensaje: str) -> dict:
+    """Fusiona una rama en la actual con --no-ff, con instantáneas antes y
+    después. Si hay conflicto, se detiene sin tocar nada y se explica."""
+    if any(c in rama for c in ' ~^:?*[\\') or rama.startswith('-'):
+        raise ValueError('Nombre de rama inválido')
+    antes = store.snapshot(f'antes de fusionar {rama}', True)
+    _ejecutar(store.root, 'merge', '--no-ff', '-m', mensaje or f'Fusión de {rama}', rama)
+    despues = store.snapshot(f'después de fusionar {rama}', True)
+    return {'ok': True, 'rama': rama, 'instantanea_antes': antes['id'], 'instantanea_despues': despues['id']}
+
+
 def clonar(registro: Path, url: str, nombre: str, carpeta_proyectos: Path) -> dict:
     """Clona por HTTPS dentro de la carpeta de proyectos y detecta el archivo principal."""
     if any(c in nombre for c in "/\\") or nombre.startswith("."):

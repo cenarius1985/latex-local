@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
+import { iniciarSync } from './sincronizar';
 
 const sql = postgres(process.env.DATABASE_URL!, { max: 2 });
 const RESPALDOS = process.env.LATEX_DATA_DIR ? join(process.env.LATEX_DATA_DIR, 'backups') : '/data/backups';
@@ -106,6 +107,7 @@ async function main(): Promise<void> {
   console.log('[worker] LaTeX Local en segundo plano');
   await sql`SELECT 1`; // falla rápido si la base no está lista
   await ciclo();
+  iniciarSync();
   setInterval(ciclo, 10 * 60 * 1000); // cada 10 minutos: política por_minutos y respaldo diario
 }
 

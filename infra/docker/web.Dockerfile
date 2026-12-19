@@ -32,14 +32,11 @@ COPY --from=construccion --chown=app:app /repo/apps/web/public ./apps/web/public
 COPY --from=construccion --chown=app:app /repo/apps/web/scripts ./scripts
 COPY --from=construccion --chown=app:app /repo/apps/web/migrations ./migrations
 COPY --from=construccion --chown=app:app /repo/node_modules/postgres ./node_modules/postgres
-# El worker usa la misma imagen: trae su código y tsx.
+# El worker y las migraciones usan el MISMO node_modules del workspace
+# (tsx, simple-git, postgres…): se copia completo para que ninguna
+# dependencia transitiva quede fuera.
 COPY --from=construccion --chown=app:app /repo/apps/worker ./apps/worker
-COPY --from=construccion --chown=app:app /repo/node_modules/tsx ./node_modules/tsx
-COPY --from=construccion --chown=app:app /repo/node_modules/esbuild ./node_modules/esbuild
-COPY --from=construccion --chown=app:app /repo/node_modules/@esbuild ./node_modules/@esbuild
-COPY --from=construccion --chown=app:app /repo/node_modules/simple-git ./node_modules/simple-git
-COPY --from=construccion --chown=app:app /repo/node_modules/get-tsconfig ./node_modules/get-tsconfig
-COPY --from=construccion --chown=app:app /repo/node_modules/resolve-pkg-maps ./node_modules/resolve-pkg-maps
+COPY --from=construccion --chown=app:app /repo/node_modules ./node_modules
 COPY infra/docker/iniciar-web.sh ./iniciar-web.sh
 RUN chmod +x ./iniciar-web.sh
 ENV NODE_ENV=production \

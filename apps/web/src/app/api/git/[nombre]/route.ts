@@ -121,6 +121,17 @@ export async function POST(request: Request, contexto: Contexto) {
       }
       case 'push':
         return NextResponse.json(await subir(proyecto, autor));
+      case 'fusionar_rama': {
+        // Fusión de equipo: reescribe archivos, pasa por el motor.
+        const respuesta = await engineFetch(`/api/projects/${encodeURIComponent(proyecto)}/git/fusionar`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rama: cuerpo.rama, mensaje: cuerpo.mensaje ?? `Fusión aprobada de ${cuerpo.rama}` }),
+        });
+        if (!respuesta.ok) throw new Error((await respuesta.json()).detail ?? 'La fusión falló');
+        await registrar(proyecto, autor, 'merge', String(cuerpo.rama), `fusión aprobada de ${cuerpo.rama}`, 'ok', {});
+        return NextResponse.json({ ok: true });
+      }
       case 'remoto':
         return NextResponse.json(await agregarRemoto(proyecto, String(cuerpo.url)));
       case 'clonar': {
