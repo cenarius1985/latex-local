@@ -1,17 +1,39 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
-import { consumir, registrarUso, verificarLimite, type MensajeChat } from '@/lib/ia';
+import { asistir, esErrorAsistente, type MensajeChat } from '@/lib/ia';
 import { errorEngine } from '@/lib/engine';
 
-/* Conversaciones del asistente por proyecto. El contexto dice qué archivos
-   se envían (consentimiento explícito en cada envío: envio_autorizado). */
+/* Conversaciones del asistente por proyecto. Quién contesta lo decide
+   asistir(): el proveedor elegido en el panel o, en automático, la cadena
+   principal → respaldo. Cada respuesta guarda qué proveedor la dio y con qué
+   carácter. El contexto dice qué archivos se envían (consentimiento explícito
+   en cada envío: envio_autorizado). */
 type Contexto = { params: Promise<{ proyecto: string }> };
+
+const SISTEMA =
+  'Eres un asistente de escritura académica dentro de LaTeX Local. Ayudas con LaTeX, redacción, estructura y bibliografía. ' +
+  'Respondes en español, con precisión y sin inventar referencias.';
 
 async function proyectoId(nombre: string): Promise<string> {
   const filas = await db<{ id: string }[]>`SELECT id FROM proyectos WHERE carpeta = ${nombre} LIMIT 1`;
   if (!filas.length) throw new Error('Proyecto no encontrado');
   return filas[0].id;
+}
+
+/** El identificador si es un UUID válido; si no, null (nunca llega a la base). */
+function uuid(valor: unknown): string | null {
+  return typeof valor === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor)
+    ? valor
+    : null;
+}
+
+async function mensajesDe(conversacionId: string) {
+  return db`
+    SELECT m.rol, m.contenido, m.envio_autorizado, m.creado_en, m.rol_usado, p.nombre AS proveedor
+    FROM mensajes_ia m LEFT JOIN proveedores_ia p ON p.id = m.proveedor_id
+    WHERE m.conversacion_id = ${conversacionId}::uuid ORDER BY m.creado_en
+  `;
 }
 
 export async function GET(_request: Request, contexto: Contexto) {
@@ -25,9 +47,7 @@ export async function GET(_request: Request, contexto: Contexto) {
       WHERE c.proyecto_id = ${id}::uuid ORDER BY c.actualizado_en DESC LIMIT 30
     `;
     const activa = conversaciones[0]?.id;
-    const mensajes = activa
-      ? await db`SELECT rol, contenido, creado_en FROM mensajes_ia WHERE conversacion_id = ${String(activa)}::uuid ORDER BY creado_en`
-      : [];
+    const mensajes = activa ? await mensajesDe(String(activa)) : [];
     return NextResponse.json({ conversaciones, activa: activa ?? null, mensajes });
   } catch (error) {
     return errorEngine(error);
@@ -46,104 +66,86 @@ export async function POST(request: Request, contexto: Contexto) {
     const accion = String(cuerpo.accion ?? 'enviar');
 
     if (accion === 'nueva') {
+      const proveedorId = uuid(cuerpo.proveedor_id);
+      if (proveedorId) {
+        const existe = await db`SELECT 1 FROM proveedores_ia WHERE id = ${proveedorId}::uuid LIMIT 1`;
+        if (!existe.length) return NextResponse.json({ detail: 'Proveedor no encontrado' }, { status: 404 });
+      }
       const [fila] = await db`
         INSERT INTO conversaciones_ia (proyecto_id, titulo, proveedor_id, modelo)
-        VALUES (${id}::uuid, ${String(cuerpo.titulo ?? 'Nueva conversación')},
-                ${cuerpo.proveedor_id ? String(cuerpo.proveedor_id) : null}, ${String(cuerpo.modelo ?? '')})
+        VALUES (${id}::uuid, ${String(cuerpo.titulo ?? 'Nueva conversación').slice(0, 120)},
+                ${proveedorId}, ${String(cuerpo.modelo ?? '').slice(0, 200)})
         RETURNING id
       `;
       return NextResponse.json({ ok: true, id: String(fila.id) });
     }
 
     if (accion === 'enviar') {
-      const conversacionId = String(cuerpo.conversacion_id ?? '');
+      const conversacionId = uuid(cuerpo.conversacion_id);
       const texto = String(cuerpo.texto ?? '').trim();
       if (!texto) return NextResponse.json({ detail: 'Escribe tu consulta' }, { status: 400 });
-      const [conversacion] = await db`
+      if (!conversacionId) return NextResponse.json({ detail: 'La conversación no existe' }, { status: 400 });
+      const [conversacion] = await db<{ id: string; proveedor_id: string | null; modelo: string }[]>`
         SELECT id, proveedor_id, modelo FROM conversaciones_ia
         WHERE id = ${conversacionId}::uuid AND proyecto_id = ${id}::uuid
       `;
-      if (!conversacion?.proveedor_id) {
-        return NextResponse.json({ detail: 'La conversación no tiene proveedor configurado' }, { status: 400 });
-      }
-      const [proveedor] = await db`
-        SELECT id, nombre, tipo, url_base, es_local, credencial_cifrado, modelo_predeterminado,
-               limite_mensual_usd, autorizado_para_documentos
-        FROM proveedores_ia WHERE id = ${String(conversacion.proveedor_id)}::uuid
-      `;
-      if (!proveedor) return NextResponse.json({ detail: 'El proveedor ya no existe' }, { status: 400 });
+      if (!conversacion) return NextResponse.json({ detail: 'La conversación no existe' }, { status: 400 });
 
-      const autorizado = Boolean(cuerpo.enviar_documento) && Boolean(proveedor.autorizado_para_documentos);
-      let contextoDocumento = '';
-      if (cuerpo.contexto) {
-        if (!autorizado) {
-          return NextResponse.json(
-            { detail: 'Para enviar fragmentos del documento, autoriza primero a este proveedor en Ajustes › Asistente de IA.' },
-            { status: 403 }
-          );
-        }
-        contextoDocumento = String(cuerpo.contexto).slice(0, 12000);
-      }
-
-      if (!(await verificarLimite(String(proveedor.id), proveedor.limite_mensual_usd ? String(proveedor.limite_mensual_usd) : null))) {
-        return NextResponse.json(
-          { detail: 'Se alcanzó el límite de gasto mensual de este proveedor. Súbelo en Ajustes o espera el próximo mes.' },
-          { status: 429 }
-        );
-      }
-
-      const historial = await db`
+      const contextoDocumento = String(cuerpo.contexto ?? '').slice(0, 12000);
+      const historial = await db<{ rol: MensajeChat['rol']; contenido: string }[]>`
         SELECT rol, contenido FROM mensajes_ia WHERE conversacion_id = ${conversacionId}::uuid
         ORDER BY creado_en DESC LIMIT 20
       `;
       const mensajes: MensajeChat[] = [
-        {
-          rol: 'sistema',
-          contenido:
-            'Eres un asistente de escritura académica dentro de LaTeX Local. Ayudas con LaTeX, redacción, estructura y bibliografía. Respondes en español, con precisión y sin inventar referencias.',
-        },
-        ...historial.reverse().map((m) => ({ rol: m.rol as MensajeChat['rol'], contenido: m.contenido })),
+        { rol: 'sistema', contenido: SISTEMA },
+        ...historial.reverse().map((m) => ({ rol: m.rol, contenido: m.contenido })),
         {
           rol: 'usuario',
           contenido: contextoDocumento ? `[Fragmento del documento]\n${contextoDocumento}\n\n[Consulta]\n${texto}` : texto,
         },
       ];
 
-      await db`INSERT INTO mensajes_ia (conversacion_id, rol, contenido, envio_autorizado)
-               VALUES (${conversacionId}::uuid, 'usuario', ${texto}, ${autorizado})`;
-      await db`UPDATE conversaciones_ia SET actualizado_en = now() WHERE id = ${conversacionId}::uuid`;
-
-      const { consumir } = await import('@/lib/ia');
-      const respuesta = await consumir(
-        {
-          id: String(proveedor.id),
-          nombre: proveedor.nombre,
-          tipo: proveedor.tipo,
-          url_base: proveedor.url_base,
-          es_local: proveedor.es_local,
-          credencial_cifrado: proveedor.credencial_cifrado ? String(proveedor.credencial_cifrado) : null,
-          modelo_predeterminado: proveedor.modelo_predeterminado,
-          limite_mensual_usd: proveedor.limite_mensual_usd ? String(proveedor.limite_mensual_usd) : null,
-          autorizado_para_documentos: Boolean(proveedor.autorizado_para_documentos),
-        },
+      // Sin proveedor autorizado para documentos, asistir() rechaza antes de
+      // enviar o guardar nada. La pregunta y la respuesta se guardan juntas:
+      // si el proveedor falla, la conversación queda como estaba.
+      const modeloPedidos = typeof cuerpo.modelo === 'string' ? cuerpo.modelo.trim() : '';
+      const resultado = await asistir({
+        proveedorId: uuid(cuerpo.proveedor_id) ?? uuid(conversacion.proveedor_id) ?? undefined,
+        conDocumento: Boolean(contextoDocumento),
         mensajes,
-        conversacion.modelo || undefined
-      );
-      await registrarUso(String(proveedor.id), respuesta);
-      await db`
-        INSERT INTO mensajes_ia (conversacion_id, rol, contenido, tokens_entrada, tokens_salida, costo_estimado_usd)
-        VALUES (${conversacionId}::uuid, 'asistente', ${respuesta.contenido}, ${respuesta.tokens_entrada},
-                ${respuesta.tokens_salida}, ${respuesta.costo_estimado_usd})
-      `;
-      const mensajesFinales = await db`
-        SELECT rol, contenido, envio_autorizado, creado_en FROM mensajes_ia
-        WHERE conversacion_id = ${conversacionId}::uuid ORDER BY creado_en
-      `;
-      return NextResponse.json({ ok: true, mensajes: mensajesFinales, tokens: { entrada: respuesta.tokens_entrada, salida: respuesta.tokens_salida } });
+        modelo: modeloPedidos || conversacion.modelo || undefined,
+      });
+      const respuesta = resultado.respuesta;
+      await db.begin(async (tx) => {
+        await tx`
+          INSERT INTO mensajes_ia (conversacion_id, rol, contenido, envio_autorizado)
+          VALUES (${conversacionId}::uuid, 'usuario', ${texto}, ${Boolean(contextoDocumento)})
+        `;
+        await tx`
+          INSERT INTO mensajes_ia
+            (conversacion_id, rol, contenido, tokens_entrada, tokens_salida, costo_estimado_usd, proveedor_id, rol_usado)
+          VALUES (${conversacionId}::uuid, 'asistente', ${respuesta.contenido}, ${respuesta.tokens_entrada},
+                  ${respuesta.tokens_salida}, ${respuesta.costo_estimado_usd}, ${resultado.proveedor.id}::uuid,
+                  ${resultado.rol_usado})
+        `;
+        await tx`UPDATE conversaciones_ia SET actualizado_en = now() WHERE id = ${conversacionId}::uuid`;
+      });
+
+      return NextResponse.json({
+        ok: true,
+        mensajes: await mensajesDe(conversacionId),
+        tokens: { entrada: respuesta.tokens_entrada, salida: respuesta.tokens_salida },
+        proveedor_usado: resultado.proveedor.nombre,
+        rol_usado: resultado.rol_usado,
+        por_respaldo: resultado.por_respaldo,
+      });
     }
 
     return NextResponse.json({ detail: 'Acción desconocida' }, { status: 400 });
   } catch (error) {
+    if (esErrorAsistente(error)) {
+      return NextResponse.json({ detail: error.message }, { status: error.estado });
+    }
     return errorEngine(error);
   }
 }

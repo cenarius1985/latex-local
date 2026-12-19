@@ -110,3 +110,22 @@ def test_api_has_inverse_route_and_validation(tmp_path,monkeypatch):
         assert client.post(url,json={'page':0,'x':0,'y':0,'pdf_revision':'0'*64}).status_code==400
         response=client.post(url,json={'page':1,'x':0,'y':0,'pdf_revision':'0'*64})
         assert response.status_code==409 and 'Compila una vez' in response.json()['detail']
+
+
+def test_api_locates_latest_pdf_when_revision_is_missing(compiled,monkeypatch):
+    # El doble clic en la web no siempre viaja con la revisión del PDF: entonces
+    # el endpoint debe responder con la línea del paquete más reciente.
+    store,request=compiled
+    import types
+    from fastapi.testclient import TestClient
+    import main
+    stub=types.SimpleNamespace(store=lambda name:store,get_config=lambda name:{'main_file':'main.tex'})
+    monkeypatch.setattr(main,'project_manager',stub)
+    with TestClient(main.app) as client:
+        url='/api/projects/Sync/synctex/inverse'
+        for revision in (None,'','missing'):
+            response=client.post(url,json={**request,'pdf_revision':revision})
+            assert response.status_code==200,response.text
+            assert response.json()['path']=='chapter.tex' and response.json()['line']==4
+        response=client.post(url,json={key:value for key,value in request.items() if key!='pdf_revision'})
+        assert response.status_code==200 and response.json()['path']=='chapter.tex'

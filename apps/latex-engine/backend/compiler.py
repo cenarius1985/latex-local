@@ -41,6 +41,25 @@ def diagnostics(log):
     return result[:100]
 
 
+def _diagnosticos_final(log, log_path=None):
+    """Diagnósticos del fracaso o del éxito, con resguardo para re-ejecuciones.
+
+    Cuando latexmk detecta que el error ya ocurrió en la corrida anterior no
+    vuelve a invocar pdflatex, así que su salida ya no trae líneas de error:
+    el detalle completo sigue en el main.log del directorio de compilación."""
+    resultado = [d for d in diagnostics(log) if d['severity'] == 'error']
+    if not resultado and log_path is not None and Path(log_path).is_file():
+        try:
+            contenido = Path(log_path).read_text(encoding='utf-8', errors='replace')
+            resultado = [d for d in diagnostics(contenido) if d['severity'] == 'error']
+        except OSError:
+            pass
+    if not resultado:
+        resultado = [dict(message='La compilación falló: revisa el registro completo.', severity='error')]
+    avisos = [d for d in diagnostics(log) if d['severity'] != 'error']
+    return (resultado + avisos)[:100]
+
+
 def _latexmk_plan(project_dir: Path, main_file: str, engine, mode):
     """Valida y arma el comando. Devuelve (store, main, build, command, env, output, built_pdf)."""
     if engine not in {'pdflatex', 'xelatex', 'lualatex', 'latex-dvips'} or mode not in {'final', 'draft'}:
@@ -75,7 +94,9 @@ def _finalize_compile(store, main_file, output, built_pdf, mode, revisions, succ
             log += '\nAviso: no se pudo conservar SyncTeX para este PDF: ' + str(error) + '\n'
     elif success:
         log += '\nModo borrador: el PDF final anterior se conserva.\n'
-    return CompileResult(success, log, str(output) if output.exists() else None, duration, diagnostics(log))
+    log_path = store.home / 'build' / Path(main_file).stem / (Path(main_file).stem + '.log')
+    return CompileResult(success, log, str(output) if output.exists() else None, duration,
+                         diagnostics(log) if success else _diagnosticos_final(log, log_path))
 
 
 async def compile_latex(project_dir: Path, main_file: str, engine='pdflatex', mode='final', passes=2):

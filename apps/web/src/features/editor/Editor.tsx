@@ -14,16 +14,13 @@ import { stex } from '@codemirror/legacy-modes/mode/stex';
 import { plan as planDeAcentos, hints as sugerenciasLatex } from '@latex-local/latex-logic';
 import type { Completion } from '@codemirror/autocomplete';
 import type { PlanAcentos } from './tipos';
+import { aplicarGuardado, encolarGuardado, interpretarGuardado, type ColaDeGuardado, type DocAbierto, type ResultadoGuardado } from './guardado';
 import ArbolArchivos, { type Entrada } from './ArbolArchivos';
 import VisorPdf from './VisorPdf';
 import DialogoAcentos from './DialogoAcentos';
+import PanelAsistente, { type Diagnostico as DiagPanel, type ProveedorLite } from './PanelAsistente';
 import { api, csrfToken } from '@/lib/client/api';
-
-interface DocAbierto {
-  contenido: string;
-  revision: string;
-  sucio: boolean;
-}
+import { avisoErrorGuardado, avisoGuardado, avisoNadaQueGuardar } from '@/lib/client/avisos';
 
 interface Diagnostico {
   file?: string;
@@ -151,14 +148,26 @@ export default function Editor(props: { nombre: string }) {
     () => (typeof window === 'undefined' ? true : localStorage.getItem('latex-autopdf') !== '0')
   );
   const [autoActualizando, setAutoActualizando] = useState(false);
+  // Asistente editorial (PRD 00-20): panel de problemas + redacción asistida.
+  const [panelAbierto, setPanelAbierto] = useState(false);
+  const [enCurso, setEnCurso] = useState<string | null>(null);
+  const [proveedoresIa, setProveedoresIa] = useState<ProveedorLite[]>([]);
+  const [proveedorIa, setProveedorIa] = useState('');
+  const [modeloIa, setModeloIa] = useState('');
+  const [propuesta, setPropuesta] = useState<{ titulo: string; antes: string; despues: string; alAplicar: () => void } | null>(null);
+  const [seleccion, setSeleccion] = useState<{ desde: number; hasta: number; texto: string; x: number; y: number } | null>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vistas = useRef<Record<string, EditorView>>({});
   const commitAutoEnMarcha = useRef(false);
   const compilandoRef = useRef(false);
   const autoPendiente = useRef(false);
   const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Un guardado en vuelo por archivo (ver encolarGuardado) y, como mucho, un
+  // aviso de Ctrl+S abierto.
+  const [guardadosEnCurso] = useState<ColaDeGuardado>(() => new Map());
+  const avisoManualEnCurso = useRef(false);
   const rejillaRef = useRef<HTMLDivElement>(null);
-  const arrastre = useRef<{ divisor: 'arbol' | 'pdf'; izquierda: number; ancho: number } | null>(null);
+  const arrastre = useRef<{ divisor: 'arbol' | 'pdf'; izquierda: number; ancho: number; arbol: number } | null>(null);
   const [disposicion, setDisposicion] = useState<Disposicion>({ arbol: 260, proporcion: 0.5, vista: 'ambos' });
   const [arrastrando, setArrastrando] = useState(false);
 
@@ -227,29 +236,38 @@ export default function Editor(props: { nombre: string }) {
     }
   }, [archivos, actual, config, abrir]);
 
-  async function guardar(ruta: string, contenido: string, revision: string) {
-    try {
-      const respuesta = await fetch(`/api/motor/projects/${proyectoCod}/files/${ruta.split('/').map(encodeURIComponent).join('/')}`, {
+  async function enviarGuardado(ruta: string, contenido: string, revision: string): Promise<ResultadoGuardado> {
+    const resultado = await interpretarGuardado(
+      fetch(`/api/motor/projects/${proyectoCod}/files/${ruta.split('/').map(encodeURIComponent).join('/')}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'x-csrf': csrfToken() },
         body: JSON.stringify({ content: contenido, revision }),
-      });
-      if (respuesta.status === 409) {
-        const estado = await api<{ content: string; revision: string }>(
+      }),
+      () =>
+        api<{ content: string; revision: string }>(
           `/api/motor/projects/${proyectoCod}/file-state?file=${encodeURIComponent(ruta)}`
-        );
-        setConflicto({ ruta, borrador: contenido, servidor: estado.content, revision: estado.revision });
-        return;
-      }
-      const cuerpo = await respuesta.json();
-      if (!respuesta.ok) throw new Error(String(cuerpo.detail ?? respuesta.status));
-      setDocs((prev) => ({ ...prev, [ruta]: { contenido, revision: cuerpo.revision, sucio: false } }));
+        )
+    );
+    if (resultado.estado === 'conflicto') {
+      setConflicto({ ruta, borrador: contenido, servidor: resultado.contenido, revision: resultado.revision });
+    } else if (resultado.estado === 'guardado') {
+      setDocs((prev) => aplicarGuardado(prev, ruta, contenido, resultado.revision));
       if (politica === 'por_cambios') commitAutomatico('guardado');
       // Vista previa en vivo: guardado correcto → PDF se actualiza solo.
       programarAutoPdf();
-    } catch (error) {
-      notificar(error instanceof Error ? error.message : 'No se pudo guardar', 'error');
     }
+    return resultado;
+  }
+
+  function guardar(ruta: string, contenido: string, revision: string) {
+    return encolarGuardado(guardadosEnCurso, ruta, contenido, revision, enviarGuardado);
+  }
+
+  /* El guardado automático es silencioso cuando va bien (el punto de la
+     pestaña desaparece); solo avisa si falla. */
+  async function guardarAutomatico(ruta: string, contenido: string, revision: string) {
+    const resultado = await guardar(ruta, contenido, revision);
+    if (resultado.estado === 'error') notificar(resultado.mensaje, 'error');
   }
 
   function alCambiar(ruta: string, valor: string) {
@@ -262,15 +280,38 @@ export default function Editor(props: { nombre: string }) {
     temporizador.current = setTimeout(() => {
       setDocs((prev) => {
         const doc = prev[ruta];
-        if (doc?.sucio) guardar(ruta, doc.contenido, doc.revision);
+        if (doc?.sucio) guardarAutomatico(ruta, doc.contenido, doc.revision);
         return prev;
       });
     }, 1200);
   }
 
+  /* Guardar (botón o Ctrl+S): responde siempre con un aviso, tanto si acaba
+     de escribir en disco como si el guardado automático ya lo había hecho. */
   async function guardarAhora() {
-    const doc = docs[actual];
-    if (doc?.sucio) await guardar(actual, doc.contenido, doc.revision);
+    const ruta = actual;
+    const doc = docs[ruta];
+    if (!doc) {
+      avisoNadaQueGuardar();
+      return;
+    }
+    // Un Ctrl+S repetido no apila avisos mientras termina el anterior.
+    if (avisoManualEnCurso.current) return;
+    avisoManualEnCurso.current = true;
+    try {
+      if (doc.sucio) {
+        // Cada cambio reprograma el guardado automático: se cancela porque
+        // este texto es justo el que se está enviando.
+        if (temporizador.current) clearTimeout(temporizador.current);
+        const resultado = await guardar(ruta, doc.contenido, doc.revision);
+        if (resultado.estado === 'error') avisoErrorGuardado(resultado.mensaje);
+        // En un conflicto no hay aviso: el diálogo de comparación ya lo explica.
+        if (resultado.estado !== 'guardado') return;
+      }
+      avisoGuardado(ruta, doc.sucio, () => vistas.current[ruta]?.focus());
+    } finally {
+      avisoManualEnCurso.current = false;
+    }
   }
 
   /* Commit automático según la política del proyecto (RF-E2-03). */
@@ -460,6 +501,186 @@ export default function Editor(props: { nombre: string }) {
     autoTimer.current = setTimeout(() => compilar(true), 1200);
   }
 
+  /* ===== Asistente editorial (PRD 00-20) ===== */
+
+  // Proveedores autorizados para documentos: sin ellos, los botones de IA
+  // se deshabilitan con explicación (RF-AE-09).
+  useEffect(() => {
+    api<{ proveedores: Array<{ id: string; nombre: string; autorizado_para_documentos: boolean }> }>('/api/ia/proveedores')
+      .then((datos) => {
+        const autorizados = datos.proveedores
+          .filter((p) => p.autorizado_para_documentos)
+          .map((p) => ({ id: p.id, nombre: p.nombre }));
+        setProveedoresIa(autorizados);
+        if (autorizados.length) setProveedorIa(autorizados[0].id);
+      })
+      .catch(() => setProveedoresIa([]));
+  }, [nombre]);
+
+  async function onIr(file: string, line: number): Promise<void> {
+    await abrir(file);
+    setTimeout(() => {
+      const vista = vistas.current[file];
+      if (!vista) return;
+      const doc = vista.state.doc;
+      const numero = Math.min(Math.max(1, line), doc.lines);
+      const linea = doc.line(numero);
+      vista.dispatch({ selection: { anchor: linea.from }, effects: EditorView.scrollIntoView(linea.from, { y: 'center' }) });
+      vista.focus();
+    }, 300);
+  }
+
+  function fragmentoAlrededor(contenido: string, linea: number, radio = 12): { desde: number; hasta: number; texto: string } {
+    const lineas = contenido.split('\n');
+    const desde = Math.max(1, linea - radio);
+    const hasta = Math.min(lineas.length, linea + radio);
+    return { desde, hasta, texto: lineas.slice(desde - 1, hasta).join('\n') };
+  }
+
+  async function resolverError(d: Diagnostico): Promise<void> {
+    // Errores tipo «File ended while scanning» no traen archivo ni línea en el
+    // log de TeX: se resuelven sobre el archivo abierto (entero si es corto).
+    const archivo = d.file || actual || archivos[0]?.path;
+    if (!archivo || enCurso) return;
+    setPanelAbierto(true);
+    setEnCurso(d.message);
+    setAviso(null);
+    try {
+      await abrir(archivo);
+      await new Promise((r) => setTimeout(r, 350));
+      const contenido = docsRef.current[archivo]?.contenido;
+      if (contenido === undefined) throw new Error('No se pudo leer el archivo del error');
+      const total = contenido.split('\n').length;
+      const { desde, hasta, texto } =
+        d.line && d.line > 0
+          ? fragmentoAlrededor(contenido, d.line)
+          : total <= 150
+            ? { desde: 1, hasta: total, texto: contenido }
+            : fragmentoAlrededor(contenido, 1, Math.min(150, total) - 1);
+      const respuesta = await api<{ ok: boolean; propuesta: string; detail?: string }>(`/api/ia/${proyectoCod}/acciones`, {
+        method: 'POST',
+        body: JSON.stringify({
+          accion: 'resolver_error',
+          proveedor_id: proveedorIa || undefined,
+          modelo: modeloIa || undefined,
+          file: archivo,
+          line: d.line,
+          message: d.message,
+          log_cercano: log.slice(-800),
+          desde,
+          hasta,
+          fragmento: texto,
+        }),
+      });
+      setPropuesta({
+        titulo: `Corrección propuesta para ${archivo}:${d.line ?? '?'}`,
+        antes: texto,
+        despues: respuesta.propuesta,
+        alAplicar: () => {
+          const doc = docsRef.current[archivo];
+          if (!doc) return;
+          const lineas = doc.contenido.split('\n');
+          const nuevas = respuesta.propuesta.split('\n');
+          const corregido = [...lineas.slice(0, desde - 1), ...nuevas, ...lineas.slice(hasta)].join('\n');
+          setDocs((prev) => ({ ...prev, [archivo]: { ...prev[archivo], contenido: corregido, sucio: true } }));
+          guardarAutomatico(archivo, corregido, doc.revision);
+        },
+      });
+    } catch (error) {
+      notificar(error instanceof Error ? error.message : 'La resolución falló', 'error');
+    } finally {
+      setEnCurso(null);
+    }
+  }
+
+  async function resolverTodos(): Promise<void> {
+    // «Fatal error occurred» es la consecuencia, no la causa: se omite.
+    for (const d of diagnosticos.filter(
+      (x) => x.severity === 'error' && !/no output PDF file produced/.test(x.message)
+    )) {
+      await resolverError(d);
+      // La propuesta espera confirmación: "resolver todos" deja de encadenar
+      // en cuanto hay una propuesta abierta para revisar.
+      setEnCurso(null);
+      break;
+    }
+  }
+
+  async function llamarRedaccion(
+    accion: string,
+    seleccionTexto: string,
+    contexto: string,
+    continua: boolean,
+    titulo: string,
+    rango?: { desde: number; hasta: number }
+  ): Promise<void> {
+    setAviso(null);
+    try {
+      const respuesta = await api<{ propuesta: string }>(`/api/ia/${proyectoCod}/acciones`, {
+        method: 'POST',
+        body: JSON.stringify({
+          accion: 'redactar',
+          proveedor_id: proveedorIa || undefined,
+          modelo: modeloIa || undefined,
+          instruccion: accion,
+          seleccion: seleccionTexto,
+          contexto,
+          continua,
+        }),
+      });
+      setPropuesta({
+        titulo,
+        antes: seleccionTexto,
+        despues: respuesta.propuesta,
+        alAplicar: () => {
+          const vista = vistas.current[actual];
+          if (!vista) return;
+          if (continua) {
+            const pos = vista.state.selection.main.head;
+            vista.dispatch({ changes: { from: pos, insert: '\n' + respuesta.propuesta } });
+          } else {
+            // Se reemplaza el rango CAPTURADO al lanzar la acción, no la
+            // selección actual: mientras la IA piensa el usuario pudo mover el
+            // cursor, y reemplazar la selección viva corrompe líneas vecinas.
+            const desde = rango?.desde ?? vista.state.selection.main.from;
+            const hasta = rango?.hasta ?? vista.state.selection.main.to;
+            vista.dispatch({ changes: { from: Math.min(desde, hasta), to: Math.max(desde, hasta), insert: respuesta.propuesta } });
+          }
+          vista.focus();
+        },
+      });
+    } catch (error) {
+      notificar(error instanceof Error ? error.message : 'La redacción asistida falló', 'error');
+    }
+  }
+
+  function redactarSobreSeleccion(accion: string): void {
+    if (!seleccion || !seleccion.texto.trim()) return;
+    const vista = vistas.current[actual];
+    if (!vista) return;
+    const total = vista.state.doc.length;
+    const contexto = vista.state.sliceDoc(Math.max(0, seleccion.desde - 700), Math.min(total, seleccion.hasta + 700));
+    llamarRedaccion(accion, seleccion.texto, contexto, false, `Propuesta de redacción (${accion})`, {
+      desde: seleccion.desde,
+      hasta: seleccion.hasta,
+    });
+  }
+
+  function continuarParrafo(): void {
+    const vista = vistas.current[actual];
+    if (!vista) {
+      notificar('Abre un archivo .tex y sitúa el cursor al final del párrafo.', 'error');
+      return;
+    }
+    const pos = vista.state.selection.main.head;
+    const texto = vista.state.sliceDoc(0, pos);
+    const inicioParrafo = texto.lastIndexOf('\n\n');
+    const desdeParrafo = inicioParrafo < 0 ? 0 : inicioParrafo + 2;
+    const parrafo = texto.slice(desdeParrafo);
+    const contexto = vista.state.sliceDoc(Math.max(0, desdeParrafo - 700), Math.min(vista.state.doc.length, pos + 300));
+    llamarRedaccion('continuar', parrafo, contexto, true, 'Propuesta de continuación');
+  }
+
   async function renombrar(de: string, a: string) {
     const doc = docs[de];
     try {
@@ -535,7 +756,7 @@ export default function Editor(props: { nombre: string }) {
     for (const edit of plan.edits.slice().reverse()) {
       contenido = contenido.slice(0, edit.from) + edit.text + contenido.slice(edit.to);
     }
-    await guardar(ruta, contenido, doc.revision);
+    await guardarAutomatico(ruta, contenido, doc.revision);
     setPlanAcentos(null);
     notificar(`${plan.edits.length} acentos convertidos y guardados.`, 'ok');
   }
@@ -543,11 +764,19 @@ export default function Editor(props: { nombre: string }) {
   /* Arrastre de los divisores: el puntero queda capturado por el divisor, así el
      movimiento se sigue aunque pase por encima del editor o del PDF. */
   function alBajarDivisor(evento: React.PointerEvent<HTMLDivElement>, divisor: 'arbol' | 'pdf') {
-    const caja = rejillaRef.current?.getBoundingClientRect();
-    if (!caja) return;
+    const rejilla = rejillaRef.current;
+    const caja = rejilla?.getBoundingClientRect();
+    if (!rejilla || !caja) return;
     evento.preventDefault();
     evento.currentTarget.setPointerCapture(evento.pointerId);
-    arrastre.current = { divisor, izquierda: caja.left, ancho: caja.width };
+    // El árbol puede ser más angosto que su valor guardado (ventana angosta con
+    // el menú abierto): se mide para repartir desde su borde real.
+    arrastre.current = {
+      divisor,
+      izquierda: caja.left,
+      ancho: caja.width,
+      arbol: rejilla.firstElementChild?.getBoundingClientRect().width ?? 0,
+    };
     setArrastrando(true);
   }
 
@@ -557,13 +786,16 @@ export default function Editor(props: { nombre: string }) {
     const x = evento.clientX - estado.izquierda;
     setDisposicion((actual) => {
       if (estado.divisor === 'arbol') {
-        const maximo = Math.min(ANCHO_ARBOL_MAX, estado.ancho - ANCHO_DIVISOR - ANCHO_PANEL_MIN);
-        return { ...actual, arbol: acotar(x, ANCHO_ARBOL_MIN, maximo) };
+        // El puntero empezó en el centro del divisor: el borde del árbol queda a
+        // media anchura. Los otros paneles conservan su mínimo.
+        const paneles = actual.vista === 'ambos' ? 2 : 1;
+        const maximo = Math.min(ANCHO_ARBOL_MAX, estado.ancho - paneles * (ANCHO_PANEL_MIN + ANCHO_DIVISOR));
+        return { ...actual, arbol: acotar(x - ANCHO_DIVISOR / 2, ANCHO_ARBOL_MIN, maximo) };
       }
       // Lo que se reparte es lo que queda a la derecha del árbol; el puntero está
       // en el centro del divisor.
-      const repartible = estado.ancho - actual.arbol - ANCHO_DIVISOR * 2;
-      const parte = (x - actual.arbol - ANCHO_DIVISOR * 1.5) / repartible;
+      const repartible = estado.ancho - estado.arbol - ANCHO_DIVISOR * 2;
+      const parte = (x - estado.arbol - ANCHO_DIVISOR * 1.5) / repartible;
       return { ...actual, proporcion: acotar(parte, ANCHO_PANEL_MIN / repartible, 1 - ANCHO_PANEL_MIN / repartible) };
     });
   }
@@ -616,13 +848,17 @@ export default function Editor(props: { nombre: string }) {
   const docActual = docs[actual];
   const { arbol, proporcion, vista } = disposicion;
   // Las columnas viajan en una variable: un estilo en línea directo pisaría la
-  // pila de una sola columna de móvil y tablet.
+  // pila de una sola columna de móvil y tablet. El árbol nunca les quita el
+  // mínimo a los otros paneles, aunque se guarde un reparto y luego se angoste
+  // la ventana o se abra el menú lateral.
+  const columnaArbol = (paneles: number) =>
+    `minmax(${ANCHO_ARBOL_MIN}px, min(${arbol}px, calc(100% - ${paneles * (ANCHO_PANEL_MIN + ANCHO_DIVISOR)}px)))`;
   const columnas =
     vista === 'pdf'
       ? 'minmax(0, 1fr)'
       : vista === 'editor'
-        ? `${arbol}px ${ANCHO_DIVISOR}px minmax(0, 1fr)`
-        : `${arbol}px ${ANCHO_DIVISOR}px minmax(${ANCHO_PANEL_MIN}px, ${proporcion}fr) ${ANCHO_DIVISOR}px minmax(${ANCHO_PANEL_MIN}px, ${1 - proporcion}fr)`;
+        ? `${columnaArbol(1)} ${ANCHO_DIVISOR}px minmax(0, 1fr)`
+        : `${columnaArbol(2)} ${ANCHO_DIVISOR}px minmax(${ANCHO_PANEL_MIN}px, ${proporcion}fr) ${ANCHO_DIVISOR}px minmax(${ANCHO_PANEL_MIN}px, ${1 - proporcion}fr)`;
 
   return (
     <>
@@ -712,6 +948,22 @@ export default function Editor(props: { nombre: string }) {
               Auto
             </label>
             <button
+              onClick={() => setPanelAbierto(!panelAbierto)}
+              className={`flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-medium transition ${
+                diagnosticos.some((d) => d.severity === 'error')
+                  ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10'
+                  : 'border-gray-300 text-gray-500 hover:bg-gray-100 dark:border-white/20 dark:text-white/60 dark:hover:bg-white/10'
+              }`}
+              title="Problemas de compilación y asistencia de redacción"
+            >
+              ⚠ Problemas
+              {diagnosticos.some((d) => d.severity === 'error') ? (
+                <span className="rounded-full bg-red-600 px-1.5 text-xs text-white">
+                  {diagnosticos.filter((d) => d.severity === 'error').length}
+                </span>
+              ) : null}
+            </button>
+            <button
               onClick={() => compilar()}
               disabled={compilando}
               className="rounded-xl bg-brand-500 px-5 py-2 text-sm font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
@@ -785,7 +1037,23 @@ export default function Editor(props: { nombre: string }) {
               <CodeMirror
                 value={docActual.contenido}
                 height="calc(100% - 2.5rem)"
-                extensions={extensiones}
+                extensions={[...extensiones, EditorView.updateListener.of((v) => {
+                  if (v.selectionSet || v.docChanged) {
+                    const sel = v.state.selection.main;
+                    if (!sel.empty) {
+                      const coords = v.view.coordsAtPos(sel.head);
+                      setSeleccion({
+                        desde: sel.from,
+                        hasta: sel.to,
+                        texto: v.state.sliceDoc(sel.from, sel.to),
+                        x: coords ? coords.left : 200,
+                        y: coords ? coords.top : 200,
+                      });
+                    } else {
+                      setSeleccion(null);
+                    }
+                  }
+                })]}
                 theme="light"
                 basicSetup={false}
                 onCreateEditor={(vista) => {
@@ -871,7 +1139,7 @@ export default function Editor(props: { nombre: string }) {
                 onClick={async () => {
                   const revision = conflicto.revision;
                   setConflicto(null);
-                  await guardar(conflicto.ruta, conflicto.borrador, revision);
+                  await guardarAutomatico(conflicto.ruta, conflicto.borrador, revision);
                 }}
                 className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white"
               >
@@ -887,6 +1155,89 @@ export default function Editor(props: { nombre: string }) {
         onCerrar={() => setPlanAcentos(null)}
         onAplicar={aplicarAcentos}
       />
+
+      {/* Barra lateral del asistente editorial (derecha). */}
+      <PanelAsistente
+        abierto={panelAbierto}
+        onCerrar={() => setPanelAbierto(false)}
+        problemas={diagnosticos}
+        enCurso={enCurso}
+        proveedores={proveedoresIa}
+        proveedorId={proveedorIa}
+        onProveedor={setProveedorIa}
+        modelo={modeloIa}
+        onModelo={setModeloIa}
+        onIr={onIr}
+        resolverError={resolverError}
+        resolverTodos={resolverTodos}
+        continuarParrafo={continuarParrafo}
+        sinAutorizado={proveedoresIa.length === 0}
+      />
+
+      {/* Barra flotante sobre la selección: acciones de redacción. */}
+      {seleccion && seleccion.texto.trim().length > 3 ? (
+        <div
+          className="fixed z-50 flex gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-xl shadow-shadow-500 dark:border-white/10 dark:!bg-navy-700"
+          style={{ left: Math.min(seleccion.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 480), top: Math.max(60, seleccion.y - 48) }}
+        >
+          {[
+            ['mejorar', 'Mejorar'],
+            ['gramatica', 'Gramática'],
+            ['ampliar', 'Ampliar'],
+            ['resumir', 'Resumir'],
+            ['ingles', 'Inglés'],
+          ].map(([accion, etiqueta]) => (
+            <button
+              key={accion}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => redactarSobreSeleccion(accion)}
+              className="rounded-lg px-2 py-1 text-xs font-medium text-navy-700 hover:bg-brand-50 dark:text-white hover:dark:bg-white/10"
+            >
+              {etiqueta}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Propuesta de la IA: nunca se aplica sin confirmación. */}
+      {propuesta ? (
+        <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/40 p-4">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl dark:!bg-navy-700">
+            <h3 className="mb-1 text-xl font-bold text-navy-700 dark:text-white">{propuesta.titulo}</h3>
+            <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
+              Revisa la propuesta antes de aplicarla. Aplicar guarda con respaldo y recompila el PDF.
+            </p>
+            <div className="mb-4 grid grid-cols-2 gap-3">
+              <div>
+                <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">Antes</p>
+                <pre className="h-64 overflow-auto rounded-lg bg-gray-100 p-2 text-xs dark:bg-navy-800 dark:text-white/80">{propuesta.antes}</pre>
+              </div>
+              <div>
+                <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">Propuesta de la IA</p>
+                <pre className="h-64 overflow-auto rounded-lg bg-green-50 p-2 text-xs dark:bg-green-900/20 dark:text-white/80">{propuesta.despues}</pre>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setPropuesta(null)}
+                className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white"
+              >
+                Descartar
+              </button>
+              <button
+                onClick={() => {
+                  const aplicar = propuesta.alAplicar;
+                  setPropuesta(null);
+                  aplicar();
+                }}
+                className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white"
+              >
+                Aplicar
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Aviso flotante: no desplaza ni encoge los paneles. */}
       {aviso ? (

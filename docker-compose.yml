@@ -63,6 +63,10 @@ services:
       # Los commits de Git solo agregan al repositorio (no reescriben archivos):
       # web y worker leen .git directamente; lo que reescribe va al motor.
       - ${LATEX_PROJECTS_DIR:-./projects}:/data/projects
+    # host.docker.internal resuelve al equipo anfitrión también en Linux, para
+    # los modelos locales instalados fuera de compose (Ollama, LM Studio…).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy

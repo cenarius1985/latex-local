@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
-import { type MensajeChat } from '@/lib/ia';
+import { asistir, esErrorAsistente, type MensajeChat } from '@/lib/ia';
 import { engineFetch, errorEngine } from '@/lib/engine';
 
 /* Validación DOI→BibTeX (incorpora validacion-doi2bib). La comparación y
    la consulta a las autoridades viven en el motor; el árbitro de los casos
    de borde es el modelo que el usuario tenga configurado en Ajustes ›
-   Asistente de IA (local u oficial, cualquiera vía API). El árbitro SOLO
+   Asistente de IA (local u oficial, cualquiera vía API): el elegido a mano o,
+   en automático, la cadena proveedor principal → respaldo. El árbitro SOLO
    clasifica: nunca genera datos (política anti-invención). */
 type Contexto = { params: Promise<{ proyecto: string }> };
 
@@ -15,30 +16,13 @@ const SISTEMA_ARBITRO =
   'Eres un asistente bibliográfico. Respondes EXCLUSIVAMENTE con un objeto JSON válido, sin texto adicional. ' +
   'Nunca inventas datos: si no puedes decidir con la información dada, respondes {"decision": "indeciso"}. ' +
   'La pregunta es si dos registros bibliográficos refieren al MISMO trabajo publicado. ' +
-  'Responde {"decision": "aceptar" | "rechazar" | "indeciso", "motivo": "<explicación breve en español>"}.';
+  'Responde {"decision": "aceptar" | "rechazar" | "indeciso", "motivo": "<explicación breve en español>"}.'
 
-async function proveedorActivo(proveedorId?: string) {
-  const condicion = proveedorId
-    ? db`WHERE id = ${proveedorId}::uuid`
-    : db`WHERE credencial_cifrado IS NOT NULL OR es_local = true`;
-  const filas = await db`
-    SELECT id, nombre, tipo, url_base, es_local, credencial_cifrado, modelo_predeterminado,
-           limite_mensual_usd, autorizado_para_documentos
-    FROM proveedores_ia ${condicion} ORDER BY creado_en LIMIT 1
-  `;
-  const f = filas[0];
-  if (!f) throw new Error('Configura un proveedor en Ajustes › Asistente de IA para usar el árbitro.');
-  return {
-    id: String(f.id),
-    nombre: f.nombre,
-    tipo: f.tipo,
-    url_base: f.url_base,
-    es_local: Boolean(f.es_local),
-    credencial_cifrado: f.credencial_cifrado ? String(f.credencial_cifrado) : null,
-    modelo_predeterminado: f.modelo_predeterminado,
-    limite_mensual_usd: f.limite_mensual_usd ? String(f.limite_mensual_usd) : null,
-    autorizado_para_documentos: Boolean(f.autorizado_para_documentos),
-  };
+/** El identificador si es un UUID válido; si no, null (nunca llega a la base). */
+function uuid(valor: unknown): string | null {
+  return typeof valor === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor)
+    ? valor
+    : null;
 }
 
 export async function POST(request: Request, contexto: Contexto) {
@@ -65,11 +49,14 @@ export async function POST(request: Request, contexto: Contexto) {
 
     if (accion === 'arbitro') {
       // Casos de borde: el modelo configurado clasifica si es el mismo trabajo.
-      const proveedor = await proveedorActivo(cuerpo.proveedor_id ? String(cuerpo.proveedor_id) : undefined);
+      // La consulta solo lleva datos bibliográficos, no fragmentos del documento.
       const casos = Array.isArray(cuerpo.casos) ? cuerpo.casos : [];
       const decisiones: Record<string, string> = {};
       const motivos: Record<string, string> = {};
-      let registrado = 0;
+      let consultas = 0;
+      let modelo = '';
+      let rolUsado: string | null = null;
+      let primero = true;
       for (const caso of casos) {
         const user =
           `Registro LOCAL:\ntítulo: ${caso.titulo_local ?? ''}\nautores: ${caso.autores_local ?? ''}\naño: ${caso.anio_local ?? ''}\n\n` +
@@ -81,10 +68,16 @@ export async function POST(request: Request, contexto: Contexto) {
           { rol: 'usuario', contenido: user },
         ];
         try {
-          const { consumir } = await import('@/lib/ia');
-          const respuesta = await consumir(proveedor, mensajes, cuerpo.modelo || undefined);
-          registrado += 1;
-          const texto = respuesta.contenido;
+          const resultado = await asistir({
+            proveedorId: uuid(cuerpo.proveedor_id) ?? undefined,
+            conDocumento: false,
+            mensajes,
+            modelo: typeof cuerpo.modelo === 'string' && cuerpo.modelo.trim() ? cuerpo.modelo.trim() : undefined,
+          });
+          consultas += 1;
+          modelo = resultado.proveedor.nombre;
+          rolUsado = resultado.rol_usado;
+          const texto = resultado.respuesta.contenido;
           const match = texto.match(/\{[\s\S]*\}/);
           let decision = 'indeciso';
           let motivo = texto.slice(0, 200);
@@ -101,10 +94,15 @@ export async function POST(request: Request, contexto: Contexto) {
           else if (decision === 'rechazar') decisiones[caso.clave] = 'rechazar';
           motivos[caso.clave] = motivo;
         } catch (error) {
+          // Si ya falla el primer caso (no hay proveedor, todos caídos), falla
+          // para todos: se responde con el estado y el motivo, no caso por caso.
+          if (primero) throw error;
           motivos[caso.clave] = error instanceof Error ? error.message : 'fallo del árbitro';
+        } finally {
+          primero = false;
         }
       }
-      return NextResponse.json({ ok: true, decisiones, motivos, modelo: `${proveedor.nombre}` , consultas: registrado });
+      return NextResponse.json({ ok: true, decisiones, motivos, modelo, rol_usado: rolUsado, consultas });
     }
 
     if (accion === 'corregido') {
@@ -120,6 +118,9 @@ export async function POST(request: Request, contexto: Contexto) {
 
     return NextResponse.json({ detail: 'Acción desconocida' }, { status: 400 });
   } catch (error) {
+    if (esErrorAsistente(error)) {
+      return NextResponse.json({ detail: error.message }, { status: error.estado });
+    }
     return errorEngine(error);
   }
 }

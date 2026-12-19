@@ -90,7 +90,7 @@ async def locate(store, main, data):
     if revision in (None, '', 'missing'):
         # La web no siempre conoce la revisión del PDF: se usa el paquete más reciente.
         pdf, sync, meta = _synctex_bundle(store, main)
-        return _locate_en(store, main, page, x, y, pdf, meta)
+        return await _locate_en(store, main, page, x, y, pdf, meta)
     if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{64}', revision):
         raise ValueError('Revisión PDF inválida.')
     folder = store.home / 'synctex' / revision
