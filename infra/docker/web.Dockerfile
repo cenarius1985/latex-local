@@ -37,6 +37,7 @@ COPY --from=construccion --chown=app:app /repo/apps/worker ./apps/worker
 COPY --from=construccion --chown=app:app /repo/node_modules/tsx ./node_modules/tsx
 COPY --from=construccion --chown=app:app /repo/node_modules/esbuild ./node_modules/esbuild
 COPY --from=construccion --chown=app:app /repo/node_modules/@esbuild ./node_modules/@esbuild
+COPY --from=construccion --chown=app:app /repo/node_modules/simple-git ./node_modules/simple-git
 COPY --from=construccion --chown=app:app /repo/node_modules/get-tsconfig ./node_modules/get-tsconfig
 COPY --from=construccion --chown=app:app /repo/node_modules/resolve-pkg-maps ./node_modules/resolve-pkg-maps
 COPY infra/docker/iniciar-web.sh ./iniciar-web.sh
