@@ -13,11 +13,17 @@ export interface Ruta {
   icon?: React.ReactNode;
 }
 
-function SidebarHorizon(props: { routes: Ruta[]; open?: boolean; setOpen?: (v: boolean) => void }) {
-  const { routes, open, setOpen } = props;
+function SidebarHorizon(props: {
+  routes: Ruta[];
+  rutasProyecto?: Ruta[];
+  nombreProyecto?: string;
+  open?: boolean;
+  setOpen?: (v: boolean) => void;
+}) {
+  const { routes, rutasProyecto, nombreProyecto, open, setOpen } = props;
   return (
     <div
-      className={`sm:none duration-175 linear fixed !z-50 flex min-h-full w-[300px] flex-col bg-white pb-10 shadow-2xl shadow-white/5 transition-all dark:!bg-navy-800 dark:text-white md:!z-50 lg:!z-50 xl:!z-0 ${
+      className={`sm:none duration-175 linear fixed !z-50 flex h-full w-[300px] flex-col overflow-y-auto bg-white pb-10 shadow-2xl shadow-white/5 transition-all dark:!bg-navy-800 dark:text-white md:!z-50 lg:!z-50 xl:!z-0 ${
         open ? 'translate-x-0' : '-translate-x-96'
       }`}
     >
@@ -38,9 +44,19 @@ function SidebarHorizon(props: { routes: Ruta[]; open?: boolean; setOpen?: (v: b
       </div>
       <div className="mb-7 mt-[58px] h-px bg-gray-300 dark:bg-white/30" />
 
-      <ul className="mb-auto pt-1">
+      <div className="mb-auto pt-1">
         <Links routes={routes} />
-      </ul>
+        {rutasProyecto?.length ? (
+          <>
+            <div className="mb-7 mt-[58px] h-px bg-gray-300 dark:bg-white/30" />
+            <p className="mb-1 px-8 text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-white/40">Este proyecto</p>
+            <p className="mb-3 truncate px-8 text-sm font-semibold text-navy-700 dark:text-white" title={nombreProyecto}>
+              {nombreProyecto}
+            </p>
+            <Links routes={rutasProyecto} />
+          </>
+        ) : null}
+      </div>
     </div>
   );
 }

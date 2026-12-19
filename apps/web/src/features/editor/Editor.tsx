@@ -32,6 +32,44 @@ interface Diagnostico {
   severity: 'error' | 'warning';
 }
 
+type Vista = 'editor' | 'ambos' | 'pdf';
+
+/* Reparto de los tres paneles: ancho del árbol en píxeles y parte del ancho
+   restante que ocupa el editor (el resto es el PDF). El navegador lo recuerda. */
+interface Disposicion {
+  arbol: number;
+  proporcion: number;
+  vista: Vista;
+}
+
+const CLAVE_DISPOSICION = 'latex-local.editor.disposicion';
+const ANCHO_DIVISOR = 12;
+const ANCHO_ARBOL_MIN = 160;
+const ANCHO_ARBOL_MAX = 480;
+const ANCHO_PANEL_MIN = 240;
+const VISTAS: Array<[Vista, string]> = [
+  ['editor', 'Editor'],
+  ['ambos', 'Editor + PDF'],
+  ['pdf', 'PDF'],
+];
+
+const acotar = (valor: number, min: number, max: number) => Math.min(max, Math.max(min, valor));
+
+const numero = (valor: unknown) => (typeof valor === 'number' && Number.isFinite(valor) ? valor : null);
+
+function leerDisposicion(): Disposicion {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(CLAVE_DISPOSICION) ?? '{}') as Partial<Record<keyof Disposicion, unknown>>;
+    return {
+      arbol: acotar(numero(guardado.arbol) ?? 260, ANCHO_ARBOL_MIN, ANCHO_ARBOL_MAX),
+      proporcion: acotar(numero(guardado.proporcion) ?? 0.5, 0.15, 0.85),
+      vista: VISTAS.some(([v]) => v === guardado.vista) ? (guardado.vista as Vista) : 'ambos',
+    };
+  } catch {
+    return { arbol: 260, proporcion: 0.5, vista: 'ambos' };
+  }
+}
+
 const esTexto = (ruta: string) => /\.(tex|bib|sty|cls|txt|md|cfg|def|ins|dtx|tikz|csv|json|bst|bbl)$/i.test(ruta);
 
 const extensiones: Extension[] = [
@@ -107,9 +145,36 @@ export default function Editor(props: { nombre: string }) {
   const [aviso, setAviso] = useState<{ mensaje: string; tipo: 'error' | 'ok' } | null>(null);
   const [config, setConfig] = useState<{ engine: string; mode: string; main_file: string } | null>(null);
   const [politica, setPolitica] = useState('apagado');
+  // Vista previa en vivo: al guardar, el PDF se recompila solo en segundo
+  // plano sin bloquear la edición (compilación con espera +cola).
+  const [autoPdf, setAutoPdf] = useState(
+    () => (typeof window === 'undefined' ? true : localStorage.getItem('latex-autopdf') !== '0')
+  );
+  const [autoActualizando, setAutoActualizando] = useState(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vistas = useRef<Record<string, EditorView>>({});
   const commitAutoEnMarcha = useRef(false);
+  const compilandoRef = useRef(false);
+  const autoPendiente = useRef(false);
+  const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rejillaRef = useRef<HTMLDivElement>(null);
+  const arrastre = useRef<{ divisor: 'arbol' | 'pdf'; izquierda: number; ancho: number } | null>(null);
+  const [disposicion, setDisposicion] = useState<Disposicion>({ arbol: 260, proporcion: 0.5, vista: 'ambos' });
+  const [arrastrando, setArrastrando] = useState(false);
+
+  // El reparto guardado se aplica tras el primer dibujo: así coincide con el HTML
+  // del servidor y no hay desajuste de hidratación.
+  useEffect(() => {
+    setDisposicion(leerDisposicion());
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLAVE_DISPOSICION, JSON.stringify(disposicion));
+    } catch {
+      /* sin almacenamiento en el navegador: se usa el reparto por defecto */
+    }
+  }, [disposicion]);
 
   const notificar = useCallback((mensaje: string, tipo: 'error' | 'ok') => {
     setAviso({ mensaje, tipo });
@@ -180,6 +245,8 @@ export default function Editor(props: { nombre: string }) {
       if (!respuesta.ok) throw new Error(String(cuerpo.detail ?? respuesta.status));
       setDocs((prev) => ({ ...prev, [ruta]: { contenido, revision: cuerpo.revision, sucio: false } }));
       if (politica === 'por_cambios') commitAutomatico('guardado');
+      // Vista previa en vivo: guardado correcto → PDF se actualiza solo.
+      programarAutoPdf();
     } catch (error) {
       notificar(error instanceof Error ? error.message : 'No se pudo guardar', 'error');
     }
@@ -320,9 +387,15 @@ export default function Editor(props: { nombre: string }) {
     }
   }
 
-  async function compilar() {
-    if (compilando) return;
-    setCompilando(true);
+  async function compilar(silencioso = false) {
+    if (compilandoRef.current) {
+      // Ya hay una compilación: la última versión guardada se procesa después.
+      if (silencioso) autoPendiente.current = true;
+      return;
+    }
+    compilandoRef.current = true;
+    if (silencioso) setAutoActualizando(true);
+    else setCompilando(true);
     setLog('');
     setDiagnosticos([]);
     try {
@@ -331,7 +404,12 @@ export default function Editor(props: { nombre: string }) {
         headers: { 'Content-Type': 'application/json', 'x-csrf': csrfToken() },
         body: JSON.stringify({}),
       });
-      if (!respuesta.ok || !respuesta.body) throw new Error('No se pudo iniciar la compilación');
+      if (!respuesta.ok || !respuesta.body) {
+        // Motor ocupado u otro fallo de arranque: en vivo queda pendiente y
+        // se reintenta cuando la pasada actual termine.
+        if (silencioso) autoPendiente.current = true;
+        throw new Error('No se pudo iniciar la compilación');
+      }
       const lector = respuesta.body.getReader();
       const decodificador = new TextDecoder();
       let buffer = '';
@@ -352,18 +430,34 @@ export default function Editor(props: { nombre: string }) {
             if (evento.success) {
               setPdfClave(Date.now());
               setHayPdf(true);
-              notificar(`Compilado en ${evento.duration.toFixed(1)} s`, 'ok');
-            } else {
+              if (!silencioso) notificar(`Compilado en ${evento.duration.toFixed(1)} s`, 'ok');
+            } else if (!silencioso) {
               notificar('La compilación falló: revisa los errores. El PDF anterior se conserva.', 'error');
             }
           }
         }
       }
     } catch (error) {
-      notificar(error instanceof Error ? error.message : 'Compilación fallida', 'error');
+      if (!silencioso) notificar(error instanceof Error ? error.message : 'Compilación fallida', 'error');
     } finally {
-      setCompilando(false);
+      compilandoRef.current = false;
+      if (silencioso) setAutoActualizando(false);
+      else setCompilando(false);
+      // Mientras compilaba hubo más guardados: una pasada más con lo último.
+      if (silencioso && autoPendiente.current) {
+        autoPendiente.current = false;
+        setTimeout(() => compilar(true), 300);
+      }
     }
+  }
+
+  /* Vista previa en vivo: después de cada guardado se recompila en segundo
+     plano, con una espera corta para agrupar escrituras en ráfaga. Si el
+     motor está ocupado (409), queda pendiente para la siguiente pasada. */
+  function programarAutoPdf() {
+    if (!autoPdf) return;
+    if (autoTimer.current) clearTimeout(autoTimer.current);
+    autoTimer.current = setTimeout(() => compilar(true), 1200);
   }
 
   async function renombrar(de: string, a: string) {
@@ -446,156 +540,284 @@ export default function Editor(props: { nombre: string }) {
     notificar(`${plan.edits.length} acentos convertidos y guardados.`, 'ok');
   }
 
+  /* Arrastre de los divisores: el puntero queda capturado por el divisor, así el
+     movimiento se sigue aunque pase por encima del editor o del PDF. */
+  function alBajarDivisor(evento: React.PointerEvent<HTMLDivElement>, divisor: 'arbol' | 'pdf') {
+    const caja = rejillaRef.current?.getBoundingClientRect();
+    if (!caja) return;
+    evento.preventDefault();
+    evento.currentTarget.setPointerCapture(evento.pointerId);
+    arrastre.current = { divisor, izquierda: caja.left, ancho: caja.width };
+    setArrastrando(true);
+  }
+
+  function alMoverDivisor(evento: React.PointerEvent<HTMLDivElement>) {
+    const estado = arrastre.current;
+    if (!estado) return;
+    const x = evento.clientX - estado.izquierda;
+    setDisposicion((actual) => {
+      if (estado.divisor === 'arbol') {
+        const maximo = Math.min(ANCHO_ARBOL_MAX, estado.ancho - ANCHO_DIVISOR - ANCHO_PANEL_MIN);
+        return { ...actual, arbol: acotar(x, ANCHO_ARBOL_MIN, maximo) };
+      }
+      // Lo que se reparte es lo que queda a la derecha del árbol; el puntero está
+      // en el centro del divisor.
+      const repartible = estado.ancho - actual.arbol - ANCHO_DIVISOR * 2;
+      const parte = (x - actual.arbol - ANCHO_DIVISOR * 1.5) / repartible;
+      return { ...actual, proporcion: acotar(parte, ANCHO_PANEL_MIN / repartible, 1 - ANCHO_PANEL_MIN / repartible) };
+    });
+  }
+
+  function alSoltarDivisor(evento: React.PointerEvent<HTMLDivElement>) {
+    if (!arrastre.current) return;
+    arrastre.current = null;
+    setArrastrando(false);
+    if (evento.currentTarget.hasPointerCapture(evento.pointerId)) {
+      evento.currentTarget.releasePointerCapture(evento.pointerId);
+    }
+  }
+
+  function ajustarConTeclado(divisor: 'arbol' | 'pdf', direccion: -1 | 1) {
+    setDisposicion((actual) =>
+      divisor === 'arbol'
+        ? { ...actual, arbol: acotar(actual.arbol + direccion * 20, ANCHO_ARBOL_MIN, ANCHO_ARBOL_MAX) }
+        : { ...actual, proporcion: acotar(actual.proporcion + direccion * 0.05, 0.15, 0.85) }
+    );
+  }
+
+  function divisor(tipo: 'arbol' | 'pdf', etiqueta: string) {
+    return (
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={etiqueta}
+        aria-valuenow={Math.round(tipo === 'arbol' ? arbol : proporcion * 100)}
+        tabIndex={0}
+        title="Arrastra para cambiar el ancho"
+        onPointerDown={(e) => alBajarDivisor(e, tipo)}
+        onPointerMove={alMoverDivisor}
+        onPointerUp={alSoltarDivisor}
+        onPointerCancel={alSoltarDivisor}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft') ajustarConTeclado(tipo, -1);
+          if (e.key === 'ArrowRight') ajustarConTeclado(tipo, 1);
+        }}
+        className="group hidden cursor-col-resize touch-none items-center justify-center xl:flex"
+      >
+        <div
+          className={`h-16 w-1 rounded-full transition-colors ${
+            arrastrando ? 'bg-brand-400' : 'bg-gray-200 group-hover:bg-brand-400 dark:bg-white/20'
+          }`}
+        />
+      </div>
+    );
+  }
+
   const docActual = docs[actual];
+  const { arbol, proporcion, vista } = disposicion;
+  // Las columnas viajan en una variable: un estilo en línea directo pisaría la
+  // pila de una sola columna de móvil y tablet.
+  const columnas =
+    vista === 'pdf'
+      ? 'minmax(0, 1fr)'
+      : vista === 'editor'
+        ? `${arbol}px ${ANCHO_DIVISOR}px minmax(0, 1fr)`
+        : `${arbol}px ${ANCHO_DIVISOR}px minmax(${ANCHO_PANEL_MIN}px, ${proporcion}fr) ${ANCHO_DIVISOR}px minmax(${ANCHO_PANEL_MIN}px, ${1 - proporcion}fr)`;
 
   return (
-    <div className="mt-3" onClick={sinctexDirecto}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-bold text-navy-700 dark:text-white">{nombre}</h1>
-          {config ? (
-            <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-600">
-              {config.main_file} · {config.engine} · {config.mode === 'final' ? 'final' : 'borrador'}
-            </span>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button onClick={guardarAhora} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-            Guardar (Ctrl+S)
-          </button>
-          <button onClick={convertirAcentos} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-            Convertir acentos
-          </button>
-          <Link href={`/proyectos/${proyectoCod}/referencias`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-            Referencias
-          </Link>
-          <Link href={`/proyectos/${proyectoCod}/historial`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-            Historial
-          </Link>
-          <Link href={`/proyectos/${proyectoCod}/git`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-            Git
-          </Link>
-          <Link href={`/proyectos/${proyectoCod}/tablero`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-            Tablero
-          </Link>
-          <Link href={`/proyectos/${proyectoCod}/ia`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-            IA
-          </Link>
-          <button
-            onClick={async () => {
-              const nombrePlantilla = prompt('Nombre de la plantilla a crear desde este proyecto:', nombre + ' (plantilla)');
-              if (!nombrePlantilla) return;
-              try {
-                await api('/api/plantillas', {
-                  method: 'POST',
-                  body: JSON.stringify({ accion: 'desde-proyecto', proyecto: nombre, nombre: nombrePlantilla }),
-                });
-                notificar('Proyecto guardado como plantilla. Está en la página Plantillas.', 'ok');
-              } catch (error) {
-                notificar(error instanceof Error ? error.message : 'No se pudo crear la plantilla', 'error');
-              }
-            }}
-            className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
-            title="Guardar este proyecto como plantilla reutilizable"
-          >
-            ★ Plantilla
-          </button>
-          <button
-            onClick={compilar}
-            disabled={compilando}
-            className="rounded-xl bg-brand-500 px-5 py-2 text-sm font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
-          >
-            {compilando ? 'Compilando…' : 'Compilar'}
-          </button>
-        </div>
-      </div>
-
-      {aviso ? (
-        <p className={`mb-3 rounded-lg px-4 py-2 text-sm ${aviso.tipo === 'error' ? 'bg-error-100 text-error-600' : 'bg-brand-50 text-brand-600'}`}>
-          {aviso.mensaje}
-        </p>
-      ) : null}
-
-      {/* En escritorio las tres columnas llenan la ventana: 267 px es lo que
-          ocupan arriba el navbar y esta barra de acciones, y abajo el pie. */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[260px_1fr_1fr]">
-        <div className="h-[68vh] rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-[calc(100vh-267px)] xl:min-h-[360px]">
-          <div className="mb-2 flex gap-2">
-            <button onClick={crearArchivo} className="w-full rounded-lg bg-gray-100 px-2 py-1.5 text-xs font-medium text-navy-700 hover:bg-gray-200 dark:bg-white/10 dark:text-white">
-              + Archivo
+    <>
+      <div className={`flex h-full flex-col pt-3 ${arrastrando ? 'select-none' : ''}`} onClick={sinctexDirecto}>
+        <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-bold text-navy-700 dark:text-white">{nombre}</h1>
+            {config ? (
+              <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-600">
+                {config.main_file} · {config.engine} · {config.mode === 'final' ? 'final' : 'borrador'}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Vista" className="flex rounded-xl border border-gray-300 p-0.5 dark:border-white/20">
+              {VISTAS.map(([id, texto]) => (
+                <button
+                  key={id}
+                  onClick={() => setDisposicion((actual) => ({ ...actual, vista: id }))}
+                  aria-pressed={vista === id}
+                  className={`rounded-[10px] px-3 py-1.5 text-sm font-medium transition ${
+                    vista === id ? 'bg-brand-500 text-white' : 'text-navy-700 hover:bg-gray-100 dark:text-white dark:hover:bg-white/10'
+                  }`}
+                >
+                  {texto}
+                </button>
+              ))}
+            </div>
+            <button onClick={guardarAhora} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
+              Guardar (Ctrl+S)
+            </button>
+            <button onClick={convertirAcentos} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
+              Convertir acentos
+            </button>
+            <Link href={`/proyectos/${proyectoCod}/referencias`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
+              Referencias
+            </Link>
+            <Link href={`/proyectos/${proyectoCod}/historial`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
+              Historial
+            </Link>
+            <Link href={`/proyectos/${proyectoCod}/git`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
+              Git
+            </Link>
+            <Link href={`/proyectos/${proyectoCod}/tablero`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
+              Tablero
+            </Link>
+            <Link href={`/proyectos/${proyectoCod}/ia`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
+              IA
+            </Link>
+            <button
+              onClick={async () => {
+                const nombrePlantilla = prompt('Nombre de la plantilla a crear desde este proyecto:', nombre + ' (plantilla)');
+                if (!nombrePlantilla) return;
+                try {
+                  await api('/api/plantillas', {
+                    method: 'POST',
+                    body: JSON.stringify({ accion: 'desde-proyecto', proyecto: nombre, nombre: nombrePlantilla }),
+                  });
+                  notificar('Proyecto guardado como plantilla. Está en la página Plantillas.', 'ok');
+                } catch (error) {
+                  notificar(error instanceof Error ? error.message : 'No se pudo crear la plantilla', 'error');
+                }
+              }}
+              className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
+              title="Guardar este proyecto como plantilla reutilizable"
+            >
+              ★ Plantilla
+            </button>
+            <label
+              title="Vista previa en vivo: al dejar de escribir, el PDF se recompila solo en segundo plano"
+              className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium transition ${
+                autoPdf
+                  ? 'border-brand-200 bg-brand-50 text-brand-600 dark:border-brand-500/30 dark:bg-navy-800'
+                  : 'border-gray-300 text-gray-500 dark:border-white/20 dark:text-white/60'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={autoPdf}
+                onChange={(e) => {
+                  setAutoPdf(e.target.checked);
+                  localStorage.setItem('latex-autopdf', e.target.checked ? '1' : '0');
+                  if (e.target.checked) programarAutoPdf();
+                }}
+                className="accent-brand-500"
+              />
+              Auto
+            </label>
+            <button
+              onClick={() => compilar()}
+              disabled={compilando}
+              className="rounded-xl bg-brand-500 px-5 py-2 text-sm font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
+            >
+              {compilando ? 'Compilando…' : 'Compilar'}
             </button>
           </div>
-          <ArbolArchivos
-            proyecto={nombre}
-            archivos={archivos}
-            actual={actual}
-            onAbrir={abrir}
-            onRecargar={cargarArchivos}
-            onAviso={notificar}
-            renombrar={renombrar}
-            eliminar={eliminar}
-            esTexto={esTexto}
-          />
         </div>
 
-        <div className="h-[68vh] rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-[calc(100vh-267px)] xl:min-h-[360px]">
-          <div className="mb-2 flex gap-1 overflow-x-auto">
-            {abiertas.map((ruta) => (
-              <button
-                key={ruta}
-                onClick={() => setActual(ruta)}
-                className={`whitespace-nowrap rounded-lg px-3 py-1 text-xs ${
-                  actual === ruta
-                    ? 'bg-brand-500 text-white'
-                    : 'bg-gray-100 text-navy-700 hover:bg-gray-200 dark:bg-white/10 dark:text-white/80'
-                }`}
-              >
-                {ruta.split('/').pop()}
-                {docs[ruta]?.sucio ? ' •' : ''}
-                <span
-                  role="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setAbiertas((prev) => prev.filter((r) => r !== ruta));
-                    if (actual === ruta) setActual('');
-                  }}
-                  className="ml-2 opacity-60 hover:opacity-100"
-                >
-                  ×
-                </span>
+        {/* Los tres paneles llenan el hueco entre la barra de acciones y el pie, con
+            divisores arrastrables en escritorio; en móvil y tablet se apilan. */}
+        <div
+          ref={rejillaRef}
+          className="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:auto-rows-[minmax(360px,1fr)] xl:gap-0 xl:grid-cols-[var(--columnas)]"
+          style={{ '--columnas': columnas } as React.CSSProperties}
+        >
+          <div
+            className={`${vista === 'pdf' ? 'hidden' : ''} h-[68vh] min-w-0 rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-auto`}
+          >
+            <div className="mb-2 flex gap-2">
+              <button onClick={crearArchivo} className="w-full rounded-lg bg-gray-100 px-2 py-1.5 text-xs font-medium text-navy-700 hover:bg-gray-200 dark:bg-white/10 dark:text-white">
+                + Archivo
               </button>
-            ))}
-          </div>
-          {docActual ? (
-            <CodeMirror
-              value={docActual.contenido}
-              height="calc(100% - 2.5rem)"
-              extensions={extensiones}
-              theme="light"
-              basicSetup={false}
-              onCreateEditor={(vista) => {
-                vistas.current[actual] = vista;
-              }}
-              onChange={(valor) => alCambiar(actual, valor)}
-              style={{ height: 'calc(100% - 2.5rem)', fontSize: 14 }}
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-white/60">
-              Abre un archivo del árbol para editarlo.
             </div>
-          )}
-        </div>
+            <ArbolArchivos
+              proyecto={nombre}
+              archivos={archivos}
+              actual={actual}
+              onAbrir={abrir}
+              onRecargar={cargarArchivos}
+              onAviso={notificar}
+              renombrar={renombrar}
+              eliminar={eliminar}
+              esTexto={esTexto}
+            />
+          </div>
 
-        <div className="h-[68vh] rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-[calc(100vh-267px)] xl:min-h-[360px]">
-          <VisorPdf
-            proyecto={nombre}
-            clave={pdfClave}
-            irA={irAPdf}
-            onDobleClic={(pagina, x, y) => sinctexInverso(pagina, x, y)}
-          />
+          {vista !== 'pdf' ? divisor('arbol', 'Ancho del árbol de archivos') : null}
+
+          <div
+            className={`${vista === 'pdf' ? 'hidden' : ''} h-[68vh] min-w-0 rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-auto`}
+          >
+            <div className="mb-2 flex gap-1 overflow-x-auto">
+              {abiertas.map((ruta) => (
+                <button
+                  key={ruta}
+                  onClick={() => setActual(ruta)}
+                  className={`whitespace-nowrap rounded-lg px-3 py-1 text-xs ${
+                    actual === ruta
+                      ? 'bg-brand-500 text-white'
+                      : 'bg-gray-100 text-navy-700 hover:bg-gray-200 dark:bg-white/10 dark:text-white/80'
+                  }`}
+                >
+                  {ruta.split('/').pop()}
+                  {docs[ruta]?.sucio ? ' •' : ''}
+                  <span
+                    role="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setAbiertas((prev) => prev.filter((r) => r !== ruta));
+                      if (actual === ruta) setActual('');
+                    }}
+                    className="ml-2 opacity-60 hover:opacity-100"
+                  >
+                    ×
+                  </span>
+                </button>
+              ))}
+            </div>
+            {docActual ? (
+              <CodeMirror
+                value={docActual.contenido}
+                height="calc(100% - 2.5rem)"
+                extensions={extensiones}
+                theme="light"
+                basicSetup={false}
+                onCreateEditor={(vista) => {
+                  vistas.current[actual] = vista;
+                }}
+                onChange={(valor) => alCambiar(actual, valor)}
+                style={{ height: 'calc(100% - 2.5rem)', fontSize: 14 }}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-white/60">
+                Abre un archivo del árbol para editarlo.
+              </div>
+            )}
+          </div>
+
+          {vista === 'ambos' ? divisor('pdf', 'Ancho del PDF') : null}
+
+          <div
+            className={`${vista === 'editor' ? 'hidden' : ''} h-[68vh] min-w-0 rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-auto`}
+          >
+            <VisorPdf
+              proyecto={nombre}
+              clave={pdfClave}
+              irA={irAPdf}
+              onDobleClic={(pagina, x, y) => sinctexInverso(pagina, x, y)}
+            />
+          </div>
         </div>
       </div>
 
+      {/* Debajo de los paneles y fuera de su alto fijo: no los encoge, la zona se
+          desplaza para verlo. */}
       {log || diagnosticos.length ? (
         <div className="mt-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
           {diagnosticos.length ? (
@@ -665,6 +887,18 @@ export default function Editor(props: { nombre: string }) {
         onCerrar={() => setPlanAcentos(null)}
         onAplicar={aplicarAcentos}
       />
-    </div>
+
+      {/* Aviso flotante: no desplaza ni encoge los paneles. */}
+      {aviso ? (
+        <div
+          role="status"
+          className={`fixed bottom-6 right-6 z-[60] max-w-md rounded-xl px-4 py-3 text-sm shadow-xl shadow-shadow-500 ${
+            aviso.tipo === 'error' ? 'bg-error-100 text-error-600' : 'bg-white text-brand-600'
+          }`}
+        >
+          {aviso.mensaje}
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -2,9 +2,9 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as pdfjs from 'pdfjs-dist';
-import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
 import { coordinates } from '@latex-local/latex-logic';
-import { MdZoomIn, MdZoomOut } from 'react-icons/md';
+import { MdFitScreen, MdZoomIn, MdZoomOut } from 'react-icons/md';
 
 // El worker vive en node_modules: nada se pide a un CDN.
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
@@ -15,8 +15,14 @@ interface Zona {
   y: number;
 }
 
-/* Visor PDF con pdf.js: zoom, doble clic hacia la fuente (SyncTeX inverso) y
-   salto de página cuando el editor lo pide (SyncTeX directo). */
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 3;
+const PASO = 1.15;
+
+const acotar = (valor: number, min: number, max: number) => Math.min(max, Math.max(min, valor));
+
+/* Visor PDF con pdf.js: zoom (botones y Ctrl + rueda), doble clic hacia la fuente
+   (SyncTeX inverso) y salto de página cuando el editor lo pide (SyncTeX directo). */
 export default function VisorPdf(props: {
   proyecto: string;
   clave: number;
@@ -25,11 +31,14 @@ export default function VisorPdf(props: {
 }) {
   const { proyecto, clave, irA, onDobleClic } = props;
   const lienzoRef = useRef<HTMLCanvasElement>(null);
-  const [documento, setDocumento] = useState<PDFDocumentProxy | null>(null);
-  const [tareaCarga, setTareaCarga] = useState<{ destroy: () => void } | null>(null);
+  const zonaRef = useRef<HTMLDivElement>(null);
+  const tareaRender = useRef<RenderTask | null>(null);
+  const tareaCarga = useRef<{ destroy: () => void } | null>(null);
   const [paginas, setPaginas] = useState<PDFPageProxy[]>([]);
   const [pagina, setPagina] = useState(1);
+  // 100 % = la hoja ajustada al ancho del panel.
   const [zoom, setZoom] = useState(1);
+  const [anchoZona, setAnchoZona] = useState(0);
 
   useEffect(() => {
     let cancelado = false;
@@ -43,40 +52,77 @@ export default function VisorPdf(props: {
           tarea.destroy();
           return;
         }
-        setDocumento(doc);
-        setTareaCarga(tarea);
-        setPagina(1);
+        tareaCarga.current = tarea;
         const cargadas: PDFPageProxy[] = [];
         for (let i = 1; i <= Math.min(doc.numPages, 100); i++) cargadas.push(await doc.getPage(i));
-        if (!cancelado) setPaginas(cargadas);
-      } catch {
         if (!cancelado) {
-          setDocumento(null);
-          setPaginas([]);
+          setPaginas(cargadas);
+          // Vista previa en vivo: al refrescar el PDF se conserva la página
+          // que estaba viendo el usuario (recortada si el documento encogió).
+          setPagina((p) => Math.max(1, Math.min(p, cargadas.length)));
         }
+      } catch {
+        if (!cancelado) setPaginas([]);
       }
     })();
     return () => {
       cancelado = true;
-      tareaCarga?.destroy();
+      tareaCarga.current?.destroy();
+      tareaCarga.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proyecto, clave]);
+
+  // Al cambiar el ancho del panel (ventana, divisores) la hoja vuelve a ajustarse.
+  useEffect(() => {
+    const zona = zonaRef.current;
+    if (!zona) return;
+    let temporizador: ReturnType<typeof setTimeout> | undefined;
+    const medir = () => {
+      const estilo = getComputedStyle(zona);
+      const ancho = zona.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+      // Sin espera, cada píxel de un arrastre redibuja la hoja y esta parpadea.
+      temporizador = setTimeout(() => setAnchoZona(Math.floor(ancho)), 80);
+    };
+    const observador = new ResizeObserver(medir);
+    observador.observe(zona);
+    medir();
+    return () => {
+      observador.disconnect();
+      if (temporizador) clearTimeout(temporizador);
+    };
+  }, []);
 
   const dibujar = useCallback(async () => {
     const hoja = paginas[pagina - 1];
     const lienzo = lienzoRef.current;
-    if (!hoja || !lienzo) return;
-    const escalaCss = zoom * 1.5;
-    const viewport = hoja.getViewport({ scale: escalaCss });
-    lienzo.width = viewport.width;
-    lienzo.height = viewport.height;
-    await hoja.render({ canvas: lienzo, canvasContext: lienzo.getContext('2d')!, viewport }).promise;
-  }, [paginas, pagina, zoom]);
+    if (!hoja || !lienzo || anchoZona <= 0) return;
+    const base = hoja.getViewport({ scale: 1 });
+    const viewport = hoja.getViewport({ scale: (anchoZona * zoom) / base.width });
+    // El lienzo se muestra en píxeles CSS y se dibuja con la densidad de la pantalla:
+    // el texto queda nítido y la hoja mide exactamente lo que dice el zoom.
+    const densidad = Math.min(window.devicePixelRatio || 1, 2);
+    tareaRender.current?.cancel();
+    lienzo.width = Math.round(viewport.width * densidad);
+    lienzo.height = Math.round(viewport.height * densidad);
+    lienzo.style.width = `${Math.round(viewport.width)}px`;
+    lienzo.style.height = `${Math.round(viewport.height)}px`;
+    const contexto = lienzo.getContext('2d');
+    if (!contexto) return;
+    try {
+      const tarea = hoja.render({ canvas: lienzo, canvasContext: contexto, viewport, transform: [densidad, 0, 0, densidad, 0, 0] });
+      tareaRender.current = tarea;
+      await tarea.promise;
+    } catch (error) {
+      // Cancelar el dibujo anterior es lo esperado al cambiar rápido de página o zoom.
+      if (!(error instanceof pdfjs.RenderingCancelledException)) console.error(error);
+    }
+  }, [paginas, pagina, zoom, anchoZona]);
 
   useEffect(() => {
     dibujar();
   }, [dibujar]);
+
+  useEffect(() => () => tareaRender.current?.cancel(), []);
 
   useEffect(() => {
     if (irA && irA.pagina >= 1) {
@@ -84,18 +130,34 @@ export default function VisorPdf(props: {
     }
   }, [irA, paginas.length]);
 
+  // Ctrl + rueda acerca y aleja; se reserva al visor para que el navegador no
+  // cambie el zoom de la página.
+  useEffect(() => {
+    const zona = zonaRef.current;
+    if (!zona) return;
+    function rueda(evento: WheelEvent) {
+      if (!evento.ctrlKey && !evento.metaKey) return;
+      evento.preventDefault();
+      const factor = Math.exp(-evento.deltaY * 0.002);
+      setZoom((z) => acotar(z * factor, ZOOM_MIN, ZOOM_MAX));
+    }
+    zona.addEventListener('wheel', rueda, { passive: false });
+    return () => zona.removeEventListener('wheel', rueda);
+  }, []);
+
   function dobleClic(evento: React.MouseEvent<HTMLCanvasElement>) {
     const hoja = paginas[pagina - 1];
     const lienzo = lienzoRef.current;
-    if (!hoja || !lienzo) return;
+    if (!hoja || !lienzo || anchoZona <= 0) return;
     const rect = lienzo.getBoundingClientRect();
-    const viewportBase = hoja.getViewport({ scale: 1 });
+    // La hoja tal como se muestra: puntos del PDF independientes del zoom.
+    const viewport = hoja.getViewport({ scale: (anchoZona * zoom) / hoja.getViewport({ scale: 1 }).width });
     const punto = coordinates(
       {
-        width: lienzo.width,
-        height: lienzo.height,
+        width: viewport.width,
+        height: viewport.height,
         convertToPdfPoint: (x: number, y: number): [number, number] =>
-          viewportBase.convertToPdfPoint(x, y) as unknown as [number, number],
+          viewport.convertToPdfPoint(x, y) as unknown as [number, number],
       },
       hoja.view as unknown as [number, number, number, number],
       { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
@@ -105,17 +167,34 @@ export default function VisorPdf(props: {
     onDobleClic(pagina, punto.x, punto.y);
   }
 
+  const boton = 'rounded-lg p-1.5 hover:bg-gray-100 dark:hover:bg-white/10';
+  const icono = 'h-4 w-4 text-gray-600 dark:text-white';
+
   return (
     <div className="flex h-full flex-col">
-      <div className="mb-2 flex items-center gap-2">
-        <button onClick={() => setZoom((z) => Math.max(0.4, z - 0.15))} className="rounded-lg p-1.5 hover:bg-gray-100 dark:hover:bg-white/10" title="Alejar">
-          <MdZoomOut className="h-4 w-4 text-gray-600 dark:text-white" />
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <button
+          onClick={() => setZoom((z) => acotar(z / PASO, ZOOM_MIN, ZOOM_MAX))}
+          className={boton}
+          title="Alejar"
+          aria-label="Alejar"
+        >
+          <MdZoomOut className={icono} />
         </button>
-        <button onClick={() => setZoom((z) => Math.min(3, z + 0.15))} className="rounded-lg p-1.5 hover:bg-gray-100 dark:hover:bg-white/10" title="Acercar">
-          <MdZoomIn className="h-4 w-4 text-gray-600 dark:text-white" />
+        <button
+          onClick={() => setZoom((z) => acotar(z * PASO, ZOOM_MIN, ZOOM_MAX))}
+          className={boton}
+          title="Acercar"
+          aria-label="Acercar"
+        >
+          <MdZoomIn className={icono} />
         </button>
-        <span className="text-xs text-gray-500 dark:text-white/70">
-          Página {pagina}{paginas.length ? ` de ${paginas.length}` : ''} · {Math.round(zoom * 100)}%
+        <button onClick={() => setZoom(1)} className={boton} title="Ajustar al ancho" aria-label="Ajustar al ancho">
+          <MdFitScreen className={icono} />
+        </button>
+        <span className="text-xs text-gray-500 dark:text-white/70" title="100 %: hoja ajustada al ancho del panel">
+          Página {pagina}
+          {paginas.length ? ` de ${paginas.length}` : ''} · {Math.round(zoom * 100)} %
         </span>
         {paginas.length > 1 ? (
           <input
@@ -129,7 +208,7 @@ export default function VisorPdf(props: {
           />
         ) : null}
       </div>
-      <div className="flex-1 overflow-auto rounded-xl bg-gray-100 p-3 dark:bg-navy-800">
+      <div ref={zonaRef} className="flex-1 overflow-auto rounded-xl bg-gray-100 p-3 dark:bg-navy-800">
         {paginas.length === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-white/60">
             Aún no hay un PDF compilado. Compila el proyecto para verlo aquí.
@@ -137,7 +216,7 @@ export default function VisorPdf(props: {
         ) : (
           <canvas
             ref={lienzoRef}
-            className="mx-auto max-w-full bg-white shadow-lg"
+            className="mx-auto block bg-white shadow-lg"
             onDoubleClick={dobleClic}
             title="Doble clic: ir a la fuente (SyncTeX)"
           />
