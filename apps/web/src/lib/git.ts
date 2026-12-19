@@ -24,14 +24,18 @@ export interface EntradaLog {
   autor: string;
   fecha: string;
   mensaje: string;
+  /** Archivos que cambió el commit (para restaurar uno en particular). */
+  archivos: string[];
 }
 
 export async function estado(proyecto: string) {
   const git = gitDe(proyecto);
   const activo = await git.checkIsRepo().catch(() => false);
   if (!activo) return { activo: false };
+  // Un repo recién activado no tiene commits: HEAD no es resoluble y el log
+  // falla. symbolic-ref sí da la rama aunque la rama esté sin nacer.
   const [rama, resumen, log] = await Promise.all([
-    git.revparse(['--abbrev-ref', 'HEAD']),
+    git.raw(['symbolic-ref', '--short', 'HEAD']).catch(() => 'main'),
     git.status(),
     git.log({ maxCount: 1 }).catch(() => null),
   ]);
@@ -46,16 +50,33 @@ export async function estado(proyecto: string) {
   };
 }
 
-export async function historial(proyecto: string, maximo = 40) {
-  const git = gitDe(proyecto);
-  const log = await git.log({ maxCount: maximo });
-  return log.all.map((e) => ({
-    hash: e.hash,
-    autor: e.author_name,
-    fecha: e.date,
-    mensaje: e.message,
-    archivos: e.diff?.files?.map((f) => f.file) ?? [],
-  })) satisfies EntradaLog[];
+export async function historial(proyecto: string, maximo = 40): Promise<EntradaLog[]> {
+  /* Un solo `log --name-only`: cada registro empieza con el separador de
+     registro (\x1e) y su encabezado va separado por \x1f; las líneas que
+     siguen al encabezado son los archivos que cambió ese commit (lo que el
+     panel ofrece para restaurar), sin una llamada por commit. */
+  const bruto = await gitDe(proyecto).raw([
+    'log',
+    '-n',
+    String(maximo),
+    '--name-only',
+    '--pretty=format:%x1e%H%x1f%an%x1f%aI%x1f%s',
+  ]);
+  return bruto
+    .split('\u001e')
+    .map((bloque) => bloque.replace(/^\r?\n/, '').trim())
+    .filter(Boolean)
+    .map((bloque) => {
+      const lineas = bloque.split('\n');
+      const [hash = '', autor = '', fecha = '', mensaje = ''] = (lineas.shift() ?? '').split('\u001f');
+      return {
+        hash,
+        autor,
+        fecha,
+        mensaje,
+        archivos: lineas.map((l) => l.trim()).filter(Boolean),
+      };
+    });
 }
 
 export async function archivoDeCommit(proyecto: string, commit: string, archivo: string): Promise<string> {

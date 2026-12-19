@@ -208,17 +208,6 @@ export default function PanelGit(props: { nombre: string }) {
                         <div className="flex gap-2 text-xs">
                           <button
                             onClick={() => {
-                              const archivo = c.archivos[0]
-                                ? prompt('Archivo a restaurar (ruta):', c.archivos[0])
-                                : prompt('Archivo a restaurar (ruta):');
-                              if (archivo) accion({ accion: 'restaurar', commit: c.hash, archivo }, 'Archivo restaurado con SafeStore.');
-                            }}
-                            className="text-brand-500 hover:underline"
-                          >
-                            Restaurar archivo
-                          </button>
-                          <button
-                            onClick={() => {
                               if (confirm('¿Volver el proyecto completo a este commit? Se crea un commit nuevo; nada se pierde.'))
                                 accion({ accion: 'restaurar', commit: c.hash }, 'Proyecto restaurado (commit nuevo creado).');
                             }}
@@ -228,6 +217,27 @@ export default function PanelGit(props: { nombre: string }) {
                           </button>
                         </div>
                       </div>
+                      {c.archivos.length ? (
+                        <ul className="mt-2 space-y-0.5 border-t border-gray-100 pt-2 dark:border-white/5">
+                          {c.archivos.map((archivo) => (
+                            <li key={archivo} className="flex items-center justify-between gap-2 text-xs">
+                              <code className="truncate text-gray-600 dark:text-white/70" title={archivo}>{archivo}</code>
+                              <button
+                                onClick={() =>
+                                  accion(
+                                    { accion: 'restaurar', commit: c.hash, archivo },
+                                    `${archivo} restaurado a como estaba en ${c.hash.slice(0, 10)}.`
+                                  )
+                                }
+                                className="shrink-0 text-brand-500 hover:underline"
+                                title="Devuelve ese archivo a cómo estaba en este commit (con respaldo de SafeStore)"
+                              >
+                                Restaurar
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

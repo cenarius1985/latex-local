@@ -21,31 +21,41 @@ RUN npm run build
 
 FROM ${NODE_IMAGE} AS ejecucion
 WORKDIR /app
+# git: la web lee el repositorio con simple-git (estado, historial, hitos y
+# ramas); sin el binario todo fallaba en silencio y el panel creía que el
+# proyecto «aún no usa Git». La identidad de sistema cubre el committer de
+# los hitos (el autor lo fija --author); safe.directory evita el rechazo de
+# repos con dueño distinto cuando varios contenedores comparten el bind.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends postgresql-client ca-certificates \
+ && apt-get install -y --no-install-recommends postgresql-client ca-certificates git \
  && rm -rf /var/lib/apt/lists/* \
- && groupadd --gid 10001 app && useradd --uid 10001 --gid app --create-home app
+ && git config --system --add safe.directory '*' \
+ && git config --system user.name 'LaTeX Local' \
+ && git config --system user.email 'local@latex-local.app'
 # standalone ya trae node_modules reducidos y el servidor compilado.
-COPY --from=construccion --chown=app:app /repo/apps/web/.next/standalone ./
-COPY --from=construccion --chown=app:app /repo/apps/web/.next/static ./apps/web/.next/static
-COPY --from=construccion --chown=app:app /repo/apps/web/public ./apps/web/public
-COPY --from=construccion --chown=app:app /repo/apps/web/scripts ./scripts
-COPY --from=construccion --chown=app:app /repo/apps/web/migrations ./migrations
-COPY --from=construccion --chown=app:app /repo/node_modules/postgres ./node_modules/postgres
+COPY --from=construccion --chown=node:node /repo/apps/web/.next/standalone ./
+COPY --from=construccion --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --from=construccion --chown=node:node /repo/apps/web/public ./apps/web/public
+COPY --from=construccion --chown=node:node /repo/apps/web/scripts ./scripts
+COPY --from=construccion --chown=node:node /repo/apps/web/migrations ./migrations
+COPY --from=construccion --chown=node:node /repo/node_modules/postgres ./node_modules/postgres
 # El worker y las migraciones usan el MISMO node_modules del workspace
 # (tsx, simple-git, postgres…): se copia completo para que ninguna
 # dependencia transitiva quede fuera. Los symlinks node_modules/@latex-local/*
 # apuntan a packages/, que también viaja.
-COPY --from=construccion --chown=app:app /repo/apps/worker ./apps/worker
-COPY --from=construccion --chown=app:app /repo/packages ./packages
-COPY --from=construccion --chown=app:app /repo/node_modules ./node_modules
+COPY --from=construccion --chown=node:node /repo/apps/worker ./apps/worker
+COPY --from=construccion --chown=node:node /repo/packages ./packages
+COPY --from=construccion --chown=node:node /repo/node_modules ./node_modules
 COPY infra/docker/iniciar-web.sh ./iniciar-web.sh
 RUN chmod +x ./iniciar-web.sh
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
-USER app
+# uid 1000 (usuario node de la imagen): coincide con LATEX_UID y con el dueño
+# que los bind mounts de Docker Desktop presentan en Windows y macOS, así la
+# web puede escribir los proyectos (hitos de Git incluidos).
+USER node
 EXPOSE 3000
 # Migraciones primero; luego el servidor de Next (standalone).
 CMD ["./iniciar-web.sh"]
