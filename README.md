@@ -34,24 +34,36 @@ Las capturas muestran la aplicación funcionando con documentos ficticios. La ga
 
 ## Instalación
 
-La vía principal es Docker: un contenedor con TeX Live completo funciona igual en Windows, macOS y Linux, sin instalar Python ni TeX en el computador.
+### Vía recomendada: el coordinador (Windows, Linux y macOS)
+
+`coordinador.py` instala y opera toda la pila con solo Python 3 estándar (sin dependencias). La opción 1 hace **todo**: verifica que Docker esté instalado — si falta, muestra cómo instalarlo para tu sistema y **se detiene**; si está pero el demonio no corre, intenta abrirlo y espera —, genera los secretos del `.env` (o completa solo las claves vacías de uno existente, sin tocar el resto), construye las imágenes, levanta los contenedores, espera la salud real de base de datos, motor LaTeX e interfaz, y al final verifica las migraciones y que `latexmk` compile.
+
+```bash
+python coordinador.py 1        # instalación completa (lo hace todo)
+python coordinador.py          # menú interactivo
+python coordinador.py 1 --si   # sin preguntas (salvo la de BORRAR)
+```
+
+| Opción | Acción |
+|---|---|
+| 1 | **Instalación completa** (Docker → `.env` → build → arranque → salud → verificación) |
+| 2 | Reiniciar servicios y esperar que la web responda |
+| 3 | Restablecer credenciales del dueño (super admin): usa el par `SUPER_ADMIN_LATEX_USER` / `SUPER_ADMIN_LATEX_PASS` del `.env` o lo pide por teclado; crea o reactiva la cuenta y cierra sus sesiones |
+| 4 | **Eliminar volúmenes**: borra datos reales de la base, Gitea y Ollama; exige escribir `BORRAR`. Tus carpetas `projects/` y `data/` del host **no** se tocan |
+| 5 | Estado y diagnóstico: contenedores, sondas de los 3 servicios, migraciones y cuentas dueño |
+
+La primera construcción descarga la imagen de TeX Live (cerca de 3 GB): solo ocurre una vez. Al terminar, abre **http://127.0.0.1:8765** y crea tu cuenta de dueño (o restáurala con la opción 3).
+
+### Vía manual (Docker Compose)
 
 ```bash
 git clone https://github.com/cenarius1985/latex-local.git
 cd latex-local
-cp .env.example .env
+cp .env.example .env      # completa POSTGRES_PASSWORD, APP_ENCRYPTION_KEY y LATEX_ENGINE_TOKEN
 docker compose up -d --build
 ```
 
-O deja que el coordinador haga todo (verifica Docker — si falta, indica cómo instalarlo y se detiene —, genera los secretos del `.env`, construye, levanta y verifica la salud de todo, incluido el compilador LaTeX). Igual en Windows, Linux y macOS:
-
-```bash
-python coordinador.py 1        # instalación completa
-python coordinador.py          # menú: reiniciar (2), restablecer credenciales
-                               # del dueño (3), eliminar volúmenes (4), estado (5)
-```
-
-Abre **http://127.0.0.1:8765**. Para detenerlo: `docker compose down`; los proyectos quedan en la carpeta `projects/` y sobreviven a reinicios y actualizaciones. La primera construcción descarga la imagen de TeX Live (cerca de 3 GB): solo ocurre una vez.
+Para detenerlo: `docker compose down`; los proyectos quedan en la carpeta `projects/` y sobreviven a reinicios y actualizaciones.
 
 Atajos equivalentes: `make up`, `make down`, `make logs`, `make test`.
 
