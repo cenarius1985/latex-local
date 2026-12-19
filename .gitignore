@@ -29,3 +29,9 @@ node_modules/
 *.lof
 *.lot
 # Local registries may contain absolute paths; use LATEX_PROJECTS_DIR outside the repo.
+
+# Datos de la aplicación de la Etapa 1
+/data/
+
+# Salida de construcción de la web
+.next/

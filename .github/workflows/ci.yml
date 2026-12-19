@@ -1,0 +1,44 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  motor:
+    name: Motor (pytest + pruebas de interfaz)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar TeX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y latexmk texlive-latex-extra texlive-fonts-recommended texlive-publishers
+      - name: Instalar dependencias de Python
+        run: python -m pip install -r apps/latex-engine/requirements-dev.txt
+      - name: Ejecutar la suite
+        run: LATEX_PYTHON=python ./scripts/test.sh
+
+  imagen:
+    name: Imagen del motor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Construir la imagen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/latex-engine.Dockerfile
+          push: false
+          tags: latex-local/engine:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min
+      - name: La aplicación importa dentro del contenedor
+        run: docker run --rm -v /tmp/proyectos:/data/projects latex-local/engine:ci python3 -c "from backend.main import app; print('import ok')"

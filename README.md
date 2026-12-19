@@ -6,7 +6,7 @@ Pensado para tesis, artículos y documentos largos: código y PDF juntos, histor
 
 ![Editor y PDF con el proyecto de ejemplo](docs/editor.png)
 
-**Versión inicial: 0.1.0 · macOS y Linux · Python 3.10+ · licencia MIT**
+**Versión 2.0.0 (en desarrollo, rama `v2`) · Windows, macOS y Linux con Docker · licencia MIT**
 
 ## Qué incluye
 
@@ -34,18 +34,33 @@ Las capturas muestran la aplicación funcionando con documentos ficticios. La ga
 
 ## Instalación
 
-Necesitas Python 3.10 o superior y una distribución TeX que incluya `latexmk`, BibTeX y SyncTeX. En macOS puedes usar MacTeX; en Linux, TeX Live con los paquetes que requiera tu documento. Windows nativo no está soportado: el almacenamiento utiliza `fcntl`.
+La vía principal es Docker: un contenedor con TeX Live completo funciona igual en Windows, macOS y Linux, sin instalar Python ni TeX en el computador.
 
-Clona o descarga este repositorio y, dentro de su carpeta, ejecuta:
+```bash
+git clone https://github.com/cenarius1985/latex-local.git
+cd latex-local
+cp .env.example .env
+docker compose up -d --build
+```
+
+Abre **http://127.0.0.1:8765**. Para detenerlo: `docker compose down`; los proyectos quedan en la carpeta `projects/` y sobreviven a reinicios y actualizaciones. La primera construcción descarga la imagen de TeX Live (cerca de 3 GB): solo ocurre una vez.
+
+Atajos equivalentes: `make up`, `make down`, `make logs`, `make test`.
+
+### Sin Docker (macOS y Linux)
+
+Necesitas Python 3.10+ y una distribución TeX con `latexmk`, BibTeX y SyncTeX (en macOS, MacTeX; en Linux, TeX Live).
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r apps/latex-engine/requirements.txt
 ./start.sh
 ```
 
-Abre **http://127.0.0.1:8765**. Para detenerlo, pulsa `Ctrl+C` en la terminal. El lanzador utiliza `.venv/bin/python` automáticamente en los siguientes arranques.
+### Proyectos de una instalación 0.1.0
+
+El registro de proyectos sigue siendo una carpeta con una subcarpeta por proyecto y su `.latex-local/`: al montar la misma carpeta (o copiarla a `projects/`), el editor la reconoce sin cambios. Las carpetas *vinculadas* con una ruta absoluta del sistema de anfitrión (por ejemplo `D:\tesis`) no son visibles dentro del contenedor: el editor lo indica y la operación se detiene sin guardar en otro lugar. La solución es mover o copiar la carpeta dentro de `projects/` y volver a vincularla, o montar su carpeta con `LATEX_PROJECTS_DIR`.
 
 ### Probar con un ejemplo
 
@@ -95,21 +110,22 @@ El catálogo inicial está vacío. Para compartir referencias entre proyectos, c
 
 ## Configuración opcional
 
+Todas las variables viven en `.env` (copia `.env.example`); ninguna se versiona con valores sensibles.
+
 | Variable | Uso | Predeterminado |
 | --- | --- | --- |
-| `LATEX_PYTHON` | Ejecutable Python; prevalece sobre `.venv` | `.venv/bin/python` o `python3` |
-| `LATEX_PORT` | Puerto del lanzador | `8765` |
-| `LATEX_PROJECTS_DIR` | Directorio del registro de proyectos | `projects/` en el repositorio |
-| `LATEX_CONFIG_FILE` | Archivo de preferencias | `workspace.json` en el repositorio |
+| `LATEX_PORT` | Puerto publicado en el host | `8765` |
+| `LATEX_BIND` | Interfaz de escucha del puerto | `127.0.0.1` |
+| `LATEX_ALLOWED_HOSTS` | Hosts adicionales aceptados por el motor (coma separada) | solo locales |
+| `LATEX_PROJECTS_DIR` | Carpeta del host con los proyectos | `./projects` |
+| `LATEX_DATA_DIR` | Datos de la aplicación (desde la Etapa 1) | `./data` |
+| `LATEX_UID` / `LATEX_GID` | Usuario del contenedor (Linux) | `1000` / `1000` |
+| `TZ` | Zona horaria | `UTC` |
+| `LATEX_PYTHON` | Ejecutable Python (instalación sin Docker) | `.venv` o `python3` |
+| `LATEX_CONFIG_FILE` | Archivo de preferencias | `workspace.json` junto a los proyectos |
 | `LATEX_REFERENCE_CATALOG` | Catálogo BibTeX opcional | Catálogo vacío incluido |
 
-Las rutas de estas variables pueden ser absolutas o relativas al directorio de trabajo; usa rutas absolutas si alternas entre CLI y servidor. El lanzador web trabaja desde la raíz del repositorio. Las rutas vinculadas de los documentos se guardan como absolutas en el registro local.
-
-```bash
-LATEX_PORT=8766 ./start.sh
-```
-
-Puedes copiar `workspace.example.json` como `workspace.json` para elegir un proyecto predeterminado. El registro y las preferencias personales están excluidos de Git.
+En el contenedor, `LATEX_PROJECTS_DIR` apunta siempre a `/data/projects`, que es la carpeta montada; las carpetas vinculadas deben estar dentro de ella.
 
 ## Uso desde terminal e integraciones
 
@@ -124,15 +140,21 @@ La escritura por CLI reemplaza el archivo completo y conserva versiones. Lee pri
 
 ## Desarrollo y pruebas
 
-Necesitas Node.js 18+ para las pruebas de los módulos del navegador y una instalación TeX con IEEEtran para las pruebas de integración.
+El código vive en un monorepo: el motor LaTeX está en `apps/latex-engine` (Python), la aplicación web en `apps/web` (desde la Etapa 1) y la lógica compartida en `packages/`. La vía simple es ejecutar la suite dentro del contenedor:
+
+```bash
+make test          # pytest y pruebas de interfaz dentro del motor
+```
+
+Sin Docker, necesitas Node.js 18+ para las pruebas de los módulos del navegador y una instalación TeX con IEEEtran para las pruebas de integración:
 
 ```bash
 source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
+python -m pip install -r apps/latex-engine/requirements-dev.txt
 ./scripts/test.sh
 ```
 
-Las pruebas ejercitan respaldos, conflictos, restauración, referencias, compilación real, SyncTeX, citas, acentos y detección de etiquetas. Usan directorios temporales y un catálogo sintético. El workflow incluido ejecuta la suite en Ubuntu. Consulta [CONTRIBUTING.md](CONTRIBUTING.md).
+Las pruebas ejercitan respaldos, conflictos, restauración, referencias, compilación real, SyncTeX, citas, acentos y detección de etiquetas. Usan directorios temporales y un catálogo sintético. El workflow incluido (`.github/workflows/ci.yml`) ejecuta la suite en Ubuntu y construye la imagen del motor. Consulta [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Alcance y publicación
 

@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
+# Atajo en la raíz: la CLI vive en apps/latex-engine.
 set -euo pipefail
-source "$(cd "$(dirname "$0")" && pwd)/scripts/python-env.sh"
-exec "$PYTHON_BIN" "$APP_DIR/backend/cli.py" "$@"
+exec "$(cd "$(dirname "$0")" && pwd)/apps/latex-engine/latex-cli" "$@"

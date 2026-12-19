@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
+# Atajo en la raíz. Ejecuta la suite del motor desde apps/latex-engine.
 set -euo pipefail
-source "$(cd "$(dirname "$0")" && pwd)/python-env.sh"
-cd "$APP_DIR"
-export PYTHONDONTWRITEBYTECODE=1
-"$PYTHON_BIN" -m pytest -q -p no:cacheprovider
-for test_file in tests/test_*.cjs; do
-  node "$test_file"
-done
+exec "$(cd "$(dirname "$0")" && pwd)/../apps/latex-engine/scripts/test.sh" "$@"

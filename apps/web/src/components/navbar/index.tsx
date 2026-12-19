@@ -1,0 +1,65 @@
+'use client';
+
+import React from 'react';
+import { FiAlignJustify } from 'react-icons/fi';
+import { RiMoonFill, RiSunFill } from 'react-icons/ri';
+import { useRouter } from 'next/navigation';
+import { api } from '@/lib/client/api';
+
+/* Barra superior de Horizon UI. Adaptada de components/navbar/index.tsx de
+   Datacef/DATA-TRACK (9cfff89): sin buscador global ni notificaciones aún. */
+const Navbar = (props: { onOpenSidenav: () => void; brandText: string }) => {
+  const { onOpenSidenav, brandText } = props;
+  const [darkmode, setDarkmode] = React.useState(false);
+  const [nombre, setNombre] = React.useState('');
+  const router = useRouter();
+
+  React.useEffect(() => {
+    setDarkmode(document.body.classList.contains('dark'));
+    api<{ sesion: { nombre: string; correo: string } | null }>('/api/sesion')
+      .then((d) => setNombre(d.sesion?.nombre || d.sesion?.correo || ''))
+      .catch(() => setNombre(''));
+  }, []);
+
+  async function salir() {
+    await api('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => undefined);
+    router.replace('/login');
+    router.refresh();
+  }
+
+  return (
+    <nav className="sticky top-4 z-40 flex flex-row flex-wrap items-center justify-between rounded-xl bg-white/10 p-2 backdrop-blur-xl dark:bg-[#0b14374d]">
+      <div className="ml-[6px]">
+        <p className="shrink pt-6 text-[33px] font-bold capitalize text-navy-700 dark:text-white">{brandText}</p>
+      </div>
+      <div className="relative mt-[3px] flex h-[61px] w-full flex-grow items-center justify-around gap-2 rounded-full bg-white px-2 py-2 shadow-xl shadow-shadow-500 dark:!bg-navy-800 dark:shadow-none md:w-auto md:flex-grow-0 md:gap-1 xl:gap-2">
+        <span
+          title={darkmode ? 'Modo claro' : 'Modo oscuro'}
+          className="flex cursor-pointer rounded-full p-2 text-xl text-gray-600 transition hover:bg-gray-100 dark:text-white dark:hover:bg-white/10"
+          onClick={() => {
+            document.body.classList.toggle('dark');
+            setDarkmode(document.body.classList.contains('dark'));
+          }}
+        >
+          {darkmode ? <RiSunFill className="h-4 w-4 text-gray-600 dark:text-white" /> : <RiMoonFill className="h-4 w-4 text-gray-600 dark:text-white" />}
+        </span>
+        <span
+          title="Menú lateral"
+          className="flex cursor-pointer rounded-full p-2 text-xl text-gray-600 transition hover:bg-gray-100 dark:text-white dark:hover:bg-white/10 xl:hidden"
+          onClick={onOpenSidenav}
+        >
+          <FiAlignJustify className="h-5 w-5" />
+        </span>
+        <span className="hidden px-2 text-sm font-medium text-navy-700 dark:text-white sm:block">{nombre}</span>
+        <button
+          onClick={salir}
+          className="rounded-full bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600"
+        >
+          Salir
+        </button>
+      </div>
+    </nav>
+  );
+};
+
+export default Navbar;

@@ -1,0 +1,109 @@
+# LaTeX Local 2.0 — instalación completa (Etapa 1 en adelante).
+# Perfiles opcionales: --profile team levanta Gitea; --profile local-ai levanta Ollama.
+name: latex-local
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-latex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:-latex_local}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-latex} -d ${POSTGRES_DB:-latex_local}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  latex-engine:
+    build:
+      context: .
+      dockerfile: infra/docker/latex-engine.Dockerfile
+    image: latex-local/engine:${VERSION:-2.0.0}
+    # Sin puertos publicados: solo la red interna de Docker lo alcanza.
+    expose:
+      - "8765"
+    environment:
+      LATEX_PROJECTS_DIR: /data/projects
+      LATEX_CONFIG_FILE: /data/projects/workspace.json
+      LATEX_ENGINE_TOKEN: ${LATEX_ENGINE_TOKEN:?Define LATEX_ENGINE_TOKEN en .env}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${LATEX_PROJECTS_DIR:-./projects}:/data/projects
+    user: "${LATEX_UID:-1000}:${LATEX_GID:-1000}"
+    depends_on: []
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start-period: 15s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    image: latex-local/web:${VERSION:-2.0.0}
+    ports:
+      - "${LATEX_BIND:-127.0.0.1}:${LATEX_PORT:-8765}:3000"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-latex}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-latex_local}
+      ENGINE_URL: http://latex-engine:8765
+      LATEX_ENGINE_TOKEN: ${LATEX_ENGINE_TOKEN}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?Define APP_ENCRYPTION_KEY en .env}
+      LATEX_URL: ${LATEX_URL:-http://localhost:8765}
+      LATEX_DATA_DIR: /data
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${LATEX_DATA_DIR:-./data}:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      latex-engine:
+        condition: service_started
+    restart: unless-stopped
+
+  worker:
+    image: latex-local/web:${VERSION:-2.0.0}
+    command: ["node", "node_modules/tsx/dist/cli.mjs", "apps/worker/src/index.ts"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-latex}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-latex_local}
+      LATEX_DATA_DIR: /data
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${LATEX_DATA_DIR:-./data}:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  gitea:
+    image: gitea/gitea:28.5.0
+    profiles: ["team"]
+    ports:
+      - "${GITEA_PORT:-3001}:3000"
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      TZ: ${TZ:-UTC}
+    volumes:
+      - gitea-data:/data
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:0.40.24
+    profiles: ["local-ai"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  gitea-data:
+  ollama-models:

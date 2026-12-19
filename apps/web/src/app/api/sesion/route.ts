@@ -1,0 +1,13 @@
+import { NextResponse } from 'next/server';
+import { asegurarCsrf, sesionActual } from '@/lib/auth/session';
+
+/* La sesión vista desde el cliente: identificación y token CSRF vigente. */
+export async function GET() {
+  const sesion = await sesionActual();
+  const csrf = await asegurarCsrf();
+  if (!sesion) return NextResponse.json({ sesion: null, csrf });
+  return NextResponse.json({
+    sesion: { correo: sesion.correo, nombre: sesion.nombre, rol: sesion.rol_instalacion },
+    csrf,
+  });
+}
