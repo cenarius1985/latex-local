@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from compiler import compile_latex
+from compiler import compile_latex, compile_latex_stream
 from projects import ProjectManager
 from safety import ConflictError, TEXT_EXTENSIONS
 from references import inspect as inspect_references, add as add_reference
@@ -23,6 +23,7 @@ from bibliography_order import preview as preview_bibliography, organize as orga
 from pdf_sync import locate as locate_pdf_source, locate_forward as locate_pdf_forward, SyncError
 import git_ops
 import plantillas
+import doi_validate
 
 APP_DIR = Path(__file__).resolve().parent.parent
 PROJECTS_DIR = Path(os.environ.get('LATEX_PROJECTS_DIR', APP_DIR / 'projects')).expanduser()
@@ -256,7 +257,7 @@ async def plantillas_exportar(identificador: str):
 
 @app.get('/api/plantillas/{identificador}/preview')
 async def plantillas_preview(identificador: str):
-    """Compila la plantilla en temporal y devuelve el PDF (o el error)."""
+    """Compila la plantilla en una carpeta temporal y devuelve el PDF (o el error)."""
     import tempfile
     resultado = await asyncio.to_thread(plantillas.vista_previa, identificador, Path(tempfile.gettempdir()) / 'latex-plantillas')
     if not resultado['success']:
@@ -265,6 +266,30 @@ async def plantillas_preview(identificador: str):
     if not pdf.is_file():
         raise FileNotFoundError('Sin vista previa compilada')
     return FileResponse(pdf, media_type='application/pdf')
+
+
+# --- Validación DOI→BibTeX (incorpora validacion-doi2bib, versión por API) ---
+
+@app.post('/api/projects/{name}/validar/doi')
+async def validar_doi(name: str, data: dict):
+    """Valida las referencias .bib del proyecto contra Crossref/DataCite.
+    `decisiones` opcional: {clave: 'aceptar'|'rechazar'} para los casos de
+    borde que el árbitro (el modelo que el usuario elija) ya resolvió."""
+    store = project_manager.store(name)
+    limite = data.get('limite', 60)
+    if not isinstance(limite, int) or not 1 <= limite <= 300:
+        limite = 60
+    return await asyncio.to_thread(doi_validate.validar_proyecto, store,
+                                   project_manager.get_config(name)['main_file'],
+                                   limite, data.get('decisiones'))
+
+
+@app.post('/api/projects/{name}/validar/corregido')
+async def guardar_corregido(name: str, data: dict):
+    """Escribe referencias-corregidas.bib (el .bib original nunca se toca)."""
+    store = project_manager.store(name)
+    return await asyncio.to_thread(doi_validate.guardar_corregido, store,
+                                   str(data.get('corregido_bib', '')))
 
 
 @app.get('/api/plantillas/{identificador}/miniatura')

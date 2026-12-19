@@ -22,7 +22,7 @@ function SidebarHorizon(props: { routes: Ruta[]; open?: boolean; setOpen?: (v: b
       }`}
     >
       <span
-        className="absolute right-4 top-4 block cursor-pointer xl:hidden"
+        className="absolute right-4 top-4 block cursor-pointer"
         onClick={() => setOpen?.(false)}
       >
         <HiX />

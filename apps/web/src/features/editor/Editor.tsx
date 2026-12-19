@@ -516,8 +516,10 @@ export default function Editor(props: { nombre: string }) {
         </p>
       ) : null}
 
+      {/* En escritorio las tres columnas llenan la ventana: 267 px es lo que
+          ocupan arriba el navbar y esta barra de acciones, y abajo el pie. */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[260px_1fr_1fr]">
-        <div className="h-[68vh] rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+        <div className="h-[68vh] rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-[calc(100vh-267px)] xl:min-h-[360px]">
           <div className="mb-2 flex gap-2">
             <button onClick={crearArchivo} className="w-full rounded-lg bg-gray-100 px-2 py-1.5 text-xs font-medium text-navy-700 hover:bg-gray-200 dark:bg-white/10 dark:text-white">
               + Archivo
@@ -536,7 +538,7 @@ export default function Editor(props: { nombre: string }) {
           />
         </div>
 
-        <div className="h-[68vh] rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+        <div className="h-[68vh] rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-[calc(100vh-267px)] xl:min-h-[360px]">
           <div className="mb-2 flex gap-1 overflow-x-auto">
             {abiertas.map((ruta) => (
               <button
@@ -584,7 +586,7 @@ export default function Editor(props: { nombre: string }) {
           )}
         </div>
 
-        <div className="h-[68vh] rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+        <div className="h-[68vh] rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-[calc(100vh-267px)] xl:min-h-[360px]">
           <VisorPdf
             proyecto={nombre}
             clave={pdfClave}

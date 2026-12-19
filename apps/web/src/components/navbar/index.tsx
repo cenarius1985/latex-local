@@ -8,8 +8,8 @@ import { api } from '@/lib/client/api';
 
 /* Barra superior de Horizon UI. Adaptada de components/navbar/index.tsx de
    Datacef/DATA-TRACK (9cfff89): sin buscador global ni notificaciones aún. */
-const Navbar = (props: { onOpenSidenav: () => void; brandText: string }) => {
-  const { onOpenSidenav, brandText } = props;
+const Navbar = (props: { onOpenSidenav: () => void; brandText: string; abierto?: boolean }) => {
+  const { onOpenSidenav, brandText, abierto } = props;
   const [darkmode, setDarkmode] = React.useState(false);
   const [nombre, setNombre] = React.useState('');
   const router = useRouter();
@@ -44,11 +44,12 @@ const Navbar = (props: { onOpenSidenav: () => void; brandText: string }) => {
           {darkmode ? <RiSunFill className="h-4 w-4 text-gray-600 dark:text-white" /> : <RiMoonFill className="h-4 w-4 text-gray-600 dark:text-white" />}
         </span>
         <span
-          title="Menú lateral"
-          className="flex cursor-pointer rounded-full p-2 text-xl text-gray-600 transition hover:bg-gray-100 dark:text-white dark:hover:bg-white/10 xl:hidden"
+          title={abierto ? 'Cerrar menú lateral' : 'Abrir menú lateral'}
+          aria-expanded={abierto}
+          className="flex cursor-pointer rounded-full p-2 text-xl text-gray-600 transition hover:bg-gray-100 dark:text-white dark:hover:bg-white/10"
           onClick={onOpenSidenav}
         >
-          <FiAlignJustify className="h-5 w-5" />
+          <FiAlignJustify className={`h-5 w-5 transition-transform duration-200 ${abierto ? 'rotate-90' : ''}`} />
         </span>
         <span className="hidden px-2 text-sm font-medium text-navy-700 dark:text-white sm:block">{nombre}</span>
         <button

@@ -24,7 +24,7 @@ export const SidebarLinks = (props: { routes: Ruta[] }) => {
     <>
       {routes.map((route, index) => (
         <React.Fragment key={index}>
-          <a href={route.layout + '/' + route.path} className="block">
+          <a href={route.layout + route.path} className="block">
             <div className="relative mb-3 hover:cursor-pointer">
               <li className="my-[3px] flex cursor-pointer items-center px-8">
                 <span

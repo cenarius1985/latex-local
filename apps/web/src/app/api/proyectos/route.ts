@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
   try {
-    await exigirSesion();
+    const sesion = await exigirSesion();
     const cuerpo = await request.json();
     const accion = String(cuerpo.accion ?? 'crear');
     let resultado: { nombre: string };
@@ -56,19 +56,15 @@ export async function POST(request: Request) {
     } else {
       return NextResponse.json({ detail: 'Acción desconocida' }, { status: 400 });
     }
-    if (accion !== 'registrar') {
-      await db`
+    // El disparador proyecto_miembros_lider lee app.usuario_id.
+    await db.begin(async (tx) => {
+      await tx`select set_config('app.usuario_id', ${sesion.usuario_id}, true)`;
+      await tx`
         INSERT INTO proyectos (nombre, carpeta, enlazada, archivo_principal, motor)
         VALUES (${resultado.nombre}, ${resultado.nombre}, ${accion === 'vincular'}, 'main.tex', 'pdflatex')
         ON CONFLICT (carpeta) DO UPDATE SET actualizado_en = now()
       `;
-    } else {
-      await db`
-        INSERT INTO proyectos (nombre, carpeta, enlazada, archivo_principal, motor)
-        VALUES (${resultado.nombre}, ${resultado.nombre}, false, 'main.tex', 'pdflatex')
-        ON CONFLICT (carpeta) DO UPDATE SET actualizado_en = now()
-      `;
-    }
+    });
     return NextResponse.json({ ok: true, nombre: resultado.nombre });
   } catch (error) {
     return errorEngine(error);

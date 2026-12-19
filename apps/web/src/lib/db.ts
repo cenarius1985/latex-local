@@ -19,13 +19,15 @@ function cliente(): postgres.Sql {
   return globalThis.__latex_db;
 }
 
-/* Proxy perezoso: la primera consulta (o propiedad) abre la conexión real. */
-export const db: postgres.Sql = new Proxy({} as postgres.Sql, {
+/* Proxy perezoso: la primera consulta (o propiedad) abre la conexión real.
+   El objetivo del proxy ES una función, porque `db\`…\`` invoca al proxy y
+   JavaScript solo deja llamar a proxies cuyo target es callable. */
+export const db: postgres.Sql = new Proxy((() => undefined) as unknown as postgres.Sql, {
   get(_destino, propiedad) {
     const valor = Reflect.get(cliente(), propiedad);
     return typeof valor === 'function' ? valor.bind(cliente()) : valor;
   },
   apply(_destino, _este, argumentos) {
-    return (cliente() as unknown as (...a: unknown[]) => unknown)(...argumentos);
+    return Reflect.apply(cliente() as unknown as (...a: unknown[]) => unknown, cliente(), argumentos);
   },
 });

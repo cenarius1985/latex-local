@@ -53,6 +53,7 @@ export async function POST(request: Request, contexto: Contexto) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
   try {
+    const sesion = await exigirSesion();
     const autor = await autorDe();
     const { nombre } = await contexto.params;
     const proyecto = decodeURIComponent(nombre);
@@ -60,11 +61,12 @@ export async function POST(request: Request, contexto: Contexto) {
     const accion = String(cuerpo.accion ?? '');
     switch (accion) {
       case 'activar': {
-        await engineFetch(`/api/projects/${encodeURIComponent(proyecto)}/git/activar`, {
+        const respuesta = await engineFetch(`/api/projects/${encodeURIComponent(proyecto)}/git/activar`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ nombre: autor.nombre, correo: autor.correo }),
         });
+        if (!respuesta.ok) throw new Error((await respuesta.json()).detail ?? 'El motor no pudo activar Git');
         await registrar(proyecto, autor, 'activar', 'main', 'repositorio Git activado', 'ok', {});
         return NextResponse.json({ ok: true });
       }
@@ -141,11 +143,14 @@ export async function POST(request: Request, contexto: Contexto) {
           body: JSON.stringify({ url: cuerpo.url, nombre: cuerpo.nombre }),
         });
         if (!respuesta.ok) throw new Error((await respuesta.json()).detail ?? 'El clonado falló');
-        await db`
-          INSERT INTO proyectos (nombre, carpeta, enlazada, archivo_principal, motor)
-          VALUES (${String(cuerpo.nombre)}, ${String(cuerpo.nombre)}, false, 'main.tex', 'pdflatex')
-          ON CONFLICT (carpeta) DO UPDATE SET actualizado_en = now()
-        `;
+        await db.begin(async (tx) => {
+          await tx`select set_config('app.usuario_id', ${sesion.usuario_id}, true)`;
+          await tx`
+            INSERT INTO proyectos (nombre, carpeta, enlazada, archivo_principal, motor)
+            VALUES (${String(cuerpo.nombre)}, ${String(cuerpo.nombre)}, false, 'main.tex', 'pdflatex')
+            ON CONFLICT (carpeta) DO UPDATE SET actualizado_en = now()
+          `;
+        });
         await registrar(String(cuerpo.nombre), autor, 'clonar', '', `clonado desde ${cuerpo.url}`, 'ok', {});
         return NextResponse.json({ ok: true, nombre: cuerpo.nombre });
       }

@@ -62,7 +62,7 @@ def _configurar_usuario(carpeta: Path, nombre: str, correo: str) -> None:
 
 def activar(store: SafeStore, nombre: str, correo: str) -> dict:
     """Crea el repositorio con .gitignore de LaTeX y el primer commit."""
-    _ejecutar(store.root, "init", "--default-branch", "main")
+    _ejecutar(store.root, "init", "-b", "main")
     _configurar_usuario(store.root, nombre, correo)
     ruta_gitignore = store.root / ".gitignore"
     if not ruta_gitignore.exists():
