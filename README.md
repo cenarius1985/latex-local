@@ -43,6 +43,14 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+O deja que el coordinador haga todo (verifica Docker — si falta, indica cómo instalarlo y se detiene —, genera los secretos del `.env`, construye, levanta y verifica la salud de todo, incluido el compilador LaTeX). Igual en Windows, Linux y macOS:
+
+```bash
+python coordinador.py 1        # instalación completa
+python coordinador.py          # menú: reiniciar (2), restablecer credenciales
+                               # del dueño (3), eliminar volúmenes (4), estado (5)
+```
+
 Abre **http://127.0.0.1:8765**. Para detenerlo: `docker compose down`; los proyectos quedan en la carpeta `projects/` y sobreviven a reinicios y actualizaciones. La primera construcción descarga la imagen de TeX Live (cerca de 3 GB): solo ocurre una vez.
 
 Atajos equivalentes: `make up`, `make down`, `make logs`, `make test`.
