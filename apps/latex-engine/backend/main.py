@@ -9,8 +9,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -21,6 +21,8 @@ from references import inspect as inspect_references, add as add_reference
 from doi_lookup import lookup as lookup_doi, LookupError as DoiLookupError
 from bibliography_order import preview as preview_bibliography, organize as organize_bibliography
 from pdf_sync import locate as locate_pdf_source, locate_forward as locate_pdf_forward, SyncError
+import git_ops
+import plantillas
 
 APP_DIR = Path(__file__).resolve().parent.parent
 PROJECTS_DIR = Path(os.environ.get('LATEX_PROJECTS_DIR', APP_DIR / 'projects')).expanduser()
@@ -125,6 +127,141 @@ async def stylesheet():
 @app.get('/api/health')
 async def health():
     return dict(ok=True)
+
+
+@app.post('/api/projects/{name}/git/activar')
+async def git_activar(name: str, data: dict):
+    store = project_manager.store(name)
+    return await asyncio.to_thread(git_ops.activar, store, data.get('nombre', ''), data.get('correo', ''))
+
+
+@app.get('/api/projects/{name}/git/estado')
+async def git_estado(name: str):
+    store = project_manager.store(name)
+    return await asyncio.to_thread(git_ops.estado, store)
+
+
+@app.post('/api/projects/{name}/git/rama')
+async def git_rama(name: str, data: dict):
+    """Cambia de rama reescribiendo archivos: instantáneas antes y después."""
+    if not isinstance(data.get('rama'), str) or not data['rama'].strip():
+        raise ValueError('Nombre de rama requerido')
+    rama = data['rama'].strip()
+    if any(c in rama for c in ' ~^:?*[\\') or rama.startswith('-'):
+        raise ValueError('Nombre de rama inválido')
+    store = project_manager.store(name)
+    return await asyncio.to_thread(git_ops.cambiar_rama, store, rama, bool(data.get('crear')), data.get('autor', ''))
+
+
+@app.post('/api/projects/{name}/git/restaurar')
+async def git_restaurar(name: str, data: dict):
+    store = project_manager.store(name)
+    if data.get('archivo'):
+        return await asyncio.to_thread(git_ops.restaurar_archivo, store, data['archivo'], data['commit'])
+    return await asyncio.to_thread(git_ops.restaurar_proyecto, store, data['commit'])
+
+
+@app.post('/api/projects/{name}/git/pull')
+async def git_pull(name: str):
+    store = project_manager.store(name)
+    return await asyncio.to_thread(git_ops.traer_cambios, store)
+
+
+@app.post('/api/projects/clonar')
+async def git_clonar(data: dict):
+    url, nombre = data.get('url', ''), data.get('nombre', '')
+    if not isinstance(url, str) or not url.startswith(('https://', 'http://')):
+        raise ValueError('La URL del repositorio debe ser HTTPS')
+    if not isinstance(nombre, str) or not nombre.strip():
+        raise ValueError('Nombre de proyecto requerido')
+    return await asyncio.to_thread(git_ops.clonar, PROJECTS_DIR, url, nombre.strip(), PROJECTS_DIR)
+
+
+# --- Plantillas (Etapa 3) ---
+
+@app.get('/api/plantillas')
+async def plantillas_lista():
+    return await asyncio.to_thread(plantillas.listar)
+
+
+@app.post('/api/plantillas/demostraciones')
+async def plantillas_demostraciones():
+    return await asyncio.to_thread(plantillas.crear_demostraciones)
+
+
+@app.post('/api/plantillas/importar')
+async def plantillas_importar(nombre: str = Form(...), descripcion: str = Form(''), etiquetas: str = Form(''), file: UploadFile = File(...)):
+    datos = await file.read(120_000_001)
+    if len(datos) > 120_000_000:
+        raise ValueError('El ZIP excede 120 MB')
+    lista_etiquetas = [e.strip() for e in etiquetas.split(',') if e.strip()]
+    return await asyncio.to_thread(plantillas.importar_zip, datos, nombre, descripcion, lista_etiquetas)
+
+
+@app.patch('/api/plantillas/{identificador}')
+async def plantillas_actualizar(identificador: str, data: dict):
+    return await asyncio.to_thread(plantillas.actualizar_meta, identificador, data)
+
+
+@app.delete('/api/plantillas/{identificador}')
+async def plantillas_eliminar(identificador: str):
+    return await asyncio.to_thread(plantillas.eliminar, identificador)
+
+
+@app.post('/api/plantillas/usar')
+async def plantillas_usar(data: dict):
+    nombre = str(data.get('proyecto', '')).strip()
+    if not nombre:
+        raise ValueError('Nombre de proyecto requerido')
+    return await asyncio.to_thread(plantillas.usar, str(data.get('plantilla', '')), nombre, PROJECTS_DIR)
+
+
+@app.post('/api/plantillas/anadir')
+async def plantillas_anadir(name: str, data: dict):
+    store = project_manager.store(name)
+    subcarpeta = str(data.get('subcarpeta', 'plantilla')).strip().strip('/')
+    if not subcarpeta or '..' in subcarpeta:
+        raise ValueError('Subcarpeta inválida')
+    return await asyncio.to_thread(plantillas.anadir_a_proyecto, str(data.get('plantilla', '')), store, subcarpeta)
+
+
+@app.post('/api/plantillas/desde-proyecto')
+async def plantillas_desde_proyecto(name: str, data: dict):
+    store = project_manager.store(name)
+    etiquetas = [e.strip() for e in str(data.get('etiquetas', '')).split(',') if e.strip()]
+    return await asyncio.to_thread(plantillas.guardar_desde_proyecto, store, str(data.get('nombre', '')), str(data.get('descripcion', '')), etiquetas)
+
+
+@app.get('/api/plantillas/{identificador}/exportar')
+async def plantillas_exportar(identificador: str):
+    datos = await asyncio.to_thread(plantillas.ver, identificador)
+    contenido = await asyncio.to_thread(plantillas.exportar, identificador)
+    return Response(
+        content=contenido,
+        media_type='application/zip',
+        headers={'Content-Disposition': f'attachment; filename="{datos["nombre"]}.zip"'},
+    )
+
+
+@app.get('/api/plantillas/{identificador}/preview')
+async def plantillas_preview(identificador: str):
+    """Compila la plantilla en temporal y devuelve el PDF (o el error)."""
+    import tempfile
+    resultado = await asyncio.to_thread(plantillas.vista_previa, identificador, Path(tempfile.gettempdir()) / 'latex-plantillas')
+    if not resultado['success']:
+        raise HTTPException(422, 'La plantilla no compila: revisa el registro. ' + resultado['log'][-400:])
+    pdf = plantillas._carpeta(identificador) / 'preview.pdf'
+    if not pdf.is_file():
+        raise FileNotFoundError('Sin vista previa compilada')
+    return FileResponse(pdf, media_type='application/pdf')
+
+
+@app.get('/api/plantillas/{identificador}/miniatura')
+async def plantillas_miniatura(identificador: str):
+    png = plantillas._carpeta(identificador) / 'miniatura.png'
+    if not png.is_file():
+        raise FileNotFoundError('Sin miniatura: compila la vista previa')
+    return FileResponse(png, media_type='image/png')
 
 
 @app.get('/api/workspace')

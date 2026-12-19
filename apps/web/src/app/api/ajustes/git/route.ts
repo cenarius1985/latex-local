@@ -1,0 +1,71 @@
+import { NextResponse } from 'next/server';
+import { csrfValido, exigirSesion } from '@/lib/auth/session';
+import { conexiones, guardarConexion } from '@/lib/git';
+import { descifrar } from '@/lib/crypto';
+import { db } from '@/lib/db';
+
+/* Conexiones Git de la instalación: GitHub o Gitea con token. El token se
+   guarda cifrado y al navegador solo le llegan los últimos cuatro caracteres. */
+export async function GET() {
+  try {
+    await exigirSesion();
+    const filas = await db`
+      SELECT id, proveedor, nombre, url_base, usuario, token_cifrado FROM conexiones_git ORDER BY creado_en
+    `;
+    return NextResponse.json({
+      conexiones: filas.map((f) => {
+        let ultimos: string | null = null;
+        if (f.token_cifrado) {
+          try {
+            const token = descifrar(String(f.token_cifrado), {
+              tabla: 'conexiones_git',
+              columna: 'token_cifrado',
+              id: String(f.id),
+            });
+            ultimos = '…' + token.slice(-4);
+          } catch {
+            ultimos = null;
+          }
+        }
+        return {
+          id: String(f.id),
+          proveedor: f.proveedor,
+          nombre: f.nombre,
+          url_base: f.url_base,
+          usuario: f.usuario,
+          token_ultimos: ultimos,
+          configurado: Boolean(f.token_cifrado),
+        };
+      }),
+    });
+  } catch (error) {
+    const mensaje = error instanceof Error && error.message === 'NO_SESION' ? 'Sin sesión activa' : 'Error inesperado';
+    return NextResponse.json({ detail: mensaje }, { status: mensaje === 'Sin sesión activa' ? 401 : 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  if (!(await csrfValido(request))) {
+    return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
+  }
+  try {
+    await exigirSesion();
+    const cuerpo = await request.json();
+    const proveedor = String(cuerpo.proveedor ?? 'github');
+    if (!['github', 'gitea'].includes(proveedor)) {
+      return NextResponse.json({ detail: 'Proveedor no soportado' }, { status: 400 });
+    }
+    const id = await guardarConexion(
+      proveedor,
+      String(cuerpo.nombre ?? (proveedor === 'github' ? 'GitHub' : 'Gitea')),
+      String(cuerpo.url_base ?? ''),
+      String(cuerpo.usuario ?? ''),
+      String(cuerpo.token ?? ''),
+      cuerpo.id ? String(cuerpo.id) : undefined
+    );
+    return NextResponse.json({ ok: true, id });
+  } catch (error) {
+    const mensaje = error instanceof Error ? error.message : 'Error inesperado';
+    return NextResponse.json({ detail: mensaje }, { status: 500 });
+  }
+}

@@ -1,0 +1,353 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { api } from '@/lib/client/api';
+
+interface EstadoGit {
+  activo: boolean;
+  rama?: string;
+  cambios?: Array<{ ruta: string; codigo: string }>;
+  total?: number;
+  ultimo?: { hash: string; mensaje: string; autor: string; fecha: string } | null;
+}
+
+interface Commit {
+  hash: string;
+  autor: string;
+  fecha: string;
+  mensaje: string;
+  archivos: string[];
+}
+
+interface BitacoraFila {
+  tipo: string;
+  referencia: string;
+  mensaje: string;
+  estado: string;
+  creado_en: string;
+}
+
+interface Conexion {
+  id: string;
+  proveedor: string;
+  nombre: string;
+  url_base: string;
+  usuario: string;
+}
+
+const POLITICAS: Array<[string, string]> = [
+  ['apagado', 'Apagado'],
+  ['por_cambios', 'Al acumular cambios al guardar'],
+  ['por_minutos', 'Cada pocos minutos (worker)'],
+  ['al_cerrar', 'Al cerrar el proyecto'],
+];
+
+/* Panel Git: hitos, historial con restauración, ramas y remoto. Las
+   operaciones que reescriben archivos pasan por el motor con instantáneas. */
+export default function PanelGit(props: { nombre: string }) {
+  const { nombre } = props;
+  const proyectoCod = encodeURIComponent(nombre);
+  const [estado, setEstado] = useState<EstadoGit>({ activo: false });
+  const [log, setLog] = useState<Commit[]>([]);
+  const [ramas, setRamas] = useState<string[]>([]);
+  const [bitacora, setBitacora] = useState<BitacoraFila[]>([]);
+  const [politica, setPolitica] = useState('apagado');
+  const [aviso, setAviso] = useState<{ texto: string; tipo: 'error' | 'ok' } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [seccion, setSeccion] = useState<'historial' | 'ramas' | 'remoto'>('historial');
+  const [comparacion, setComparacion] = useState<{ ruta: string; inserciones: number; borrados: number }[] | null>(null);
+
+  async function cargar() {
+    try {
+      const datos = await api<{
+        estado: EstadoGit;
+        log: Commit[];
+        ramas: string[];
+        bitacora: BitacoraFila[];
+      }>(`/api/git/${proyectoCod}`);
+      setEstado(datos.estado);
+      setLog(datos.log);
+      setRamas(datos.ramas);
+      setBitacora(datos.bitacora);
+      const lista = await api<{ proyectos: Array<{ nombre: string; auto_commit: string }> }>('/api/proyectos');
+      setPolitica(lista.proyectos.find((p) => p.nombre === nombre)?.auto_commit ?? 'apagado');
+    } catch (error) {
+      setAviso({ texto: error instanceof Error ? error.message : 'No se pudo cargar Git', tipo: 'error' });
+    }
+  }
+
+  useEffect(() => {
+    cargar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nombre]);
+
+  async function accion(datos: Record<string, unknown>, okTexto?: string) {
+    setOcupado(true);
+    setAviso(null);
+    try {
+      const respuesta = await api<Record<string, unknown>>(`/api/git/${proyectoCod}`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      });
+      if (okTexto) setAviso({ texto: okTexto, tipo: 'ok' });
+      await cargar();
+      return respuesta;
+    } catch (error) {
+      setAviso({ texto: error instanceof Error ? error.message : 'La operación falló', tipo: 'error' });
+      return null;
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  function pedirMensaje(titulo: string): string | null {
+    const mensaje = prompt(titulo);
+    return mensaje?.trim() || null;
+  }
+
+  return (
+    <div className="mt-3">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold text-navy-700 dark:text-white">Git · {nombre}</h1>
+          {estado.activo ? (
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Rama <b>{estado.rama}</b> · {estado.total} cambio{estado.total === 1 ? '' : 's'} pendiente{estado.total === 1 ? '' : 's'}
+            </p>
+          ) : (
+            <p className="text-sm text-gray-600 dark:text-gray-400">Este proyecto aún no usa Git.</p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/proyectos/${proyectoCod}/editor`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white">
+            ← Editor
+          </Link>
+          {!estado.activo ? (
+            <button
+              onClick={() => accion({ accion: 'activar' }, 'Git activado con .gitignore de LaTeX.')}
+              disabled={ocupado}
+              className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+            >
+              Activar Git
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                const mensaje = pedirMensaje('Mensaje del hito (obligatorio):');
+                if (mensaje) accion({ accion: 'commit', mensaje }, 'Hito guardado.');
+              }}
+              disabled={ocupado}
+              className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+            >
+              Guardar hito
+            </button>
+          )}
+        </div>
+      </div>
+
+      {aviso ? (
+        <p className={`mb-4 rounded-lg px-4 py-3 text-sm ${aviso.tipo === 'error' ? 'bg-red-100 text-red-700' : 'bg-brand-50 text-brand-600'}`}>{aviso.texto}</p>
+      ) : null}
+
+      {estado.activo ? (
+        <>
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            {(['historial', 'ramas', 'remoto'] as const).map((s) => (
+              <button
+                key={s}
+                onClick={() => setSeccion(s)}
+                className={`rounded-xl px-4 py-2 text-sm font-medium capitalize ${
+                  seccion === s ? 'bg-brand-500 text-white' : 'border border-gray-300 text-navy-700 dark:border-white/20 dark:text-white'
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+            <select
+              value={politica}
+              onChange={(e) => accion({ accion: 'politica', auto_commit: e.target.value }, 'Política de commit automático actualizada.')}
+              className="ml-auto h-10 rounded-xl border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white"
+              title="Commit automático"
+            >
+              {POLITICAS.map(([v, t]) => (
+                <option key={v} value={v}>Auto: {t}</option>
+              ))}
+            </select>
+          </div>
+
+          {seccion === 'historial' ? (
+            <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+              {log.length === 0 ? (
+                <p className="text-sm text-gray-500">Sin commits todavía. Guarda el primer hito.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {log.map((c) => (
+                    <li key={c.hash} className="rounded-xl border border-gray-200 p-3 dark:border-white/10">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-navy-700 dark:text-white">{c.mensaje}</p>
+                          <p className="text-xs text-gray-500 dark:text-white/60">
+                            <code>{c.hash.slice(0, 10)}</code> · {c.autor} · {new Date(c.fecha).toLocaleString('es-CL')}
+                            {c.archivos.length ? ` · ${c.archivos.length} archivos` : ''}
+                          </p>
+                        </div>
+                        <div className="flex gap-2 text-xs">
+                          <button
+                            onClick={() => {
+                              const archivo = c.archivos[0]
+                                ? prompt('Archivo a restaurar (ruta):', c.archivos[0])
+                                : prompt('Archivo a restaurar (ruta):');
+                              if (archivo) accion({ accion: 'restaurar', commit: c.hash, archivo }, 'Archivo restaurado con SafeStore.');
+                            }}
+                            className="text-brand-500 hover:underline"
+                          >
+                            Restaurar archivo
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (confirm('¿Volver el proyecto completo a este commit? Se crea un commit nuevo; nada se pierde.'))
+                                accion({ accion: 'restaurar', commit: c.hash }, 'Proyecto restaurado (commit nuevo creado).');
+                            }}
+                            className="text-gray-500 hover:underline dark:text-white/70"
+                          >
+                            Volver a este punto
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+
+          {seccion === 'ramas' ? (
+            <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+              <div className="mb-3 flex flex-wrap gap-2">
+                <button
+                  onClick={() => {
+                    const rama = pedirMensaje('Nombre de la rama nueva:');
+                    if (rama) accion({ accion: 'crear-rama', rama }, `Rama ${rama} creada.`);
+                  }}
+                  disabled={ocupado}
+                  className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+                >
+                  Crear rama
+                </button>
+                <button
+                  onClick={() => {
+                    const rama = pedirMensaje('Cambiar a la rama (se guardan instantáneas):');
+                    if (rama) accion({ accion: 'rama', rama, crear: !ramas.includes(rama) }, `Cambiado a ${rama}.`);
+                  }}
+                  disabled={ocupado}
+                  className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white"
+                >
+                  Cambiar de rama
+                </button>
+                <button
+                  onClick={() => {
+                    const rama = pedirMensaje('Comparar qué rama con main:');
+                    if (rama)
+                      api<{ archivos: { ruta: string; inserciones: number; borrados: number }[] }>(`/api/git/${proyectoCod}`, {
+                        method: 'POST',
+                        body: JSON.stringify({ accion: 'comparar', rama }),
+                      }).then((r) => setComparacion(r.archivos)).catch(() => setComparacion([]));
+                  }}
+                  className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white"
+                >
+                  Comparar con main
+                </button>
+              </div>
+              <p className="mb-2 text-sm text-gray-600 dark:text-white/70">Ramas: {ramas.join(', ') || 'solo main'}</p>
+              {comparacion ? (
+                <ul className="text-xs">
+                  {comparacion.map((f) => (
+                    <li key={f.ruta} className="py-0.5">
+                      {f.ruta} · <span className="text-green-600">+{f.inserciones}</span> <span className="text-red-600">-{f.borrados}</span>
+                    </li>
+                  ))}
+                  {comparacion.length === 0 ? <li className="text-gray-500">Sin diferencias con main.</li> : null}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          {seccion === 'remoto' ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">Sincronizar</h4>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => accion({ accion: 'push' }, 'Proyecto subido al remoto.')}
+                    disabled={ocupado}
+                    className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+                  >
+                    Subir (push)
+                  </button>
+                  <button
+                    onClick={() => accion({ accion: 'pull' }, 'Cambios traídos con instantáneas.')}
+                    disabled={ocupado}
+                    className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white"
+                  >
+                    Traer (pull)
+                  </button>
+                </div>
+                <form
+                  className="mt-3 flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const datos = new FormData(e.currentTarget);
+                    accion({ accion: 'remoto', url: datos.get('url') }, 'Remoto origin configurado.');
+                  }}
+                >
+                  <input
+                    name="url"
+                    placeholder="https://github.com/usuario/repo.git"
+                    className="h-10 flex-1 rounded-xl border bg-white/0 p-3 text-sm text-navy-700 outline-none dark:bg-white/5 dark:text-white"
+                  />
+                  <button className="rounded-xl border border-gray-300 px-3 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white">Fijar origin</button>
+                </form>
+                <p className="mt-2 text-xs text-gray-500 dark:text-white/60">
+                  El token de GitHub o Gitea se configura en Ajustes › Git y viaja cifrado.
+                </p>
+              </div>
+              <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">Clonar un repositorio</h4>
+                <form
+                  className="flex flex-col gap-2"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const datos = new FormData(e.currentTarget);
+                    const respuesta = await accion({ accion: 'clonar', url: datos.get('url'), nombre: datos.get('nombre') });
+                    if (respuesta) window.location.href = `/proyectos/${datos.get('nombre')}/editor`;
+                  }}
+                >
+                  <input name="url" required placeholder="URL HTTPS del repositorio" className="h-10 rounded-xl border bg-white/0 p-3 text-sm text-navy-700 outline-none dark:bg-white/5 dark:text-white" />
+                  <input name="nombre" required placeholder="Nombre del proyecto local" className="h-10 rounded-xl border bg-white/0 p-3 text-sm text-navy-700 outline-none dark:bg-white/5 dark:text-white" />
+                  <button disabled={ocupado} className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">
+                    Clonar como proyecto nuevo
+                  </button>
+                </form>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="mt-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+            <h4 className="mb-2 text-sm font-bold text-navy-700 dark:text-white">Bitácora de operaciones</h4>
+            <ul className="max-h-52 overflow-y-auto text-xs">
+              {bitacora.map((b, i) => (
+                <li key={i} className="border-b border-gray-100 py-1 dark:border-white/5">
+                  <b>{b.tipo}</b> {b.referencia && `· ${b.referencia}`} — {b.mensaje}{' '}
+                  <span className={b.estado === 'ok' ? 'text-green-600' : 'text-red-600'}>({b.estado})</span>{' '}
+                  <span className="text-gray-400">{new Date(b.creado_en).toLocaleString('es-CL')}</span>
+                </li>
+              ))}
+              {bitacora.length === 0 ? <li className="text-gray-500">Sin operaciones registradas.</li> : null}
+            </ul>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}

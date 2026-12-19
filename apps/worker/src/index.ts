@@ -1,14 +1,16 @@
 /* Worker de LaTeX Local: trabajos en segundo plano.
-   Etapa 1: respaldo diario de la base de datos y latido para comprobar que
-   vive. Las sincronizaciones con la nube y los commits automáticos llegan
-   con las Etapas 2 y 6 sobre esta misma base. */
+   Etapa 1: respaldo diario de la base con retención de 7 días.
+   Etapa 2: política de commit automático (por_minutos) por proyecto.
+   La sincronización con la nube llega con la Etapa 6 sobre esta base. */
 import postgres from 'postgres';
 import { execFile } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { simpleGit } from 'simple-git';
 
 const sql = postgres(process.env.DATABASE_URL!, { max: 2 });
 const RESPALDOS = process.env.LATEX_DATA_DIR ? join(process.env.LATEX_DATA_DIR, 'backups') : '/data/backups';
+const PROYECTOS = process.env.LATEX_PROJECTS_DIR ?? '/data/projects';
 const RETENCION = 7; // respaldos diarios conservados
 
 function ejecutar(comando: string, argumentos: string[]): Promise<void> {
@@ -37,7 +39,6 @@ async function respaldoDiario(): Promise<void> {
 }
 
 async function limpiarAntiguos(): Promise<void> {
-  const { readdirSync, unlinkSync, statSync } = await import('node:fs');
   let archivos: string[];
   try {
     archivos = readdirSync(RESPALDOS).filter((f) => f.startsWith('base-') && f.endsWith('.sql')).sort();
@@ -52,13 +53,50 @@ async function limpiarAntiguos(): Promise<void> {
       /* ocupado por otra cosa */
     }
   }
-  void statSync;
+}
+
+/* Commits automáticos: solo agregan commits, nunca reescriben archivos. */
+async function commitsAutomaticos(): Promise<void> {
+  const filas = await sql`
+    SELECT carpeta FROM proyectos
+    WHERE archivado_en IS NULL AND auto_commit IN ('por_minutos', 'por_cambios')
+  `;
+  for (const fila of filas) {
+    const carpeta = join(PROYECTOS, String(fila.carpeta));
+    try {
+      const git = simpleGit({ baseDir: carpeta });
+      if (!(await git.checkIsRepo())) continue;
+      const resumen = await git.status();
+      if (!resumen.files.length) continue;
+      const pendientes = await sql`
+        SELECT creado_en FROM git_operaciones
+        WHERE tipo = 'commit' AND detalle->>'automatico' = 'true'
+        ORDER BY creado_en DESC LIMIT 1
+      `;
+      // por_minutos: como el ciclo corre cada 10 minutos, commit directo.
+      // por_cambios: respaldo aquí si el editor no alcanzó a hacerlo.
+      await git.add(['-A', '.']);
+      await git.commit('[auto] respaldo periódico de cambios', {
+        '--author': 'LaTeX Local <local@latex-local.app>',
+      });
+      await sql`
+        INSERT INTO git_operaciones (proyecto_id, tipo, referencia, mensaje, estado, detalle)
+        SELECT id, 'commit', '', 'respaldo periódico', 'ok', '{"automatico":true,"origen":"worker"}'::jsonb
+        FROM proyectos WHERE carpeta = ${String(fila.carpeta)}
+      `;
+      void pendientes;
+      console.log(`[worker] commit automático en ${String(fila.carpeta)}`);
+    } catch (error) {
+      console.error(`[worker] commit automático falló en ${String(fila.carpeta)}:`, error instanceof Error ? error.message : error);
+    }
+  }
 }
 
 async function ciclo(): Promise<void> {
   try {
     await respaldoDiario();
     await limpiarAntiguos();
+    await commitsAutomaticos();
   } catch (error) {
     console.error('[worker] error en el ciclo:', error instanceof Error ? error.message : error);
   }
@@ -68,7 +106,7 @@ async function main(): Promise<void> {
   console.log('[worker] LaTeX Local en segundo plano');
   await sql`SELECT 1`; // falla rápido si la base no está lista
   await ciclo();
-  setInterval(ciclo, 60 * 60 * 1000); // cada hora; el respaldo se hace una vez al día
+  setInterval(ciclo, 10 * 60 * 1000); // cada 10 minutos: política por_minutos y respaldo diario
 }
 
 main().catch((error) => {

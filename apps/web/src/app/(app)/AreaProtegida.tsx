@@ -7,6 +7,7 @@ import Footer from '@/components/footer/Footer';
 import {
   PiBooksFill,
   PiGearSixFill,
+  PiLayoutFill,
 } from 'react-icons/pi';
 
 /* Marco del área protegida: sidebar fija, navbar flotante y pie. */
@@ -14,6 +15,7 @@ export default function AreaProtegida({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const rutas: Ruta[] = [
     { name: 'Proyectos', layout: '', path: '/proyectos', icon: <PiBooksFill className="h-6 w-6" /> },
+    { name: 'Plantillas', layout: '', path: '/plantillas', icon: <PiLayoutFill className="h-6 w-6" /> },
     { name: 'Ajustes', layout: '', path: '/ajustes', icon: <PiGearSixFill className="h-6 w-6" /> },
   ];
   return (

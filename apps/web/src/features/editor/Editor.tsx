@@ -106,8 +106,10 @@ export default function Editor(props: { nombre: string }) {
   const [planAcentos, setPlanAcentos] = useState<PlanAcentos | null>(null);
   const [aviso, setAviso] = useState<{ mensaje: string; tipo: 'error' | 'ok' } | null>(null);
   const [config, setConfig] = useState<{ engine: string; mode: string; main_file: string } | null>(null);
+  const [politica, setPolitica] = useState('apagado');
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vistas = useRef<Record<string, EditorView>>({});
+  const commitAutoEnMarcha = useRef(false);
 
   const notificar = useCallback((mensaje: string, tipo: 'error' | 'ok') => {
     setAviso({ mensaje, tipo });
@@ -120,6 +122,8 @@ export default function Editor(props: { nombre: string }) {
       setArchivos(lista);
       const cfg = await api<Record<string, string>>(`/api/motor/projects/${proyectoCod}/config`);
       setConfig({ engine: cfg.engine as string, mode: cfg.mode as string, main_file: cfg.main_file as string });
+      const listaProyectos = await api<{ proyectos: Array<{ nombre: string; auto_commit: string }> }>('/api/proyectos');
+      setPolitica(listaProyectos.proyectos.find((p) => p.nombre === nombre)?.auto_commit ?? 'apagado');
     } catch (error) {
       notificar(error instanceof Error ? error.message : 'No se pudieron cargar los archivos', 'error');
     }
@@ -175,6 +179,7 @@ export default function Editor(props: { nombre: string }) {
       const cuerpo = await respuesta.json();
       if (!respuesta.ok) throw new Error(String(cuerpo.detail ?? respuesta.status));
       setDocs((prev) => ({ ...prev, [ruta]: { contenido, revision: cuerpo.revision, sucio: false } }));
+      if (politica === 'por_cambios') commitAutomatico('guardado');
     } catch (error) {
       notificar(error instanceof Error ? error.message : 'No se pudo guardar', 'error');
     }
@@ -200,6 +205,34 @@ export default function Editor(props: { nombre: string }) {
     const doc = docs[actual];
     if (doc?.sucio) await guardar(actual, doc.contenido, doc.revision);
   }
+
+  /* Commit automático según la política del proyecto (RF-E2-03). */
+  async function commitAutomatico(motivo: string) {
+    if (politica === 'apagado' || commitAutoEnMarcha.current) return;
+    commitAutoEnMarcha.current = true;
+    try {
+      await api(`/api/git/${proyectoCod}`, {
+        method: 'POST',
+        body: JSON.stringify({ accion: 'commit', mensaje: `cambios al ${motivo}`, automatico: true }),
+      });
+    } catch {
+      /* sin Git activo o sin cambios: nada que hacer */
+    } finally {
+      commitAutoEnMarcha.current = false;
+    }
+  }
+
+  // al_cerrar: al salir de la vista se pide el commit final.
+  useEffect(() => {
+    return () => {
+      if (politica === 'al_cerrar') {
+        navigator.sendBeacon?.(
+          `/api/git/${proyectoCod}/auto`,
+          new Blob([JSON.stringify({ motivo: 'cierre' })], { type: 'application/json' })
+        );
+      }
+    };
+  }, [politica, proyectoCod]);
 
   // Detecta ediciones externas al enfocar la ventana (RF-E1-16).
   useEffect(() => {
@@ -439,6 +472,28 @@ export default function Editor(props: { nombre: string }) {
           <Link href={`/proyectos/${proyectoCod}/historial`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
             Historial
           </Link>
+          <Link href={`/proyectos/${proyectoCod}/git`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
+            Git
+          </Link>
+          <button
+            onClick={async () => {
+              const nombrePlantilla = prompt('Nombre de la plantilla a crear desde este proyecto:', nombre + ' (plantilla)');
+              if (!nombrePlantilla) return;
+              try {
+                await api('/api/plantillas', {
+                  method: 'POST',
+                  body: JSON.stringify({ accion: 'desde-proyecto', proyecto: nombre, nombre: nombrePlantilla }),
+                });
+                notificar('Proyecto guardado como plantilla. Está en la página Plantillas.', 'ok');
+              } catch (error) {
+                notificar(error instanceof Error ? error.message : 'No se pudo crear la plantilla', 'error');
+              }
+            }}
+            className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
+            title="Guardar este proyecto como plantilla reutilizable"
+          >
+            ★ Plantilla
+          </button>
           <button
             onClick={compilar}
             disabled={compilando}

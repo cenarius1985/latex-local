@@ -7,9 +7,14 @@ interface SesionInfo {
   sesion: { correo: string; nombre: string; rol: string } | null;
 }
 
-interface InvitacionInfo {
-  expira_en: string | null;
-  usado_en: string | null;
+interface ConexionGit {
+  id: string;
+  proveedor: string;
+  nombre: string;
+  url_base: string;
+  usuario: string;
+  token_ultimos: string | null;
+  configurado: boolean;
 }
 
 /* Ajustes de la instalación. La sección de cuenta funciona desde la Etapa 1;
@@ -17,12 +22,46 @@ interface InvitacionInfo {
 export default function Ajustes() {
   const [sesion, setSesion] = useState<SesionInfo['sesion']>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [nuevaClave, setNuevaClave] = useState('');
   const [invitacion, setInvitacion] = useState<string | null>(null);
+  const [conexiones, setConexiones] = useState<ConexionGit[]>([]);
 
   useEffect(() => {
     api<SesionInfo>('/api/sesion').then((d) => setSesion(d.sesion)).catch(() => undefined);
+    cargarConexiones();
   }, []);
+
+  async function cargarConexiones() {
+    try {
+      const datos = await api<{ conexiones: ConexionGit[] }>('/api/ajustes/git');
+      setConexiones(datos.conexiones);
+    } catch {
+      setConexiones([]);
+    }
+  }
+
+  async function conectarGit(evento: React.FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const datos = new FormData(evento.currentTarget);
+    setAviso(null);
+    try {
+      await fetch('/api/ajustes/git', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-csrf': csrfToken() },
+        body: JSON.stringify({
+          proveedor: datos.get('proveedor'),
+          nombre: datos.get('nombre'),
+          url_base: datos.get('url_base'),
+          usuario: datos.get('usuario'),
+          token: datos.get('token'),
+        }),
+      });
+      setAviso('Conexión Git guardada: el token quedó cifrado en la base.');
+      (evento.target as HTMLFormElement).reset();
+      await cargarConexiones();
+    } catch (error) {
+      setAviso(error instanceof Error ? error.message : 'No se pudo guardar la conexión');
+    }
+  }
 
   async function cerrarTodo() {
     try {
@@ -98,11 +137,41 @@ export default function Ajustes() {
         )}
 
         {seccion(
-          'Git y respaldo en la nube',
-          2,
-          <p className="text-sm text-gray-600 dark:text-white/70">
-            Conexión con GitHub o Gitea, commits automáticos y ramas por hito. Se habilita en la Etapa 2.
-          </p>
+          'Git: GitHub o Gitea',
+          1,
+          <div className="space-y-4">
+            <ul className="space-y-1 text-sm">
+              {conexiones.map((c) => (
+                <li key={c.id} className="flex items-center gap-2 text-navy-700 dark:text-white">
+                  <b>{c.nombre}</b> · {c.proveedor} · {c.usuario || '—'} ·{' '}
+                  {c.configurado ? <span className="text-green-600">token configurado ({c.token_ultimos})</span> : <span className="text-gray-500">sin token</span>}
+                </li>
+              ))}
+              {conexiones.length === 0 ? <li className="text-gray-500">Sin conexiones configuradas.</li> : null}
+            </ul>
+            <form onSubmit={conectarGit} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <select name="proveedor" className="h-10 rounded-xl border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white">
+                <option value="github">GitHub</option>
+                <option value="gitea">Gitea</option>
+              </select>
+              <input name="nombre" placeholder="Nombre (ej. Mi GitHub)" className="h-10 rounded-xl border bg-white/0 p-2 text-sm dark:bg-white/5 dark:text-white" />
+              <input name="usuario" placeholder="Usuario del servicio" className="h-10 rounded-xl border bg-white/0 p-2 text-sm dark:bg-white/5 dark:text-white" />
+              <input name="url_base" placeholder="URL base (opcional para GitHub)" className="h-10 rounded-xl border bg-white/0 p-2 text-sm dark:bg-white/5 dark:text-white" />
+              <input
+                name="token"
+                type="password"
+                required
+                placeholder="Token de acceso (se guarda cifrado)"
+                className="h-10 rounded-xl border bg-white/0 p-2 text-sm sm:col-span-2 dark:bg-white/5 dark:text-white"
+              />
+              <button className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white sm:col-span-2">
+                Guardar conexión
+              </button>
+            </form>
+            <p className="text-xs text-gray-500 dark:text-white/60">
+              Para GitHub usa un token de grano fino con acceso solo a los repositorios que quieras subir. Los proyectos se conectan al remoto desde su panel Git.
+            </p>
+          </div>
         )}
 
         {seccion(
