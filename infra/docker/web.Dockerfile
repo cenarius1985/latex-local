@@ -34,8 +34,10 @@ COPY --from=construccion --chown=app:app /repo/apps/web/migrations ./migrations
 COPY --from=construccion --chown=app:app /repo/node_modules/postgres ./node_modules/postgres
 # El worker y las migraciones usan el MISMO node_modules del workspace
 # (tsx, simple-git, postgres…): se copia completo para que ninguna
-# dependencia transitiva quede fuera.
+# dependencia transitiva quede fuera. Los symlinks node_modules/@latex-local/*
+# apuntan a packages/, que también viaja.
 COPY --from=construccion --chown=app:app /repo/apps/worker ./apps/worker
+COPY --from=construccion --chown=app:app /repo/packages ./packages
 COPY --from=construccion --chown=app:app /repo/node_modules ./node_modules
 COPY infra/docker/iniciar-web.sh ./iniciar-web.sh
 RUN chmod +x ./iniciar-web.sh

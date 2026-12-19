@@ -173,8 +173,6 @@ create table if not exists equipo_presencia (
 
 create index if not exists tareas_tarjetas_nube_lista
   on tareas_tarjetas (lista_id, orden) where eliminado_en is null;
-create index if not exists sync_cambios_proyecto_seq
-  on sync_cambios (proyecto_id, seq);
 
 -- Rol de aplicación. La web lo crea con su propia clave generada antes de
 -- aplicar este script; si alguien pega el script a mano y el rol no existe,
@@ -182,7 +180,7 @@ create index if not exists sync_cambios_proyecto_seq
 do $$
 begin
   if not exists (select 1 from pg_roles where rolname = 'latex_app') then
-    create role latex_app login password gen_random_uuid()::text;
+    execute format('create role latex_app login password %L', gen_random_uuid()::text);
     raise notice 'Rol latex_app creado con clave aleatoria: cámbiala con ALTER ROLE latex_app WITH PASSWORD ''...'' y úsala en la cadena de conexión.';
   end if;
 end $$;
@@ -207,6 +205,9 @@ create table if not exists sync_cambios (
   dispositivo_id text not null default '',
   creado_en timestamptz not null default now()
 );
+
+create index if not exists sync_cambios_proyecto_seq
+  on sync_cambios (proyecto_id, seq);
 
 create or replace function sync_cambios_registra() returns trigger
 language plpgsql as $$
