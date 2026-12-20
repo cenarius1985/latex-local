@@ -5,7 +5,7 @@
 
 ## Objetivo
 
-Migrar completo el módulo **Papers** del catálogo de investigación de `E:\GitHub\MRI\MRI-US` a LaTeX Local, con la plantilla Horizon de la aplicación, la tabla incluida en las migraciones SQL (válidas para Supabase o Neon según `DATABASE_URL`) y **una excepción pedida por Fernando: el PDF de cada paper se guarda SOLO en el disco local** (`data/papers/` del host), nunca en buckets de nube — la capa gratuita no tiene espacio para archivos de 10–20 MB y una subida repetida agotaría la cuota del proyecto.
+Migrar completo el módulo **Papers** del catálogo de investigación del proyecto **MRI-US** (repositorio local) a LaTeX Local, con la plantilla Horizon de la aplicación, la tabla incluida en las migraciones SQL (válidas para Supabase o Neon según `DATABASE_URL`) y **una excepción pedida por Fernando: el PDF de cada paper se guarda SOLO en el disco local** (`data/papers/` del host), nunca en buckets de nube — la capa gratuita no tiene espacio para archivos de 10–20 MB y una subida repetida agotaría la cuota del proyecto.
 
 ## Qué se entregó
 

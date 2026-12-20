@@ -5,7 +5,7 @@
 
 > **Proyecto:** LaTeX Local 2.0, el editor LaTeX autoalojado que se instala con un solo comando y reúne editor y PDF, Git, plantillas, tablero de tareas, asistente de IA, sincronización con Neon o Supabase y trabajo en equipo.
 > **Stack previsto:** Docker Compose · Next.js 16 con Horizon UI · PostgreSQL 17 · Python 3.15 con FastAPI y TeX Live · AI SDK · Neon y Supabase.
-> **Código:** fork `cenarius1985/latex-local` (original `efloresaraya/latex-local`, licencia MIT). Estado real al 2026-12-19: versión 0.1.0 sin modificar; todo lo documentado en esta carpeta es planificación pendiente de aprobación.
+> **Código:** fork `cenarius1985/latex-local` (idea original de Emilio, [@efloresaraya](https://github.com/efloresaraya), en `efloresaraya/latex-local`; licencia MIT). Estado real al 2026-12-20: versión 2.0.0 implementada en la rama única `main`, con la CI en verde y el repositorio público con su README propio; el estado de cada etapa se detalla en la fila de su PRD y en las notas de actualización.
 
 ## Estructura
 
@@ -34,6 +34,7 @@ LATEX-LOCAL-DATACEF/
 │   ├── 22-prd-archivos-carpetas-y-busqueda.md
 │   ├── 23-prd-adaptacion-a-proyectos-reales.md
 │   ├── 24-prd-cargar-y-ordenar-proyectos-existentes.md
+│   ├── 25-prd-plantillas-vista-previa-y-primera-credencial.md
 │   ├── 17-prd-etapa-6-sincronizacion-nube.md
 │   ├── 18-prd-etapa-7-trabajo-en-equipo.md
 │   └── 19-backlog-mejoras-sugeridas.md
@@ -49,6 +50,13 @@ LATEX-LOCAL-DATACEF/
     ├── 2026-12-19-proveedores-ia-principal-respaldo.md
     ├── 2026-12-19-archivos-carpetas-y-busqueda.md
     ├── 2026-12-19-compilar-proyectos-reales.md
+    ├── 2026-12-19-implementacion-2.0-y-validador-doi.md
+    ├── 2026-12-19-plantillas-vista-previa-y-primera-credencial.md
+    ├── 2026-12-20-migrar-y-ordenar-proyectos.md
+    ├── 2026-12-20-renombrar-y-archivados-recuperables.md
+    ├── 2026-12-20-modulo-papers.md
+    ├── 2026-12-20-synctex-tras-renombrar-e-ida-al-pdf.md
+    ├── 2026-12-20-readme-publico-y-paridad-de-respaldos.md
     └── aprendizajes.md
 ```
 
@@ -125,9 +133,13 @@ LATEX-LOCAL-DATACEF/
 | 98-08 | [Actualización: renombrar proyectos y archivados recuperables](98-actualizaciones/2026-12-20-renombrar-y-archivados-recuperables.md) | Botón ✏️ en la tarjeta (el historial viaja con la carpeta) y ruta Archivados en el sidebar para restaurar lo archivado con 🗃; verificado en navegador | ✅ ejecutado |
 | 98-09 | [Actualización: módulo Papers (migrado de MRI-US)](98-actualizaciones/2026-12-20-modulo-papers.md) | Catálogo de papers con la plantilla Horizon, tabla en migraciones (Supabase/Neon) y PDF SOLO local en data/papers (cuota de nube); ejemplo real nº 1 cargado con su PDF | ✅ ejecutado |
 | 98-10 | [Actualización: SyncTeX tras renombrar e ida al PDF](98-actualizaciones/2026-12-20-synctex-tras-renombrar-e-ida-al-pdf.md) | El doble clic PDF→fuente sobrevive al renombre del proyecto (mapeo por sufijo) y el editor gana el botón «→ PDF» con salto al punto exacto | ✅ ejecutado |
-
-| [98-actualizaciones/2026-12-19-implementacion-2.0-y-validador-doi](98-actualizaciones/2026-12-19-implementacion-2.0-y-validador-doi.md) | Implementación 2.0 y validador DOI | ✅ ejecutado |
+| 98-11 | [Actualización: implementación 2.0 y validador DOI](98-actualizaciones/2026-12-19-implementacion-2.0-y-validador-doi.md) | Las ocho etapas del rediseño 2.0 implementadas y el Validador DOI2BIB del autor incorporado al motor; panel Git, paginación del visor y validación reanudable | ✅ ejecutado |
+| 98-12 | [Actualización: README público y paridad de respaldos](98-actualizaciones/2026-12-20-readme-publico-y-paridad-de-respaldos.md) | README nuevo con capturas y agradecimiento a Emilio, historial revisado, `.gitignore` y contribución al día; título con tilde de las demostraciones, `npm test` limpio y respaldos de Historial (crear, descargar proyecto) verificados en navegador (15/15) | ✅ ejecutado |
 
 ## Siguiente paso
 
-Las preguntas abiertas del PRD general se responden antes de abrir una etapa; el resto del plan puede avanzar. Con la aprobación de los documentos en revisión, la implementación comienza por la Etapa 0 (Docker).
+Las ocho etapas del rediseño 2.0 están implementadas en `main`, con la CI en verde y el repositorio público, con su README propio. Lo que queda abierto:
+
+1. **Visto bueno final de Fernando** a los documentos en 🔍 revisión (arquitectura, seguridad, datos, pruebas y los PRD 21 a 25); al aprobarlos se marca su Estado y, en su caso, se anotan los cambios pendientes.
+2. **CI de la web**: el flujo de GitHub ejecuta la suite del motor y construye su imagen, pero todavía no ejecuta `npm run typecheck` ni `npm test`.
+3. **Respaldos automáticos opcionales**: hoy un respaldo ZIP nace al abrir un proyecto que cambió, en las operaciones que reordenan sus archivos y a petición desde Historial. Añadir uno antes de cada compilación manual, o cada diez minutos en proyectos activos, queda a decisión de Fernando.

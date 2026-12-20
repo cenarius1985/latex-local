@@ -38,3 +38,6 @@ node_modules/
 
 # Artefacto incremental del typecheck
 apps/web/tsconfig.tsbuildinfo
+
+# Planes de trabajo de la sesión del agente
+.zcode/plans/

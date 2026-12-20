@@ -11,7 +11,7 @@ Dos cosas reportadas por Fernando en el editor: (1) el doble clic en el PDF fall
 
 SyncTeX graba en su paquete **rutas absolutas** de la compilación. El paquete viaja dentro de `.latex-local/synctex/` con la carpeta del proyecto; al renombrar el proyecto, las rutas grabadas apuntan a la carpeta vieja (`/data/projects/<nombre-anterior>/…`), `parse_results` no las hacía caer dentro del registro actual, descartaba todos los candidatos y respondía el aviso reportado.
 
-Arreglo (`apps/latex-engine/backend/pdf_sync.py`): nueva `_candidata_rel` — primero resuelve contra el registro actual como siempre; si no cae dentro, **empareja por sufijo de ruta relativa** con lo registrado en el paquete (el sufijo más largo gana, para que `main.tex` no tape a `capitulos/main.tex`), verificando que el archivo exista hoy. La existencia se comprueba contra el archivo actual (no contra la ruta vieja). Cubierto por `test_a_bundle_compilado_before_renaming_still_finds_the_source` (candidato inexistente se descarta sin bloquear a los demás; la línea correcta se encuentra). Motor: **212/212**.
+Arreglo (`apps/latex-engine/backend/pdf_sync.py`): nueva `_candidata_rel` — primero resuelve contra el registro actual como siempre; si no cae dentro, **empareja por sufijo de ruta relativa** con lo registrado en el paquete (el sufijo más largo gana, para que `main.tex` no tape a `capitulos/main.tex`), verificando que el archivo exista hoy. La existencia se comprueba contra el archivo actual (no contra la ruta vieja). Cubierto por `test_a_bundle_compiled_before_renaming_still_finds_the_source` (candidato inexistente se descarta sin bloquear a los demás; la línea correcta se encuentra). Motor: **212/212**.
 
 ## Salto del editor al PDF (ida)
 
