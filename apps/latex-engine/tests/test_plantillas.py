@@ -175,3 +175,23 @@ def test_cp_e3_20_las_demostraciones_nacen_con_vista_previa(biblioteca):
     # La carpeta de datos del host solo recibe la biblioteca: la copia de trabajo se retira.
     assert not (Path(tempfile.gettempdir()) / 'latex-plantillas').exists() or \
         not any((Path(tempfile.gettempdir()) / 'latex-plantillas').iterdir())
+
+
+def test_cp_e3_23_las_demostraciones_se_titulan_con_tilde(biblioteca):
+    plantillas.crear_demostraciones()
+    assert sorted(p['nombre'] for p in plantillas.listar()) == [
+        'Demostración · Artículo', 'Demostración · Informe', 'Demostración · Presentación', 'Demostración · Tesis']
+    # Una biblioteca sembrada por una versión sin tildes se corrige al volver a sembrar;
+    # un título cambiado a mano se respeta y nada se reescribe ni se vuelve a compilar.
+    for carpeta in biblioteca.iterdir():
+        meta = carpeta / 'meta.json'
+        datos = json.loads(meta.read_text(encoding='utf-8'))
+        if datos['nombre'].endswith('Artículo'):
+            datos['nombre'] = 'Demostración · Articulo'
+        elif datos['nombre'].endswith('Presentación'):
+            datos['nombre'] = 'Presentación de la facultad'
+        meta.write_text(json.dumps(datos, ensure_ascii=False), encoding='utf-8')
+    assert plantillas.crear_demostraciones() == [], 'la corrección no crea nada'
+    nombres = sorted(p['nombre'] for p in plantillas.listar())
+    assert 'Demostración · Artículo' in nombres and 'Presentación de la facultad' in nombres, nombres
+    assert 'Demostración · Articulo' not in nombres, nombres

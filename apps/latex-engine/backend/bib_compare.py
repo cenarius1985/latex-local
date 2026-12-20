@@ -1,7 +1,7 @@
 """Parser de .bib, normalización y comparador determinista de referencias.
 
-Portado del proyecto Validador DOI2BIB de este autor (MIT,
-F:/GitHub/MRI/validacion-doi2bib → referencias/services/bib.py), cuya lógica
+Portado del proyecto Validador DOI2BIB de este autor (MIT; repositorio
+`validacion-doi2bib`, archivo referencias/services/bib.py), cuya lógica
 viene del script verificado en producción contra doi2bib.org. La única
 diferencia: es módulo plano del motor, sin Django.
 

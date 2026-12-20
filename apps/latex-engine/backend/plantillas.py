@@ -426,23 +426,44 @@ B & 2 \\
 }
 
 
+# Título con el que se muestra cada demostración: la clave sola queda sin tilde.
+TITULOS_DEMOSTRACION = {'articulo': 'Artículo', 'informe': 'Informe',
+                        'presentacion': 'Presentación', 'tesis': 'Tesis'}
+
+
+def _corregir_titulo_demostracion(destino: Path, clave: str) -> None:
+    """Pone la tilde a una demostración sembrada por una versión anterior
+    («Articulo», «Presentacion»). Solo si conserva el título que aquella versión
+    escribía: un título cambiado a mano se respeta."""
+    meta = destino / 'meta.json'
+    try:
+        datos = json.loads(meta.read_text(encoding='utf-8'))
+    except (json.JSONDecodeError, OSError):
+        return
+    if datos.get('origen') == 'demostracion' and datos.get('nombre') == 'Demostración · ' + clave.capitalize():
+        datos['nombre'] = 'Demostración · ' + TITULOS_DEMOSTRACION[clave]
+        atomic_write(meta, json.dumps(datos, ensure_ascii=False, indent=2).encode())
+
+
 def crear_demostraciones() -> list[dict]:
     """Escribe las plantillas de demostración del proyecto si no hay ninguna.
 
     Cada una nace con su vista previa compilada: la biblioteca se ve con
-    imágenes desde la primera visita (RF-E3-22)."""
+    imágenes desde la primera visita (RF-E3-22). Las que ya existen no se
+    reescriben; solo se corrige el título sin tilde de las más antiguas."""
     creadas = []
     import tempfile
     for clave, (texto, descripcion) in DEMOSTRACIONES.items():
         identificador = uuid.uuid5(uuid.NAMESPACE_URL, 'latex-local-demo-' + clave).hex
         destino = carpeta_plantillas() / identificador
         if destino.exists():
+            _corregir_titulo_demostracion(destino, clave)
             continue
         destino.mkdir(parents=True)
         (destino / 'main.tex').write_text(texto, encoding='utf-8')
         meta = {
             'id': identificador,
-            'nombre': 'Demostración · ' + clave.capitalize(),
+            'nombre': 'Demostración · ' + TITULOS_DEMOSTRACION[clave],
             'descripcion': descripcion,
             'etiquetas': ['demostración'],
             'licencia': 'MIT (proyecto LaTeX Local)',
