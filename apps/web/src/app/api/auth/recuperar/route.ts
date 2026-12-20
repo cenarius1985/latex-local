@@ -5,7 +5,8 @@ import { hashClave, normalizarCorreo, validarClave } from '@/lib/auth/passwords'
 import { sha256hex } from '@/lib/crypto';
 
 /* Recuperación con la clave de un solo uso mostrada al registrarse: fija una
-   clave nueva y cierra todas las sesiones anteriores de esa cuenta. */
+   clave nueva y cierra todas las sesiones anteriores de esa cuenta. La clave
+   nueva la elige el usuario, así que retira la marca de clave inicial. */
 export async function POST(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
@@ -29,7 +30,11 @@ export async function POST(request: Request) {
   const usuarioId = String(filas[0].id);
   await db.begin(async (tx) => {
     await tx`UPDATE claves_recuperacion SET usada_en = now() WHERE usuario_id = ${usuarioId} AND hash = ${sha256hex(recuperacion)}`;
-    await tx`UPDATE usuarios SET clave_hash = ${await hashClave(nueva)}, actualizado_en = now() WHERE id = ${usuarioId}`;
+    await tx`
+      UPDATE usuarios
+      SET clave_hash = ${await hashClave(nueva)}, debe_cambiar_clave = false, actualizado_en = now()
+      WHERE id = ${usuarioId}
+    `;
   });
   await cerrarTodasLasSesiones(usuarioId);
   await crearSesion(usuarioId, request.headers.get('user-agent') ?? '');

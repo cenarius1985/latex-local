@@ -21,10 +21,10 @@ async function proyectoId(nombre: string): Promise<string> {
   return filas[0].id;
 }
 
-/** El identificador si es un UUID válido; si no, null (nunca llega a la base). */
+/** El identificador (en minúsculas, como lo devuelve la base) si es un UUID válido; si no, null. */
 function uuid(valor: unknown): string | null {
   return typeof valor === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor)
-    ? valor
+    ? valor.toLowerCase()
     : null;
 }
 

@@ -213,6 +213,13 @@ export async function POST(request: Request) {
     if (accion === 'rol') {
       const rol = String(cuerpo.rol ?? 'ninguno') as RolProveedorIa;
       if (!ROLES.includes(rol)) return malDetalle('Rol desconocido.');
+      // Un proveedor no ocupa los dos roles: para eso se agrega dos veces.
+      if (rol !== 'ninguno' && actual.rol !== 'ninguno' && actual.rol !== rol) {
+        return malDetalle(
+          `${actual.nombre} ya es el proveedor de ${actual.rol}. Para los dos roles, agrégalo otra vez con distinto modelo.`,
+          400
+        );
+      }
       await db.begin(async (tx) => {
         await tx`UPDATE proveedores_ia SET rol = 'ninguno' WHERE rol = ${rol}`;
         if (rol !== 'ninguno') await tx`UPDATE proveedores_ia SET rol = ${rol} WHERE id = ${id}::uuid`;

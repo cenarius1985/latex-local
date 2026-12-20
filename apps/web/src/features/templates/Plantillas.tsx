@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { MdOutlineFileUpload, MdOutlineDownload } from 'react-icons/md';
-import { api, csrfToken } from '@/lib/client/api';
+import { MdOutlineFileUpload, MdOutlineDownload, MdOutlineRefresh } from 'react-icons/md';
+import { api, asegurarCsrfCliente, csrfToken } from '@/lib/client/api';
+import { avisoAtencion, avisoError, avisoExito, confirmarAccion, pedirTexto } from '@/lib/client/avisos';
+import { nombreDeProyectoSugerido, resumenDelFallo, type ResultadoVistaPrevia } from '@/lib/client/plantillas';
 
 interface Plantilla {
   id: string;
@@ -23,18 +25,20 @@ interface ProyectoLista {
   nombre: string;
 }
 
+const detalle = (error: unknown, porDefecto: string) => (error instanceof Error ? error.message : porDefecto);
+
 /* Biblioteca de plantillas: importar ZIP (Overleaf o propios), usar en
-   proyecto nuevo, añadir a uno existente, descargar y guardar como plantilla. */
+   proyecto nuevo, añadir a uno existente, descargar y guardar como plantilla.
+   Los nombres, las confirmaciones y los avisos van con SweetAlert2 (RF-E3-24). */
 export default function Plantillas() {
   const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
   const [proyectos, setProyectos] = useState<ProyectoLista[]>([]);
   const [busqueda, setBusqueda] = useState('');
   const [etiqueta, setEtiqueta] = useState('');
-  const [aviso, setAviso] = useState<{ texto: string; tipo: 'error' | 'ok' } | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // Una importación con varios .tex que declaran \documentclass: falta elegir el principal.
+  const [pendiente, setPendiente] = useState<{ plantilla: Plantilla; principales: string[] } | null>(null);
   const entradaZip = useRef<HTMLInputElement>(null);
-  const [candidatos, setCandidatos] = useState<string[] | null>(null);
-  const [plantillaElegida, setPlantillaElegida] = useState<string | null>(null);
 
   async function cargar() {
     try {
@@ -43,7 +47,7 @@ export default function Plantillas() {
       const listaProyectos = await api<{ proyectos: ProyectoLista[] }>('/api/proyectos');
       setProyectos(listaProyectos.proyectos);
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'No se pudo cargar la biblioteca', tipo: 'error' });
+      avisoError('No se pudo cargar la biblioteca', detalle(error, 'Error inesperado'));
     }
   }
 
@@ -51,23 +55,43 @@ export default function Plantillas() {
     cargar();
   }, []);
 
-  async function accion(datos: Record<string, unknown>, okTexto?: string) {
+  async function accion(datos: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     setOcupado(true);
-    setAviso(null);
     try {
       return await api<Record<string, unknown>>('/api/plantillas', { method: 'POST', body: JSON.stringify(datos) });
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'La operación falló', tipo: 'error' });
+      avisoError('La operación falló', detalle(error, 'Error inesperado'));
       return null;
     } finally {
       setOcupado(false);
     }
   }
 
+  /* Compila la plantilla en el motor y deja su vista previa al día (RF-E3-21). */
+  async function compilarVistaPrevia(plantilla: Plantilla) {
+    setOcupado(true);
+    try {
+      const resultado = await api<ResultadoVistaPrevia>(`/api/motor/plantillas/${plantilla.id}/preview`, {
+        method: 'POST',
+        body: '{}',
+      });
+      if (resultado.vista_previa) {
+        avisoExito('Vista previa lista', `«${plantilla.nombre}» compila: ya se ve su primera página.`);
+      } else {
+        avisoError(`«${plantilla.nombre}» no compila`, resumenDelFallo(resultado));
+      }
+    } catch (error) {
+      avisoError(`«${plantilla.nombre}» no compila`, detalle(error, 'Error inesperado'));
+    } finally {
+      setOcupado(false);
+      await cargar();
+    }
+  }
+
   async function importar(archivo: File) {
     setOcupado(true);
-    setAviso(null);
     try {
+      await asegurarCsrfCliente();
       const formulario = new FormData();
       formulario.append('file', archivo);
       formulario.append('nombre', archivo.name.replace(/\.zip$/i, ''));
@@ -77,26 +101,79 @@ export default function Plantillas() {
         headers: { 'x-csrf': csrfToken() },
       });
       const meta = await respuesta.json();
-      if (!respuesta.ok) throw new Error(String(meta.detail ?? respuesta.status));
-      const candidatos = (meta.candidatos ?? []) as string[];
-      if (candidatos.length > 1) {
-        setCandidatos(candidatos);
-        setPlantillaElegida(String(meta.id));
-      } else {
-        setAviso({ texto: `Plantilla importada: ${meta.nombre} (principal ${meta.archivo_principal}, motor ${meta.motor})`, tipo: 'ok' });
-      }
+      if (!respuesta.ok) throw new Error(String(meta.detail ?? `Error ${respuesta.status}`));
+      const importada = meta as Plantilla;
+      const principales = (meta.candidatos ?? []) as string[];
       await cargar();
+      if (principales.length > 1) {
+        // La vista previa se compila en cuanto se elija el archivo principal.
+        setPendiente({ plantilla: importada, principales });
+        return;
+      }
+      avisoExito('Plantilla importada', `«${importada.nombre}»: principal ${importada.archivo_principal}, motor ${importada.motor}.`);
+      await compilarVistaPrevia(importada);
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'La importación falló', tipo: 'error' });
+      avisoError('La importación falló', detalle(error, 'Error inesperado'));
     } finally {
       setOcupado(false);
     }
   }
 
-  async function elegirPrincipal() {
-    // Mantenido para compatibilidad: la elección ahora ocurre en el selector.
-    setCandidatos(null);
-    setPlantillaElegida(null);
+  async function elegirPrincipal(archivoPrincipal: string) {
+    if (!pendiente) return;
+    const respuesta = await accion({ accion: 'actualizar', plantilla: pendiente.plantilla.id, archivo_principal: archivoPrincipal });
+    setPendiente(null);
+    if (respuesta) await compilarVistaPrevia({ ...pendiente.plantilla, archivo_principal: archivoPrincipal });
+  }
+
+  async function usarEnProyectoNuevo(p: Plantilla) {
+    const nombre = await pedirTexto(
+      'Usar en proyecto nuevo',
+      'Nombre del proyecto nuevo. Se crea con los archivos de la plantilla.',
+      nombreDeProyectoSugerido(p.nombre),
+      'Crear'
+    );
+    if (nombre === null) return;
+    const respuesta = await accion({ accion: 'usar', plantilla: p.id, proyecto: nombre });
+    if (!respuesta) return;
+    avisoExito('Proyecto creado', `«${nombre}» nació de la plantilla «${p.nombre}».`);
+    window.location.href = `/proyectos/${encodeURIComponent(nombre)}/editor`;
+  }
+
+  async function anadirAProyecto(p: Plantilla) {
+    const existentes = proyectos.map((proyecto) => proyecto.nombre);
+    const nombre = await pedirTexto(
+      'Añadir a un proyecto',
+      `Los archivos de la plantilla se copian a una subcarpeta, sin sobrescribir nada. Proyectos: ${existentes.join(', ')}.`,
+      existentes[0] ?? '',
+      'Siguiente',
+      (valor) => (existentes.includes(valor) ? '' : 'Ese proyecto no existe: escribe uno de la lista.')
+    );
+    if (nombre === null) return;
+    const subcarpeta = await pedirTexto('Subcarpeta destino', `Dentro de «${nombre}». Se crea si no existe.`, 'plantilla', 'Añadir');
+    if (subcarpeta === null) return;
+    const respuesta = await accion({ accion: 'anadir', plantilla: p.id, proyecto: nombre, subcarpeta });
+    if (!respuesta) return;
+    const copiados = (respuesta.copiados as string[] | undefined) ?? [];
+    const omitidos = (respuesta.omitidos as string[] | undefined) ?? [];
+    const resumen = `${copiados.length} archivo${copiados.length === 1 ? '' : 's'} en ${nombre}/${subcarpeta}.`;
+    if (omitidos.length) {
+      avisoAtencion('Plantilla añadida con omisiones', `${resumen} No se pudieron copiar: ${omitidos.join(', ')}.`);
+    } else {
+      avisoExito('Plantilla añadida', resumen);
+    }
+  }
+
+  async function eliminar(p: Plantilla) {
+    const seguir = await confirmarAccion(
+      `¿Eliminar «${p.nombre}»?`,
+      'Sale de la biblioteca. Los proyectos ya creados no se afectan.',
+      'Eliminar'
+    );
+    if (!seguir) return;
+    const respuesta = await accion({ accion: 'eliminar', plantilla: p.id });
+    if (!respuesta) return;
+    avisoExito('Plantilla eliminada', `«${p.nombre}» salió de la biblioteca.`);
     await cargar();
   }
 
@@ -106,6 +183,8 @@ export default function Plantillas() {
     return texto && conEtiqueta;
   });
   const todasEtiquetas = [...new Set(plantillas.flatMap((p) => p.etiquetas))];
+  const botonBorde =
+    'rounded-lg border border-gray-300 px-3 py-1.5 font-medium text-navy-700 disabled:opacity-60 dark:border-white/20 dark:text-white';
 
   return (
     <div className="mt-3">
@@ -138,35 +217,26 @@ export default function Plantillas() {
         </div>
       </div>
 
-      {aviso ? (
-        <p className={`mb-4 rounded-lg px-4 py-3 text-sm ${aviso.tipo === 'error' ? 'bg-red-100 text-red-700' : 'bg-brand-50 text-brand-600'}`}>{aviso.texto}</p>
-      ) : null}
-
-      {candidatos && plantillaElegida ? (
+      {pendiente ? (
         <div className="mb-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700">
           <p className="mb-2 text-sm font-bold text-navy-700 dark:text-white">
-            Varios .tex declaran {'\\documentclass'}: elige el archivo principal
+            Varios .tex de «{pendiente.plantilla.nombre}» declaran {'\\documentclass'}: elige el archivo principal
           </p>
           <div className="flex gap-2">
             <select
               id="principal"
               className="h-10 rounded-xl border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white"
-              onChange={(e) => {
-                accion(
-                  { accion: 'actualizar', plantilla: plantillaElegida, archivo_principal: e.target.value },
-                  'Archivo principal actualizado.'
-                ).then(() => {
-                  setCandidatos(null);
-                  setPlantillaElegida(null);
-                });
-              }}
+              onChange={(e) => elegirPrincipal(e.target.value)}
               defaultValue=""
             >
               <option value="" disabled>Elige…</option>
-              {candidatos.map((c) => (
+              {pendiente.principales.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
+            <button type="button" onClick={() => setPendiente(null)} className={botonBorde}>
+              Más tarde
+            </button>
           </div>
         </div>
       ) : null}
@@ -195,8 +265,8 @@ export default function Plantillas() {
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
         {filtradas.map((p) => (
-          <div key={p.id} className="overflow-hidden rounded-2xl bg-white shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
-            <div className="flex h-40 items-center justify-center bg-gray-100 dark:bg-navy-800">
+          <div key={p.id} className="flex flex-col overflow-hidden rounded-2xl bg-white shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+            <div className="flex h-44 items-center justify-center bg-gray-100 dark:bg-navy-800">
               {p.vista_previa ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -206,17 +276,15 @@ export default function Plantillas() {
                 />
               ) : (
                 <button
-                  onClick={async () => {
-                    await fetch(`/api/motor/plantillas/${p.id}/preview`, { method: 'POST', headers: { 'x-csrf': csrfToken() } }).catch(() => undefined);
-                    await cargar();
-                  }}
-                  className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white"
+                  onClick={() => compilarVistaPrevia(p)}
+                  disabled={ocupado}
+                  className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-60"
                 >
                   Compilar vista previa
                 </button>
               )}
             </div>
-            <div className="p-4">
+            <div className="flex flex-1 flex-col p-4">
               <h3 className="text-lg font-bold text-navy-700 dark:text-white">{p.nombre}</h3>
               <p className="text-xs text-gray-500 dark:text-white/60">
                 {p.origen} · {p.archivo_principal} · {p.motor} · {p.archivos} archivos · usada {p.veces_usada} vez{p.veces_usada === 1 ? '' : 'es'}
@@ -227,43 +295,41 @@ export default function Plantillas() {
                   <span key={t} className="rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-600">{t}</span>
                 ))}
               </div>
-              <div className="flex flex-wrap gap-2 text-xs">
+              <div className="mt-auto flex flex-wrap gap-2 text-xs">
                 <button
-                  onClick={async () => {
-                    const nombre = prompt('Nombre del proyecto nuevo:', p.nombre.replace(/\s+/g, '') + '_' + new Date().getFullYear());
-                    if (!nombre) return;
-                    const respuesta = await accion({ accion: 'usar', plantilla: p.id, proyecto: nombre }, 'Proyecto creado desde la plantilla.');
-                    if (respuesta) window.location.href = `/proyectos/${encodeURIComponent(nombre)}/editor`;
-                  }}
+                  onClick={() => usarEnProyectoNuevo(p)}
                   disabled={ocupado}
                   className="rounded-lg bg-brand-500 px-3 py-1.5 font-medium text-white disabled:opacity-60"
                 >
                   Usar en proyecto nuevo
                 </button>
                 <button
-                  onClick={async () => {
-                    const nombre = prompt('Proyecto existente al que añadir:', proyectos[0]?.nombre ?? '');
-                    if (!nombre) return;
-                    const subcarpeta = prompt('Subcarpeta destino:', 'plantilla') ?? 'plantilla';
-                    await accion({ accion: 'anadir', plantilla: p.id, proyecto: nombre, subcarpeta }, 'Plantilla añadida sin sobrescribir.');
-                  }}
+                  onClick={() => anadirAProyecto(p)}
                   disabled={ocupado || proyectos.length === 0}
-                  className="rounded-lg border border-gray-300 px-3 py-1.5 text-navy-700 dark:border-white/20 dark:text-white"
+                  className={botonBorde}
                 >
                   Añadir a proyecto
                 </button>
                 <a
                   href={`/api/motor/plantillas/${p.id}/exportar`}
-                  className="flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-navy-700 dark:border-white/20 dark:text-white"
+                  className={`flex items-center gap-1 ${botonBorde}`}
                 >
                   <MdOutlineDownload className="h-3.5 w-3.5" /> Descargar
                 </a>
+                {p.vista_previa ? (
+                  <button
+                    onClick={() => compilarVistaPrevia(p)}
+                    disabled={ocupado}
+                    title="Volver a compilar la plantilla y renovar su vista previa"
+                    className={botonBorde}
+                  >
+                    <span className="flex items-center gap-1"><MdOutlineRefresh className="h-3.5 w-3.5" /> Renovar vista</span>
+                  </button>
+                ) : null}
                 <button
-                  onClick={() => {
-                    if (confirm(`¿Eliminar la plantilla "${p.nombre}" de la biblioteca? Los proyectos ya creados no se afectan.`))
-                      accion({ accion: 'eliminar', plantilla: p.id }, 'Plantilla eliminada.');
-                  }}
-                  className="rounded-lg border border-gray-300 px-3 py-1.5 text-gray-500 dark:border-white/20 dark:text-white/60"
+                  onClick={() => eliminar(p)}
+                  disabled={ocupado}
+                  className="rounded-lg border border-gray-300 px-3 py-1.5 text-gray-500 disabled:opacity-60 dark:border-white/20 dark:text-white/60"
                 >
                   Eliminar
                 </button>

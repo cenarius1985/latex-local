@@ -63,6 +63,12 @@ def detectar_motor(carpeta: Path, principal: str) -> str:
     return 'pdflatex'
 
 
+def _ignorable(nombre: str) -> bool:
+    """Lo que agregan los compresores de escritorio y no es parte de la plantilla."""
+    partes = Path(nombre).parts
+    return partes[0] == '__MACOSX' or partes[-1] == '.DS_Store'
+
+
 def importar_zip(datos: bytes, nombre: str, descripcion: str = '', etiquetas=None) -> dict:
     """Valida el ZIP por completo antes de escribir nada (RF-E3-02)."""
     if not nombre.strip():
@@ -75,6 +81,11 @@ def importar_zip(datos: bytes, nombre: str, descripcion: str = '', etiquetas=Non
     infos = [i for i in archivo.infolist() if not i.is_dir()]
     if sum(i.file_size for i in infos) > LIMITE_DESMPEGADO:
         raise PlantillaError('El ZIP excede 500 MB descomprimidos')
+    # Se descartan antes de todo: si se contaran, la carpeta __MACOSX de un ZIP
+    # hecho en macOS rompería la detección de la carpeta contenedora.
+    infos = [i for i in infos if not _ignorable(i.filename)]
+    if not infos:
+        raise PlantillaError('El ZIP está vacío')
     if len(infos) > LIMITE_ARCHIVOS:
         raise PlantillaError('El ZIP contiene demasiados archivos (máximo 2000)')
     nombres = []
@@ -92,8 +103,11 @@ def importar_zip(datos: bytes, nombre: str, descripcion: str = '', etiquetas=Non
     destino = carpeta_plantillas() / identificador
     destino.mkdir(parents=True)
     # La carpeta contenedora de Overleaf se disuelve: todo pasa a la raíz.
+    # Solo es contenedora si hay archivos debajo de ella: un ZIP con un único
+    # archivo suelto en la raíz no tiene carpeta que disolver.
     raiz_comun = Path(nombres[0]).parts[0] if nombres else ''
-    es_contenedora = bool(raiz_comun) and all(n.startswith(raiz_comun + '/') or n == raiz_comun for n in nombres)
+    es_contenedora = bool(raiz_comun) and all(n.startswith(raiz_comun + '/') or n == raiz_comun for n in nombres) \
+        and any(n.startswith(raiz_comun + '/') for n in nombres)
     try:
         for info in infos:
             ruta = Path(info.filename)
@@ -259,7 +273,10 @@ def exportar(identificador: str) -> bytes:
 
 
 def vista_previa(identificador: str, directorio_temporal: Path) -> dict:
-    """Compila la plantilla en una carpeta temporal, sin tocar proyectos."""
+    """Compila la plantilla en una carpeta temporal, sin tocar proyectos.
+
+    Devuelve `success`, `vista_previa` (si quedó imagen para la tarjeta) y la
+    cola del registro para explicar un fallo."""
     import asyncio
     from compiler import compile_latex
 
@@ -272,25 +289,32 @@ def vista_previa(identificador: str, directorio_temporal: Path) -> dict:
     principal = datos['archivo_principal']
     if not (trabajo / principal).exists() and datos.get('candidatos'):
         principal = datos['candidatos'][0]
-    resultado = asyncio.run(compile_latex(trabajo, principal, datos['motor'], 'final', 1))
-    if resultado.success:
-        pdf = trabajo / (Path(principal).stem + '.pdf')
-        shutil.copyfile(pdf, origen / 'preview.pdf')
-        _miniatura(origen)
-    return {'success': resultado.success, 'log': resultado.log[-4000:], 'diagnostics': resultado.diagnostics}
+    try:
+        resultado = asyncio.run(compile_latex(trabajo, principal, datos['motor'], 'final', 1))
+        if resultado.success:
+            # El PDF compilado se publica junto al principal, dentro de la copia de trabajo.
+            shutil.copyfile(trabajo / (Path(principal).stem + '.pdf'), origen / 'preview.pdf')
+            _miniatura(origen)
+        else:
+            # Una vista previa vieja no debe seguir diciendo que la plantilla compila.
+            for viejo in ('preview.pdf', 'miniatura.png'):
+                (origen / viejo).unlink(missing_ok=True)
+    finally:
+        shutil.rmtree(trabajo, ignore_errors=True)
+    return {'success': resultado.success, 'vista_previa': resultado.success,
+            'log': resultado.log[-4000:], 'diagnostics': resultado.diagnostics}
 
 
 def _miniatura(carpeta: Path) -> None:
-    import fitz  # PyMuPDF
+    import pymupdf
 
     pdf = carpeta / 'preview.pdf'
     if not pdf.is_file():
         return
-    documento = fitz.open(pdf)
-    pagina = documento.load_page(0)
-    pix = pagina.get_pixmap(matrix=fitz.Matrix(0.5, 0.5))
-    pix.save(carpeta / 'miniatura.png')
-    documento.close()
+    with pymupdf.open(pdf) as documento:
+        pagina = documento.load_page(0)
+        pix = pagina.get_pixmap(matrix=pymupdf.Matrix(0.5, 0.5))
+        pix.save(carpeta / 'miniatura.png')
 
 
 DEMOSTRACIONES = {
@@ -403,8 +427,12 @@ B & 2 \\
 
 
 def crear_demostraciones() -> list[dict]:
-    """Escribe las plantillas de demostración del proyecto si no hay ninguna."""
+    """Escribe las plantillas de demostración del proyecto si no hay ninguna.
+
+    Cada una nace con su vista previa compilada: la biblioteca se ve con
+    imágenes desde la primera visita (RF-E3-22)."""
     creadas = []
+    import tempfile
     for clave, (texto, descripcion) in DEMOSTRACIONES.items():
         identificador = uuid.uuid5(uuid.NAMESPACE_URL, 'latex-local-demo-' + clave).hex
         destino = carpeta_plantillas() / identificador
@@ -428,5 +456,10 @@ def crear_demostraciones() -> list[dict]:
             'creado_en': datetime.now(timezone.utc).isoformat(),
         }
         atomic_write(destino / 'meta.json', json.dumps(meta, ensure_ascii=False, indent=2).encode())
+        try:
+            vista_previa(identificador, Path(tempfile.gettempdir()) / 'latex-plantillas')
+        except (OSError, PlantillaError):
+            # Sin vista previa la tarjeta ofrece compilarla; la demostración sigue disponible.
+            pass
         creadas.append(meta)
     return creadas

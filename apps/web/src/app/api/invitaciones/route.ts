@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
+import { errorDeSesion } from '@/lib/auth/cambiar-clave';
 import { generarInvitacion } from '@/lib/auth/passwords';
 import { sha256hex } from '@/lib/crypto';
 
@@ -18,8 +19,9 @@ export async function GET() {
     // Nunca se devuelve el código: solo existe hasta mostrarse una vez.
     return NextResponse.json({ invitaciones: filas });
   } catch (error) {
-    const mensaje = error instanceof Error && error.message === 'NO_SESION' ? 'Sin sesión activa' : 'Error inesperado';
-    return NextResponse.json({ detail: mensaje }, { status: mensaje === 'Sin sesión activa' ? 401 : 500 });
+    const sesion = errorDeSesion(error);
+    if (sesion) return NextResponse.json({ detail: sesion.mensaje }, { status: sesion.estado });
+    return NextResponse.json({ detail: 'Error inesperado' }, { status: 500 });
   }
 }
 

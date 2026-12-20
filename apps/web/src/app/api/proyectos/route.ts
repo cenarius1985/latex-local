@@ -9,6 +9,7 @@ interface ProyectoMotor {
   linked_path: string;
   available: boolean;
   config: { engine: string; mode: string; main_file: string };
+  pdf?: number | null;
 }
 
 export async function GET() {
@@ -28,6 +29,8 @@ export async function GET() {
         archivo_principal: p.config.main_file,
         motor: p.config.engine,
         auto_commit: (tabla.get(p.name)?.auto_commit as string) ?? 'apagado',
+        // Fecha del PDF compilado: la vista de proyectos la usa para pedir la miniatura.
+        pdf: p.pdf ?? null,
       })),
     });
   } catch (error) {

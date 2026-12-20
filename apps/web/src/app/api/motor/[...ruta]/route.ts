@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { MENSAJE_DEBE_CAMBIAR_CLAVE } from '@/lib/auth/cambiar-clave';
 import { sesionActual, csrfValido } from '@/lib/auth/session';
 import { engineFetch } from '@/lib/engine';
 
@@ -12,6 +13,10 @@ const METODOS_MUTANTES = new Set(['POST', 'PUT', 'DELETE']);
 async function puente(request: NextRequest, contexto: Contexto, metodo: string) {
   const sesion = await sesionActual();
   if (!sesion) return NextResponse.json({ detail: 'Sin sesión activa' }, { status: 401 });
+  // Con la clave inicial sin cambiar, ninguna petición llega al motor (RF-E1-47).
+  if (sesion.debe_cambiar_clave) {
+    return NextResponse.json({ detail: MENSAJE_DEBE_CAMBIAR_CLAVE }, { status: 403 });
+  }
   if (METODOS_MUTANTES.has(metodo) && !(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }

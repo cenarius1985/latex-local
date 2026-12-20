@@ -9,6 +9,11 @@ from safety import ConflictError
 
 KEY = re.compile(r'^[A-Za-z0-9_:.+/-]+$')
 CATALOG = Path(os.environ.get('LATEX_REFERENCE_CATALOG', Path(__file__).with_name('reference_catalog.json'))).expanduser()
+DECLARATION = re.compile(r'\\(?:bibliography|addbibresource)\s*(?:\[[^]]*\]\s*)?\{([^}]+)\}')
+PACKAGES = re.compile(r'\\usepackage\s*(?:\[[^]]*\]\s*)?\{([^}]*)\}')
+STANDARD_BIB = 'referencias'
+# plain ships with every TeX distribution and is what the app's own tesis template uses.
+STANDARD_STYLE = 'plain'
 
 
 def comments(text):
@@ -157,29 +162,48 @@ def equivalent(candidate, entries):
     return None
 
 
-def source_graph(store, main):
+def _resolver(store,nombre,carpetas):
+    """La primera carpeta donde existe el archivo nombrado; si no está en ninguna, la
+    primera (la del principal), que es la que se informa como inexistente."""
+    candidatos=[(carpeta/nombre).as_posix() for carpeta in carpetas]
+    for candidato in candidatos[1:]:
+        try:
+            if store.path(candidato).is_file():return candidato
+        except ValueError:continue
+    return candidatos[0]
+
+
+def source_graph(store, main, search_paths=()):
+    carpetas=[Path(main).parent]+[Path(ruta) for ruta in search_paths]
     sources={}
     def visit(rel):
         path=store.path(rel); rel=path.relative_to(store.root).as_posix()
         if rel in sources:return
         text=comments(path.read_text());sources[rel]=text
         for match in re.finditer(r'\\(?:input|include)\s*\{([^}]+)\}',text):
-            child=Path(rel).parent/match[1]
+            child=Path(match[1])
             if not child.suffix:child=child.with_suffix('.tex')
-            if store.path(child.as_posix()).exists():visit(child.as_posix())
+            # TeX busca junto al archivo que lo nombra, después en la carpeta del principal
+            # y luego en las rutas de búsqueda del proyecto. Lo que sale del proyecto se ignora.
+            try:
+                hijo=_resolver(store,child,[Path(rel).parent]+carpetas)
+                if store.path(hijo).is_file():visit(hijo)
+            except ValueError:continue
     visit(main)
     return sources
 
 
-def inspect(store, main):
-    sources=source_graph(store,main);paths=[];cited=[]
+def inspect(store, main, search_paths=()):
+    sources=source_graph(store,main,search_paths);paths=[];cited=[]
+    carpetas=[Path(main).parent]+[Path(ruta) for ruta in search_paths]
     for rel,text in sources.items():
-        for match in re.finditer(r'\\(?:bibliography|addbibresource)\s*(?:\[[^]]*\]\s*)?\{([^}]+)\}',text):
+        for match in DECLARATION.finditer(text):
             for name in match[1].split(','):
                 path=Path(name.strip())
                 if not path.suffix:path=path.with_suffix('.bib')
-                # BibTeX resolves paths from the main document's directory.
-                path=(Path(main).parent/path).as_posix()
+                # BibTeX busca en la carpeta del principal y después en las rutas de búsqueda
+                # del proyecto (BIBINPUTS): vale el primer .bib que exista.
+                path=_resolver(store,path,carpetas)
                 store.path(path)
                 if path not in paths:paths.append(path)
         for match in re.finditer(r'\\(?:[Cc]ite\w*|nocite)\*?\s*(?:\[[^]]*\]\s*)*\{([^}]+)\}',text):
@@ -207,10 +231,10 @@ def inspect(store, main):
                 style='IEEEtran' if any(re.search(r'\\bibliographystyle\s*\{IEEEtran\}',s) for s in sources.values()) else None)
 
 
-def add(store, main, data):
+def add(store, main, data, search_paths=()):
     path=data.get('bib_path');revision=data.get('revision')
     if not isinstance(path,str) or not isinstance(revision,str):raise ValueError('Selecciona la bibliografía y su revisión antes de incorporar.')
-    info=inspect(store,main)
+    info=inspect(store,main,search_paths)
     if path not in {b['path'] for b in info['bibs']}:raise ValueError('Selecciona un .bib utilizado por el documento principal.')
     text=data.get('bibtex')
     if data.get('catalog_id'):
@@ -240,3 +264,81 @@ def add(store, main, data):
     appended=candidate['raw'].replace('\r\n','\n').replace('\n',newline)
     result=store.write(path,original+separator+appended+newline,revision,reason='incorporar referencia '+candidate['key'])
     return dict(result,added=True,key=candidate['key'],requested_key=candidate['key'],cite='\\cite{'+candidate['key']+'}',path=path)
+
+
+def _usa_biblatex(texto):
+    return any('biblatex' in [p.strip() for p in m[1].split(',')] for m in PACKAGES.finditer(texto))
+
+
+def _antes_del_final(contenido, lineas):
+    """`lineas` en sus propias líneas, justo antes del último \\end{document}."""
+    finales = list(re.finditer(r'\\end\s*\{document\}', comments(contenido)))
+    if not finales:
+        raise ValueError('El documento principal no tiene \\end{document}: no se pudo declarar la bibliografía.')
+    salto = '\r\n' if '\r\n' in contenido else '\n'
+    final = finales[-1].start()
+    # Si \end{document} no abre su propia línea, las líneas van justo antes de él.
+    separador = '' if contenido.rfind('\n', 0, final) + 1 == final else salto
+    return contenido[:final] + separador + salto.join(lineas) + salto + salto + contenido[final:]
+
+
+def _tras_el_paquete(contenido, paquete, linea):
+    """`linea` justo después del \\usepackage que carga `paquete`, o None si no está en este texto."""
+    donde = next((m for m in PACKAGES.finditer(comments(contenido)) if paquete in [p.strip() for p in m[1].split(',')]), None)
+    if not donde:
+        return None
+    salto = '\r\n' if '\r\n' in contenido else '\n'
+    return contenido[:donde.end()] + salto + linea + contenido[donde.end():]
+
+
+def ensure_bibliography(store, main, nombre=STANDARD_BIB):
+    """Declara la bibliografía del proyecto cuando el documento principal no
+    declara ninguna: crea `nombre.bib` a su lado y escribe la declaración, con
+    respaldo y la revisión leída. Con biblatex declara \\addbibresource (y
+    \\printbibliography si falta); si no, \\bibliography con \\bibliographystyle
+    plain, salvo que el documento ya tenga uno. Un documento que ya declara una
+    bibliografía se devuelve sin cambios."""
+    principal = store.path(main).relative_to(store.root).as_posix()
+    sources = source_graph(store, main)
+    conjunto = '\n'.join(sources.values())
+    biblatex = _usa_biblatex(conjunto)
+    declarado = any(DECLARATION.search(t) for t in sources.values())
+    impreso = re.search(r'\\printbibliography\b', conjunto)
+    if declarado and (not biblatex or impreso):
+        return dict(changed=False, razon='El documento ya declara una bibliografía.')
+    estilo_propio = bool(re.search(r'\\bibliographystyle\s*\{', conjunto))
+    bib = (Path(principal).parent / (nombre + '.bib')).as_posix()
+    if declarado:
+        # Ya hay un \addbibresource sin \printbibliography: se imprime esa, no se crea otra.
+        declarado_como = next(DECLARATION.search(t) for t in sources.values() if DECLARATION.search(t))[1].strip()
+        bib = (Path(principal).parent / declarado_como).with_suffix('.bib').as_posix()
+    motivo = 'declarar la bibliografía ' + nombre + '.bib'
+    # Primero se calcula todo: un documento que no admite la declaración (p. ej. sin
+    # \end{document}) se rechaza sin crear el .bib ni tocar ningún archivo.
+    pendientes = {}  # ruta -> (contenido nuevo, revisión leída): un solo cambio por archivo
+    if biblatex and not declarado:
+        # \addbibresource va en el preámbulo: en el archivo que cargue biblatex.
+        rel = next((r for r, t in sources.items() if _usa_biblatex(t)), principal)
+        actual = store.read(rel)
+        nuevo = _tras_el_paquete(actual['content'], 'biblatex', '\\addbibresource{' + nombre + '.bib}')
+        if nuevo is not None and nuevo != actual['content']:
+            pendientes[rel] = (nuevo, actual['revision'])
+    if not biblatex or not impreso:
+        if biblatex:
+            lineas = ['\\printbibliography']
+        else:
+            lineas = ([] if estilo_propio else ['\\bibliographystyle{' + STANDARD_STYLE + '}']) + ['\\bibliography{' + nombre + '}']
+        actual = store.read(principal)
+        # Si el preámbulo está en este mismo archivo, se sigue de lo ya calculado.
+        contenido, revision = pendientes.get(principal, (actual['content'], actual['revision']))
+        nuevo = _antes_del_final(contenido, lineas)
+        if nuevo != contenido:
+            pendientes[principal] = (nuevo, revision)
+    if not declarado:
+        try:
+            store.read(bib)
+        except FileNotFoundError:
+            store.write(bib, '% Bibliografía del proyecto. Cada referencia que incorpores se agrega aquí.\n', 'missing', reason='creación de la bibliografía')
+    tocados = [dict(path=ruta, revision=store.write(ruta, nuevo, revision, reason=motivo)['revision']) for ruta, (nuevo, revision) in pendientes.items()]
+    return dict(changed=bool(tocados), bib_path=bib, archivos=tocados, motor='biblatex' if biblatex else 'bibtex',
+                estilo=None if biblatex else ('propio' if estilo_propio else STANDARD_STYLE))

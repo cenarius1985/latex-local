@@ -3,12 +3,14 @@ import {
   ErrorCadena,
   ErrorProveedor,
   conmutar,
+  cortadoPorTope,
   debeConmutar,
   depurarMensaje,
   enmascararClave,
   estaListo,
   esperaMs,
   mensajeDeFallos,
+  mensajeRespuestaVacia,
   mensajeSinProveedor,
   modelosDeCatalogo,
   ordenCandidatos,
@@ -18,6 +20,7 @@ import {
   respuestaGemini,
   rolUsado,
   textoDeContenido,
+  topeDeSalida,
   urlDeCatalogo,
   validarUrlProveedor,
   type CandidatoIa,
@@ -88,6 +91,17 @@ describe('CP-E5-13 a 19 · cadena principal → respaldo', () => {
     );
     expect((error as ErrorCadena).estado).toBe(502);
     expect(llamar).toHaveBeenCalledTimes(2);
+  });
+
+  it('15 · un motivo que ya trae punto no lo repite al unirlo con el del respaldo', () => {
+    expect(
+      mensajeDeFallos([
+        { proveedor: nube, error: new ErrorProveedor('No se pudo conectar con Nube.', 'red') },
+        { proveedor: local, error: new ErrorProveedor('Local no respondió a tiempo.', 'tiempo') },
+      ])
+    ).toBe(
+      'El proveedor principal (Nube) falló: No se pudo conectar con Nube. El respaldo (Local) también falló: Local no respondió a tiempo.'
+    );
   });
 
   it('15 · un error de la petición (404) no conmuta', async () => {
@@ -239,6 +253,35 @@ describe('CP-E5-20 a 22 · sin llave y modelos locales', () => {
     expect(urlDeCatalogo('google', 'https://generativelanguage.googleapis.com/v1beta')).toBe(
       'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000'
     );
+  });
+});
+
+describe('CP-E5-31 · tope de tokens de salida de la cadena', () => {
+  it('a un proveedor local no se le envía tope: un modelo que razona piensa antes de escribir', () => {
+    expect(topeDeSalida(true, 2500)).toBeUndefined();
+    expect(topeDeSalida(true)).toBeUndefined();
+  });
+
+  it('un proveedor de nube conserva el tope de la acción', () => {
+    expect(topeDeSalida(false, 2500)).toBe(2500);
+    expect(topeDeSalida(false)).toBeUndefined();
+  });
+
+  it('se reconoce al proveedor que dejó de generar por el tope, en cada formato de API', () => {
+    expect(cortadoPorTope('openai_compatible', { choices: [{ finish_reason: 'length', message: { content: '' } }] })).toBe(true);
+    expect(cortadoPorTope('openai', { choices: [{ finish_reason: 'stop' }] })).toBe(false);
+    expect(cortadoPorTope('openai_compatible', {})).toBe(false);
+    expect(cortadoPorTope('openai_compatible', null)).toBe(false);
+    expect(cortadoPorTope('anthropic', { stop_reason: 'max_tokens', content: [] })).toBe(true);
+    expect(cortadoPorTope('anthropic', { stop_reason: 'end_turn' })).toBe(false);
+    expect(cortadoPorTope('google', { candidates: [{ finishReason: 'MAX_TOKENS' }] })).toBe(true);
+    expect(cortadoPorTope('google', { candidates: [{ finishReason: 'STOP' }] })).toBe(false);
+  });
+
+  it('el aviso de una respuesta sin texto dice si fue por el tope', () => {
+    expect(mensajeRespuestaVacia('Local', false)).toBe('Local devolvió una respuesta vacía.');
+    expect(mensajeRespuestaVacia('Nube', true, 2500)).toBe('Nube llegó al tope de 2500 tokens antes de escribir la respuesta.');
+    expect(mensajeRespuestaVacia('Nube', true)).toBe('Nube terminó por el tope de tokens del servidor antes de escribir la respuesta.');
   });
 });
 

@@ -15,13 +15,15 @@ interface Mensaje {
   rol: string;
   contenido: string;
   envio_autorizado?: boolean;
+  proveedor?: string | null;
+  rol_usado?: string | null;
   creado_en: string;
 }
 
 interface ProveedorVista {
   id: string;
   nombre: string;
-  autorizado_para_documentos: boolean;
+  configurado: boolean;
 }
 
 /* Conversación con el asistente dentro del proyecto. El envío del fragmento
@@ -36,6 +38,8 @@ export default function AsistenteIa(props: { nombre: string }) {
   const [texto, setTexto] = useState('');
   const [enviarDocumento, setEnviarDocumento] = useState(false);
   const [proveedores, setProveedores] = useState<ProveedorVista[]>([]);
+  /** Vacío = automático: proveedor principal y, si falla, el de respaldo. */
+  const [proveedorElegido, setProveedorElegido] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const finRef = useRef<HTMLDivElement>(null);
@@ -50,7 +54,7 @@ export default function AsistenteIa(props: { nombre: string }) {
       setActiva(elegida);
       setMensajes(elegida === datos.activa ? datos.mensajes : []);
       const ps = await api<{ proveedores: ProveedorVista[] }>('/api/ia/proveedores');
-      setProveedores(ps.proveedores.filter((p) => p.autorizado_para_documentos || p.nombre));
+      setProveedores(ps.proveedores.filter((p) => p.configurado));
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : 'No se pudo cargar el asistente');
     }
@@ -91,6 +95,7 @@ export default function AsistenteIa(props: { nombre: string }) {
         body: JSON.stringify({
           accion: 'enviar',
           conversacion_id: conversacion,
+          proveedor_id: proveedorElegido || undefined,
           texto,
           enviar_documento: enviarDocumento,
           contexto,
@@ -135,7 +140,7 @@ export default function AsistenteIa(props: { nombre: string }) {
         </div>
       </div>
 
-      <div className="mb-3">
+      <div className="mb-3 flex flex-wrap gap-2">
         <select
           value={activa ?? ''}
           onChange={(e) => cargar(e.target.value)}
@@ -143,7 +148,18 @@ export default function AsistenteIa(props: { nombre: string }) {
         >
           {conversaciones.length === 0 ? <option value="">Sin conversaciones</option> : null}
           {conversaciones.map((c) => (
-            <option key={c.id} value={c.id}>{c.titulo} · {c.proveedor ?? 'sin proveedor'}</option>
+            <option key={c.id} value={c.id}>{c.titulo} · {c.proveedor ?? 'automático'}</option>
+          ))}
+        </select>
+        <select
+          value={proveedorElegido}
+          onChange={(e) => setProveedorElegido(e.target.value)}
+          className="h-10 rounded-xl border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white"
+          title="Automático usa el proveedor principal y, si falla, el de respaldo (se configuran en Ajustes)"
+        >
+          <option value="">Automático: principal → respaldo</option>
+          {proveedores.map((p) => (
+            <option key={p.id} value={p.id}>{p.nombre}</option>
           ))}
         </select>
       </div>
@@ -166,6 +182,12 @@ export default function AsistenteIa(props: { nombre: string }) {
               }`}
             >
               <pre className="whitespace-pre-wrap font-sans">{m.contenido}</pre>
+              {m.rol === 'asistente' && m.proveedor ? (
+                <p className="mt-1 text-xs text-gray-500 dark:text-white/60">
+                  Respuesta de {m.proveedor}
+                  {m.rol_usado === 'respaldo' ? ' (proveedor de respaldo)' : ''}
+                </p>
+              ) : null}
             </div>
           ))}
           {ocupado ? <p className="text-sm text-gray-400">Pensando…</p> : null}

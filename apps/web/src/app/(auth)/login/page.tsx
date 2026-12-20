@@ -19,11 +19,14 @@ function Formulario() {
     setOcupado(true);
     const datos = new FormData(evento.currentTarget);
     try {
-      await api('/api/auth/login', {
+      const respuesta = await api<{ cambia_clave?: boolean }>('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ correo: datos.get('correo'), clave: datos.get('clave') }),
       });
-      const destino = parametros.get('siguiente') ?? '/proyectos';
+      // Con la clave inicial sin cambiar no hay nada que hacer hasta cambiarla (RF-E1-47).
+      const destino = respuesta.cambia_clave
+        ? '/cambiar-clave'
+        : parametros.get('siguiente') ?? '/proyectos';
       router.replace(destino.startsWith('/') ? destino : '/proyectos');
       router.refresh();
     } catch (error_) {

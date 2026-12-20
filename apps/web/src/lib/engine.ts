@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorDeSesion } from '@/lib/auth/cambiar-clave';
 
 /* Cliente del motor LaTeX. El motor vive en la red interna de Docker y solo
    acepta peticiones con el token de servicio (LATEX_ENGINE_TOKEN). Desde el
@@ -38,6 +39,9 @@ export interface ProyectoMotor {
   linked_path: string;
   available: boolean;
   config: { engine: string; mode: string; passes: number; main_file: string; linked_path: string };
+  /** Fecha de modificación del PDF compilado (epoch); null si todavía no hay.
+      Lo trae el listado, y sirve a la vista de proyectos para pedir la miniatura. */
+  pdf?: number | null;
 }
 
 export interface EntradaArchivo {
@@ -97,10 +101,13 @@ export function engineFetch(ruta: string, init: RequestInit = {}): Promise<Respo
   return fetch(BASE + ruta, { ...init, headers: cabeceras((init.headers as Record<string, string>) ?? {}) });
 }
 
-/* Respuestas del motor convertidas a respuestas de la web, con errores claros. */
+/* Respuestas del motor convertidas a respuestas de la web, con errores claros.
+   Los errores de sesión (sin sesión, o con la clave inicial sin cambiar) se
+   traducen aquí para todas las rutas. */
 export function errorEngine(error: unknown): NextResponse {
   if (error instanceof EngineError) return NextResponse.json({ detail: error.message }, { status: error.estado });
+  const sesion = errorDeSesion(error);
+  if (sesion) return NextResponse.json({ detail: sesion.mensaje }, { status: sesion.estado });
   const mensaje = error instanceof Error ? error.message : 'Error inesperado';
-  const estado = mensaje === 'NO_SESION' ? 401 : 500;
-  return NextResponse.json({ detail: mensaje }, { status: estado });
+  return NextResponse.json({ detail: mensaje }, { status: 500 });
 }

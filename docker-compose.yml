@@ -34,6 +34,10 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       - ${LATEX_PROJECTS_DIR:-./projects}:/data/projects
+      # Biblioteca de plantillas. Solo esta subcarpeta de los datos: el motor
+      # ejecuta TeX y no necesita ver el resto. Las plantillas importadas viven
+      # en la carpeta de datos del host y sobreviven a las reconstrucciones.
+      - ${LATEX_DATA_DIR:-./data}/plantillas:/data/plantillas
     user: "${LATEX_UID:-1000}:${LATEX_GID:-1000}"
     depends_on: []
     healthcheck:

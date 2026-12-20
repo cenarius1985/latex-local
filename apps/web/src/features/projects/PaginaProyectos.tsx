@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MdAdd, MdOutlineDriveFolderUpload, MdOutlineFileUpload } from 'react-icons/md';
+import { MdAdd, MdOutlineDescription, MdOutlineDriveFolderUpload, MdOutlineFileUpload } from 'react-icons/md';
 import { api, subirArchivo } from '@/lib/client/api';
+import { avisoError, avisoExito, confirmarAccion } from '@/lib/client/avisos';
+import { textoSinMiniatura, urlMiniatura } from '@/lib/client/proyectos';
 
 interface Proyecto {
   nombre: string;
@@ -13,14 +15,42 @@ interface Proyecto {
   carpeta: string;
   archivo_principal: string;
   motor: string;
+  pdf: number | null;
+}
+
+/* Primera página del PDF compilado, recortada arriba (donde va el título). La
+   genera el motor a partir del PDF (RF-E1-45); la tarjeta solo la pide cuando
+   el proyecto tiene PDF y su carpeta está disponible (RF-E1-46). */
+function Miniatura({ proyecto }: { proyecto: Proyecto }) {
+  const [fallo, setFallo] = useState(false);
+  const direccion = urlMiniatura(proyecto);
+  return (
+    <div className="flex h-44 items-center justify-center overflow-hidden border-b border-gray-200 bg-gray-100 dark:border-white/10 dark:bg-white/5">
+      {direccion && !fallo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={direccion}
+          alt={`Primera página de ${proyecto.nombre}`}
+          loading="lazy"
+          onError={() => setFallo(true)}
+          className="h-full w-full object-cover object-top"
+        />
+      ) : (
+        <span className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+          <MdOutlineDescription className="h-6 w-6" aria-hidden="true" />
+          {textoSinMiniatura(proyecto, fallo)}
+        </span>
+      )}
+    </div>
+  );
 }
 
 /* Lista de proyectos: crear desde plantilla, importar ZIP o vincular una
-   carpeta que ya exista dentro de la carpeta montada (projects/). */
+   carpeta que ya exista dentro de la carpeta montada (projects/). Cada tarjeta
+   muestra la primera página del PDF compilado. */
 export default function PaginaProyectos() {
   const [proyectos, setProyectos] = useState<Proyecto[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
   const [dialogo, setDialogo] = useState<'ninguno' | 'crear' | 'vincular'>('ninguno');
   const [ocupado, setOcupado] = useState(false);
   const entradaZip = useRef<HTMLInputElement>(null);
@@ -60,10 +90,10 @@ export default function PaginaProyectos() {
       const nombre = 'importado-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '');
       await subirArchivo<{ files: number }>(`/api/motor/projects/${nombre}/import`, archivo);
       await db_registrar(nombre);
-      setAviso('ZIP importado como proyecto ' + nombre + '.');
+      avisoExito('ZIP importado', `Quedó como el proyecto «${nombre}».`);
       await cargar();
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'La importación falló');
+      avisoError('La importación falló', error_ instanceof Error ? error_.message : 'Error inesperado');
     } finally {
       setOcupado(false);
     }
@@ -74,13 +104,20 @@ export default function PaginaProyectos() {
   }
 
   async function archivar(nombre: string) {
-    if (!confirm(`¿Archivar "${nombre}"? La carpeta se conserva en .archived/ dentro del registro; los documentos no se borran.`)) return;
+    // Archivar no borra documentos: la carpeta queda en .archived/, así que el botón no va en rojo.
+    const seguir = await confirmarAccion(
+      `¿Archivar «${nombre}»?`,
+      'La carpeta se conserva en .archived/ dentro del registro; los documentos no se borran.',
+      'Archivar',
+      false
+    );
+    if (!seguir) return;
     setOcupado(true);
     try {
       await api('/api/proyectos/' + encodeURIComponent(nombre), { method: 'DELETE', body: '{}' });
       await cargar();
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'No se pudo archivar');
+      avisoError('No se pudo archivar', error_ instanceof Error ? error_.message : 'Error inesperado');
     } finally {
       setOcupado(false);
     }
@@ -124,7 +161,6 @@ export default function PaginaProyectos() {
       </div>
 
       {error ? <p className="mb-4 rounded-lg bg-error-100 px-4 py-3 text-sm text-error-600" role="alert">{error}</p> : null}
-      {aviso ? <p className="mb-4 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-600">{aviso}</p> : null}
 
       {proyectos.length === 0 && !error ? (
         <div className="rounded-2xl border border-dashed border-gray-300 p-16 text-center dark:border-white/20">
@@ -139,40 +175,43 @@ export default function PaginaProyectos() {
         {proyectos.map((p) => (
           <div
             key={p.nombre}
-            className="rounded-2xl bg-white p-5 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none"
+            className="flex flex-col overflow-hidden rounded-2xl bg-white shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none"
           >
-            <div className="mb-3 flex items-start justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-navy-700 dark:text-white">{p.nombre}</h3>
-                <p className="text-xs text-gray-600 dark:text-gray-400">
-                  {p.enlazada ? 'carpeta vinculada' : 'proyecto local'} · {p.archivo_principal} · {p.motor}
-                </p>
+            <Miniatura key={`${p.nombre}|${p.pdf}`} proyecto={p} />
+            <div className="flex flex-1 flex-col p-5">
+              <div className="mb-3 flex items-start justify-between">
+                <div>
+                  <h3 className="text-lg font-bold text-navy-700 dark:text-white">{p.nombre}</h3>
+                  <p className="text-xs text-gray-600 dark:text-gray-400">
+                    {p.enlazada ? 'carpeta vinculada' : 'proyecto local'} · {p.archivo_principal} · {p.motor}
+                  </p>
+                </div>
+                {!p.disponible ? (
+                  <span className="rounded-full bg-error-100 px-2 py-1 text-xs text-error-600">carpeta no disponible</span>
+                ) : null}
               </div>
-              {!p.disponible ? (
-                <span className="rounded-full bg-error-100 px-2 py-1 text-xs text-error-600">carpeta no disponible</span>
-              ) : null}
-            </div>
-            <div className="flex gap-2">
-              <Link
-                href={`/proyectos/${encodeURIComponent(p.nombre)}/editor`}
-                className="flex-1 rounded-xl bg-brand-500 px-4 py-2.5 text-center text-sm font-medium text-white transition hover:bg-brand-600"
-              >
-                Abrir editor
-              </Link>
-              <Link
-                href={`/proyectos/${encodeURIComponent(p.nombre)}/historial`}
-                className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-medium text-navy-700 transition hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
-              >
-                Historial
-              </Link>
-              <button
-                onClick={() => archivar(p.nombre)}
-                disabled={ocupado}
-                title="Archivar proyecto"
-                className="rounded-xl border border-gray-300 px-3 py-2.5 text-sm text-gray-600 transition hover:bg-gray-100 dark:border-white/20 dark:text-white/70 dark:hover:bg-white/10"
-              >
-                🗃
-              </button>
+              <div className="mt-auto flex gap-2">
+                <Link
+                  href={`/proyectos/${encodeURIComponent(p.nombre)}/editor`}
+                  className="flex-1 rounded-xl bg-brand-500 px-4 py-2.5 text-center text-sm font-medium text-white transition hover:bg-brand-600"
+                >
+                  Abrir editor
+                </Link>
+                <Link
+                  href={`/proyectos/${encodeURIComponent(p.nombre)}/historial`}
+                  className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-medium text-navy-700 transition hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
+                >
+                  Historial
+                </Link>
+                <button
+                  onClick={() => archivar(p.nombre)}
+                  disabled={ocupado}
+                  title="Archivar proyecto"
+                  className="rounded-xl border border-gray-300 px-3 py-2.5 text-sm text-gray-600 transition hover:bg-gray-100 dark:border-white/20 dark:text-white/70 dark:hover:bg-white/10"
+                >
+                  🗃
+                </button>
+              </div>
             </div>
           </div>
         ))}

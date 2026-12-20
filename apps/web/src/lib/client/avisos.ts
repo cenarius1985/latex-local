@@ -60,3 +60,83 @@ export function avisoNadaQueGuardar() {
     confirmButtonColor: AZUL_MARCA,
   });
 }
+
+/* Avisos de las demás pantallas (Ajustes, paneles), con el mismo estilo. */
+
+/** Lo que salió bien: título corto, detalle aparte y se cierra solo. */
+export function avisoExito(titulo: string, detalle = '') {
+  avisoQueSeCierraSolo(titulo, detalle);
+}
+
+/** Un fallo fuera del guardado: se queda con el detalle hasta aceptarlo. */
+export function avisoError(titulo: string, detalle: string) {
+  void Swal.fire({
+    ...tema(),
+    icon: 'error',
+    title: titulo,
+    text: detalle,
+    confirmButtonText: 'Aceptar',
+    confirmButtonColor: ROJO_ERROR,
+  });
+}
+
+/** Confirmación de una acción que borra; true solo si el usuario la acepta.
+    El botón va en rojo salvo que la acción no destruya nada (`peligrosa` en false). */
+export async function confirmarAccion(titulo: string, texto: string, boton: string, peligrosa = true): Promise<boolean> {
+  const resultado = await Swal.fire({
+    ...tema(),
+    icon: 'warning',
+    title: titulo,
+    text: texto,
+    showCancelButton: true,
+    confirmButtonText: boton,
+    confirmButtonColor: peligrosa ? ROJO_ERROR : AZUL_MARCA,
+    cancelButtonText: 'Cancelar',
+  });
+  return resultado.isConfirmed;
+}
+
+/** Un nombre o una ruta que el usuario escribe (en vez de prompt()); null si cancela.
+    Un valor vacío, o el que `validar` rechace, se indica en el mismo cuadro. */
+export async function pedirTexto(
+  titulo: string,
+  texto: string,
+  valorInicial = '',
+  textoBoton = 'Aceptar',
+  validar?: (valor: string) => string
+): Promise<string | null> {
+  const resultado = await Swal.fire({
+    ...tema(),
+    title: titulo,
+    text: texto,
+    input: 'text',
+    inputValue: valorInicial,
+    inputAttributes: { autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false' },
+    showCancelButton: true,
+    confirmButtonText: textoBoton,
+    confirmButtonColor: AZUL_MARCA,
+    cancelButtonText: 'Cancelar',
+    preConfirm: (valor: string) => {
+      const limpio = String(valor ?? '').trim();
+      const problema = !limpio ? 'Escribe un nombre.' : validar?.(limpio);
+      if (problema) {
+        Swal.showValidationMessage(problema);
+        return false;
+      }
+      return limpio;
+    },
+  });
+  return resultado.isConfirmed ? String(resultado.value ?? '').trim() : null;
+}
+
+/** Algo que se hizo y conviene leer: se queda abierto hasta aceptar, sin ser un error. */
+export function avisoAtencion(titulo: string, detalle: string) {
+  void Swal.fire({
+    ...tema(),
+    icon: 'warning',
+    title: titulo,
+    text: detalle,
+    confirmButtonText: 'Aceptar',
+    confirmButtonColor: AZUL_MARCA,
+  });
+}

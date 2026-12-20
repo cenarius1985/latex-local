@@ -131,13 +131,18 @@ function textoDe(error: unknown): string {
   return error instanceof Error ? error.message : 'Error inesperado';
 }
 
+/** Cierra un motivo con punto cuando el suyo no lo trae. */
+function cerrarMotivo(texto: string): string {
+  return /[.!?]$/.test(texto) ? texto : `${texto}.`;
+}
+
 export function mensajeDeFallos(fallos: FalloProveedor[]): string {
   if (fallos.length === 0) return 'No hay proveedor de IA disponible.';
   if (fallos.length < 2) return textoDe(fallos[0].error);
   const [primero, segundo] = fallos;
   return (
-    `El proveedor principal (${primero.proveedor.nombre}) falló: ${textoDe(primero.error)}. ` +
-    `El respaldo (${segundo.proveedor.nombre}) también falló: ${textoDe(segundo.error)}.`
+    `El proveedor principal (${primero.proveedor.nombre}) falló: ${cerrarMotivo(textoDe(primero.error))} ` +
+    `El respaldo (${segundo.proveedor.nombre}) también falló: ${cerrarMotivo(textoDe(segundo.error))}`
   );
 }
 
@@ -239,6 +244,38 @@ export function modelosDeCatalogo(cuerpo: unknown): string[] {
 /** Espera máxima por respuesta: los modelos locales son más lentos. */
 export function esperaMs(esLocal: boolean): number {
   return esLocal ? 300_000 : 120_000;
+}
+
+/** Tope de tokens de salida que envía la cadena (chat, validador y acciones del
+    editor). Un modelo que razona piensa antes de escribir, y una cantidad que
+    cambia en cada llamada: cortado por el tope, devuelve el texto vacío. Los
+    proveedores locales no cuestan dinero, así que no se les envía tope; el de
+    nube conserva el que pide la función. */
+export function topeDeSalida(esLocal: boolean, maxTokens?: number): number | undefined {
+  return esLocal ? undefined : maxTokens;
+}
+
+/** true si el proveedor dejó de generar por alcanzar el tope de tokens de
+    salida (cada formato de API lo dice a su manera). */
+export function cortadoPorTope(tipo: TipoProveedorIa, cuerpo: unknown): boolean {
+  const datos = (cuerpo ?? {}) as {
+    choices?: Array<{ finish_reason?: unknown }>;
+    stop_reason?: unknown;
+    candidates?: Array<{ finishReason?: unknown }>;
+  };
+  if (tipo === 'anthropic') return datos.stop_reason === 'max_tokens';
+  if (tipo === 'google') return datos.candidates?.[0]?.finishReason === 'MAX_TOKENS';
+  return datos.choices?.[0]?.finish_reason === 'length';
+}
+
+/** Aviso cuando el proveedor contestó sin texto aprovechable. Si dejó de
+    generar por el tope, lo dice: se corrige con otro proveedor o con un tope
+    mayor, no revisando la red. */
+export function mensajeRespuestaVacia(nombre: string, cortado: boolean, tope?: number): string {
+  if (!cortado) return `${nombre} devolvió una respuesta vacía.`;
+  return tope
+    ? `${nombre} llegó al tope de ${tope} tokens antes de escribir la respuesta.`
+    : `${nombre} terminó por el tope de tokens del servidor antes de escribir la respuesta.`;
 }
 
 export function pedidoGemini(mensajes: MensajeChat[]) {

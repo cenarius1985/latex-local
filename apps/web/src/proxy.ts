@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 /* Cortafuegos de rutas: sin cookie de sesión no se entra al área protegida.
    La validación real (y la renovación) ocurre en el servidor de la página,
    con los datos de la base; aquí solo se evita servir el esqueleto. */
-const RUTAS_PROTEGIDAS = ['/proyectos', '/ajustes', '/plantillas'];
+const RUTAS_PROTEGIDAS = ['/proyectos', '/ajustes', '/plantillas', '/cambiar-clave'];
 const RUTAS_ACCESO = ['/login', '/registro', '/recuperar'];
 
 export default function proxy(request: NextRequest) {
@@ -26,5 +26,5 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/proyectos/:path*', '/ajustes/:path*', '/plantillas/:path*', '/login', '/registro', '/recuperar'],
+  matcher: ['/proyectos/:path*', '/ajustes/:path*', '/plantillas/:path*', '/cambiar-clave', '/login', '/registro', '/recuperar'],
 };

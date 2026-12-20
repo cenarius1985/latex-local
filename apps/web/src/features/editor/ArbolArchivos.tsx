@@ -1,57 +1,144 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
-import { MdDelete, MdDriveFileRenameOutline, MdImage } from 'react-icons/md';
-import { subirArchivo } from '@/lib/client/api';
+import {
+  MdClose,
+  MdCreateNewFolder,
+  MdDriveFolderUpload,
+  MdFolder,
+  MdFolderOpen,
+  MdInsertDriveFile,
+  MdMoreVert,
+  MdSearch,
+  MdUploadFile,
+} from 'react-icons/md';
+import { api, subirArchivo } from '@/lib/client/api';
+import { avisoAtencion, avisoError, avisoExito, confirmarAccion, pedirTexto } from '@/lib/client/avisos';
+import {
+  armarArbol,
+  EXTENSIONES_ADIMITIDAS,
+  extensionAdmitida,
+  filtrarArbol,
+  MAX_ARCHIVOS_POR_SUBIDA,
+  planificarSubida,
+  resaltar,
+  resumenDeSubida,
+  rutaRelativa,
+  textoDeMenciones,
+  trasladarAbiertas,
+  validarRutaProyecto,
+  type ArchivoPorSubir,
+  type Entrada,
+  type ItemDeSubida,
+  type Mencion,
+  type Nodo,
+  type NodoVisible,
+} from '@/lib/client/archivos';
 
-export interface Entrada {
-  name: string;
-  path: string;
-  size: number;
-}
+export type { Entrada } from '@/lib/client/archivos';
 
-interface Nodo extends Entrada {
-  hijos: Nodo[];
-}
-
-function armarArbol(planos: Entrada[]): Nodo[] {
-  const raiz: Nodo = { name: '', path: '', size: 0, hijos: [] };
-  for (const entrada of planos) {
-    const partes = entrada.path.split('/');
-    let actual = raiz;
-    for (let i = 0; i < partes.length - 1; i++) {
-      const dir = partes.slice(0, i + 1).join('/');
-      let hijo = actual.hijos.find((h) => h.path === dir && h.hijos);
-      if (!hijo) {
-        hijo = { name: partes[i], path: dir, size: 0, hijos: [] };
-        actual.hijos.push(hijo);
-      }
-      actual = hijo;
-    }
-    actual.hijos.push({ ...entrada, hijos: [] });
-  }
-  const ordenar = (nodos: Nodo[]): Nodo[] =>
-    nodos
-      .sort((a, b) => (b.hijos.length - a.hijos.length) || a.name.localeCompare(b.name))
-      .map((n) => ({ ...n, hijos: ordenar(n.hijos) }));
-  return ordenar(raiz.hijos);
-}
-
-export default function ArbolArchivos(props: {
+export interface Props {
   proyecto: string;
   archivos: Entrada[];
   actual: string;
+  mainFile: string;
   onAbrir: (ruta: string) => void;
-  onRecargar: () => void;
-  onAviso: (mensaje: string, tipo: 'error' | 'ok') => void;
-  renombrar: (de: string, a: string) => Promise<void>;
-  eliminar: (ruta: string) => Promise<void>;
+  onRecargar: () => void | Promise<unknown>;
+  /** Devuelve lo que respondió el motor (con `menciona`), o null si no se pudo. */
+  renombrar: (de: string, a: string) => Promise<{ menciona?: Mencion[] } | null>;
+  eliminar: (ruta: string) => Promise<boolean>;
+  /** Cierra (o sigue hasta su ruta nueva) lo que estaba abierto bajo una carpeta movida o borrada. */
+  olvidarRutas: (de: string, a?: string) => void;
   esTexto: (ruta: string) => boolean;
-}) {
-  const { proyecto, archivos, actual, onAbrir, onRecargar, onAviso, renombrar, eliminar, esTexto } = props;
+  onBuscar: () => void;
+  /** Una subida reemplazó estos archivos en disco: lo que esté abierto y sin cambios propios se recarga. */
+  onReemplazados?: (rutas: string[]) => void;
+}
+
+/* Leer una carpeta soltada se hace con las entradas del navegador (FileSystemEntry). No todos
+   los entornos las exponen: sin ellas solo quedan los archivos sueltos (ver leerSoltados). */
+function leerEntrada(entrada: FileSystemEntry, prefijo: string): Promise<ArchivoPorSubir[]> {
+  return new Promise((resolver) => {
+    if (entrada.isFile) {
+      (entrada as FileSystemFileEntry).file((archivo) => resolver([{ archivo, relativa: prefijo + archivo.name }]), () => resolver([]));
+      return;
+    }
+    if (!entrada.isDirectory) {
+      resolver([]);
+      return;
+    }
+    // readEntries devuelve la carpeta en tandas: se sigue pidiendo hasta que viene vacía.
+    const lector = (entrada as FileSystemDirectoryEntry).createReader();
+    const vistas: FileSystemEntry[] = [];
+    const siguiente = () =>
+      lector.readEntries(
+        (tanda) => {
+          if (tanda.length) {
+            vistas.push(...tanda);
+            siguiente();
+            return;
+          }
+          void Promise.all(vistas.map((hija) => leerEntrada(hija, prefijo + entrada.name + '/'))).then((grupos) => resolver(grupos.flat()));
+        },
+        () => resolver([])
+      );
+    siguiente();
+  });
+}
+
+/** Prefijo de carpeta para las rutas nuevas: la seleccionada, o la raíz del proyecto. */
+const dentroDe = (seleccionada: string) => (seleccionada ? seleccionada + '/' : '');
+
+const nombreSinExtension = (nombre: string) => nombre.replace(/\.[^.]+$/, '');
+
+type Fila = Nodo | NodoVisible;
+const nodoDe = (fila: Fila): Nodo => ('propio' in fila ? fila.nodo : fila);
+const hijosDe = (fila: Fila): Fila[] => ('propio' in fila ? fila.hijos : fila.hijos);
+
+export default function ArbolArchivos(props: Props) {
+  const { proyecto, archivos, actual, mainFile, onAbrir, onRecargar, renombrar, eliminar, olvidarRutas, esTexto, onBuscar, onReemplazados } = props;
+  const base = `/api/motor/projects/${encodeURIComponent(proyecto)}`;
   const [expandidos, setExpandidos] = useState<Set<string>>(new Set());
-  const entradaFigura = useRef<HTMLInputElement>(null);
+  // Carpeta donde se guardan las subidas y las creaciones nuevas ('' es la raíz).
+  const [seleccionada, setSeleccionada] = useState('');
+  const [filtro, setFiltro] = useState('');
+  const [menu, setMenu] = useState<string | null>(null);
+  // Carpeta sobre la que hay un arrastre en curso; '' es la raíz.
+  const [sobre, setSobre] = useState<string | null>(null);
+  const [progreso, setProgreso] = useState<{ hechos: number; total: number; actual: string } | null>(null);
+  const entradaArchivos = useRef<HTMLInputElement>(null);
+  const entradaCarpeta = useRef<HTMLInputElement>(null);
+  // Destino fijado al pulsar el botón. El navegador entrega los archivos más tarde, y para
+  // entonces `seleccionada` pudo cambiar (un clic en otra parte del árbol vuelve a la raíz).
+  const destinoPendiente = useRef('');
+  const elegirArchivos = (destino: string) => {
+    destinoPendiente.current = destino;
+    entradaArchivos.current?.click();
+  };
+  const elegirCarpeta = (destino: string) => {
+    destinoPendiente.current = destino;
+    entradaCarpeta.current?.click();
+  };
+
   const arbol = useMemo(() => armarArbol(archivos), [archivos]);
+  const filtrados = useMemo(() => filtrarArbol(arbol, filtro), [arbol, filtro]);
+  const rutasExistentes = useMemo(() => new Set(archivos.filter((a) => a.type !== 'dir').map((a) => a.path)), [archivos]);
+
+  const bajo = (ruta: string, prefijo: string) => ruta === prefijo || ruta.startsWith(prefijo + '/');
+  const carpetaDe = (ruta: string) => ruta.split('/').slice(0, -1).join('/');
+  const archivosEn = (prefijo: string) => archivos.filter((a) => a.type !== 'dir' && (!prefijo || bajo(a.path, prefijo))).length;
+  const fallo = (error: unknown, titulo: string) => avisoError(titulo, error instanceof Error ? error.message : 'No se pudo completar.');
+
+  function expandirHasta(rutas: string[]) {
+    setExpandidos((prev) => {
+      const siguiente = new Set(prev);
+      for (const ruta of rutas) {
+        const partes = ruta.split('/');
+        for (let i = 1; i < partes.length; i++) siguiente.add(partes.slice(0, i).join('/'));
+      }
+      return siguiente;
+    });
+  }
 
   function alternar(ruta: string) {
     setExpandidos((prev) => {
@@ -62,91 +149,415 @@ export default function ArbolArchivos(props: {
     });
   }
 
-  async function subirFigura(archivo: File) {
-    const nombre = archivo.name.replace(/[^\w.-]/g, '_');
+  async function nuevaCarpeta(destino: string) {
+    const ruta = await pedirTexto(
+      'Nueva carpeta',
+      destino
+        ? `Dentro de ${destino}. Puedes crear varios niveles a la vez: teoria/resultados.`
+        : 'En la raíz del proyecto. Puedes crear varios niveles a la vez: capitulos/teoria.',
+      dentroDe(destino),
+      'Crear',
+      validarRutaProyecto
+    );
+    if (!ruta) return;
     try {
-      await subirArchivo(`/api/motor/projects/${encodeURIComponent(proyecto)}/assets?path=${encodeURIComponent('imagenes/' + nombre)}`, archivo);
-      onAviso('Figura incorporada en imagenes/' + nombre, 'ok');
-      onRecargar();
+      await api(`${base}/folders`, { method: 'POST', body: JSON.stringify({ path: ruta }) });
+      await onRecargar();
+      expandirHasta([ruta]);
+      setSeleccionada(ruta);
+      avisoExito('Carpeta creada', ruta);
     } catch (error) {
-      onAviso(error instanceof Error ? error.message : 'No se pudo subir', 'error');
+      fallo(error, 'No se pudo crear la carpeta');
     }
   }
 
-  const fila = (nodo: Nodo, profundidad: number): React.ReactNode => {
-    const carpeta = nodo.hijos.length > 0;
+  async function nuevoArchivo(destino: string) {
+    const ruta = await pedirTexto(
+      'Nuevo archivo',
+      `Nombre con su extensión; uno .tex se abre aquí para editarlo.${destino ? ` Dentro de ${destino}.` : ''}`,
+      destino ? dentroDe(destino) : 'capitulos/',
+      'Crear',
+      (valor) => validarRutaProyecto(valor) || (extensionAdmitida(valor) ? '' : 'Ese formato no se admite en el proyecto.')
+    );
+    if (!ruta) return;
+    try {
+      await api(`${base}/files/${ruta.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST' });
+      await onRecargar();
+      expandirHasta([ruta]);
+      if (esTexto(ruta)) onAbrir(ruta);
+      avisoExito('Archivo creado', ruta);
+    } catch (error) {
+      fallo(error, 'No se pudo crear el archivo');
+    }
+  }
+
+  async function renombrarArchivo(nodo: Nodo) {
+    const destino = await pedirTexto(
+      'Renombrar o mover',
+      'Nombre nuevo o ruta completa: capitulos/teoria.tex lo lleva a esa carpeta.',
+      nodo.path,
+      'Renombrar',
+      validarRutaProyecto
+    );
+    if (!destino || destino === nodo.path) return;
+    const respuesta = await renombrar(nodo.path, destino);
+    if (!respuesta) return;
+    expandirHasta([destino]);
+    const aviso = textoDeMenciones(respuesta.menciona ?? [], nombreSinExtension(nodo.name));
+    if (aviso) avisoAtencion(`Renombrado a ${destino}`, aviso);
+    else avisoExito('Renombrado', `${nodo.path} → ${destino}`);
+  }
+
+  async function eliminarArchivo(nodo: Nodo) {
+    if (!(await confirmarAccion('Eliminar archivo', `¿Eliminar ${nodo.path}? Queda en el historial y se puede restaurar.`, 'Eliminar'))) return;
+    if (await eliminar(nodo.path)) avisoExito('Eliminado', `${nodo.path} queda en el historial.`);
+  }
+
+  async function renombrarCarpeta(nodo: Nodo) {
+    const destino = await pedirTexto(
+      'Mover o renombrar carpeta',
+      'Lo que contiene cambia de ruta con ella. Escribe la carpeta destino (por ejemplo capitulos/teoria).',
+      nodo.path,
+      'Mover',
+      validarRutaProyecto
+    );
+    if (!destino || destino === nodo.path) return;
+    try {
+      const respuesta = await api<{ menciona: Mencion[] }>(`${base}/folders/move`, {
+        method: 'POST',
+        body: JSON.stringify({ from: nodo.path, to: destino, archivos: archivosEn(nodo.path) }),
+      });
+      olvidarRutas(nodo.path, destino);
+      await onRecargar();
+      // Lo que estaba abierto dentro de la carpeta sigue abierto, ahora bajo la ruta nueva.
+      setExpandidos((prev) => trasladarAbiertas(prev, nodo.path, destino));
+      setSeleccionada(destino);
+      const aviso = textoDeMenciones(respuesta.menciona ?? [], nodo.name);
+      if (aviso) avisoAtencion(`Carpeta movida a ${destino}`, aviso);
+      else avisoExito('Carpeta movida', `${nodo.path} → ${destino}`);
+    } catch (error) {
+      fallo(error, 'No se pudo mover la carpeta');
+    }
+  }
+
+  async function eliminarCarpeta(nodo: Nodo) {
+    const cuantos = archivosEn(nodo.path);
+    const detalle = cuantos
+      ? `«${nodo.path}» contiene ${cuantos} ${cuantos === 1 ? 'archivo' : 'archivos'}. Quedan en el historial y se pueden restaurar.`
+      : `«${nodo.path}» está vacía.`;
+    if (!(await confirmarAccion('Eliminar carpeta', detalle, 'Eliminar'))) return;
+    try {
+      await api(`${base}/folders?${new URLSearchParams({ path: nodo.path, archivos: String(cuantos) })}`, { method: 'DELETE' });
+      olvidarRutas(nodo.path);
+      await onRecargar();
+      if (bajo(seleccionada, nodo.path)) setSeleccionada(carpetaDe(nodo.path));
+      avisoExito('Carpeta eliminada', nodo.path);
+    } catch (error) {
+      fallo(error, 'No se pudo eliminar la carpeta');
+    }
+  }
+
+  async function usarComoPrincipal(nodo: Nodo) {
+    if (!(await confirmarAccion('Usar como archivo principal', `A partir de ahora «Compilar» usa ${nodo.path} en vez de ${mainFile}.`, 'Usar', false))) return;
+    try {
+      await api(`${base}/config`, { method: 'PUT', body: JSON.stringify({ main_file: nodo.path }) });
+      await onRecargar();
+      avisoExito('Archivo principal', `Ahora se compila ${nodo.path}.`);
+    } catch (error) {
+      fallo(error, 'No se pudo cambiar el archivo principal');
+    }
+  }
+
+  async function leerSoltados(datos: DataTransfer): Promise<ArchivoPorSubir[]> {
+    const entradas = Array.from(datos.items ?? [])
+      .filter((i) => i.kind === 'file')
+      .map((i) => i.webkitGetAsEntry?.());
+    if (entradas.length && entradas.every((e): e is FileSystemEntry => !!e)) {
+      return (await Promise.all(entradas.map((entrada) => leerEntrada(entrada, '')))).flat();
+    }
+    // Sin la API de entradas solo quedan los archivos sueltos.
+    return Array.from(datos.files ?? []).map((archivo) => ({ archivo, relativa: archivo.name }));
+  }
+
+  async function subir(seleccion: ArchivoPorSubir[], destino: string) {
+    const plan = planificarSubida(seleccion, destino, rutasExistentes);
+    if (plan.excede) {
+      avisoError('Demasiados archivos', `Son ${plan.nuevos.length + plan.existentes.length}: se suben hasta ${MAX_ARCHIVOS_POR_SUBIDA} por operación.`);
+      return;
+    }
+    let aReemplazar = plan.existentes;
+    if (aReemplazar.length) {
+      // Una sola pregunta para todos: lo que ya existe no se pisa en silencio.
+      const acepta = await confirmarAccion(
+        'Reemplazar archivos',
+        `${aReemplazar.length} ${aReemplazar.length === 1 ? 'archivo ya existe' : 'archivos ya existen'} en el proyecto. ¿Reemplazarlos? La versión anterior queda en el historial.`,
+        'Reemplazar'
+      );
+      if (!acepta) aReemplazar = [];
+    }
+    const pendientes: ItemDeSubida[] = [...plan.nuevos, ...aReemplazar];
+    if (!pendientes.length) {
+      // Se canceló el reemplazo y no había nada nuevo: se dice que los que ya existían se conservaron.
+      if (plan.existentes.length || plan.rechazados.length) {
+        const resumen = resumenDeSubida(destino, 0, plan.existentes.length, plan.rechazados);
+        if (plan.rechazados.length) avisoAtencion('Nada que subir', resumen);
+        else avisoExito('Nada que subir', resumen);
+      }
+      return;
+    }
+    const fallos: { ruta: string; mensaje: string }[] = [];
+    const reemplazados: string[] = [];
+    for (const [i, item] of pendientes.entries()) {
+      setProgreso({ hechos: i, total: pendientes.length, actual: item.ruta });
+      try {
+        let consulta = `?path=${encodeURIComponent(item.ruta)}`;
+        const reemplaza = aReemplazar.includes(item);
+        if (reemplaza) {
+          // Se reemplaza la versión que hay ahora; si cambió mientras tanto, el motor responde 409.
+          const estado = await api<{ revision: string }>(`${base}/file-state?file=${encodeURIComponent(item.ruta)}`);
+          consulta += `&revision=${encodeURIComponent(estado.revision)}`;
+        }
+        await subirArchivo(`${base}/assets${consulta}`, item.archivo);
+        if (reemplaza) reemplazados.push(item.ruta);
+      } catch (error) {
+        fallos.push({ ruta: item.ruta, mensaje: error instanceof Error ? error.message : 'no se pudo subir' });
+      }
+    }
+    setProgreso(null);
+    await onRecargar();
+    expandirHasta(pendientes.map((p) => p.ruta));
+    // Un archivo reemplazado que está abierto en el editor no puede seguir mostrando la versión anterior.
+    if (reemplazados.length) onReemplazados?.(reemplazados);
+    const resumen = resumenDeSubida(destino, pendientes.length - fallos.length, plan.existentes.length - aReemplazar.length, plan.rechazados);
+    if (fallos.length) {
+      const citados = fallos.slice(0, 4).map((f) => `${f.ruta} (${f.mensaje})`).join('; ');
+      avisoError('Subida con errores', `${resumen} No se subieron bien: ${citados}${fallos.length > 4 ? '; …' : ''}.`);
+    } else {
+      avisoExito('Subida terminada', resumen);
+    }
+  }
+
+  const entradasElegidas = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const seleccion = Array.from(e.target.files ?? []).map((archivo) => ({ archivo, relativa: rutaRelativa(archivo) }));
+    const destino = destinoPendiente.current;
+    e.target.value = '';
+    if (seleccion.length) void subir(seleccion, destino);
+  };
+
+  const marca = (texto: string) =>
+    resaltar(texto, filtro).map((t, i) =>
+      t.marca ? (
+        <mark key={i} className="rounded-sm bg-brand-200 text-inherit">
+          {t.texto}
+        </mark>
+      ) : (
+        <span key={i}>{t.texto}</span>
+      )
+    );
+
+  const botonIcono = 'rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-40 dark:text-white/70 dark:hover:bg-white/10';
+  const botonMenu =
+    'rounded-lg border border-gray-200 px-2 py-1 text-xs font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10';
+
+  const acciones = (nodo: Nodo, sangria: number) => (
+    // El clic no llega a la zona del árbol (que vuelve a la raíz como carpeta elegida) y cierra el menú.
+    <div
+      className="my-1 flex flex-wrap gap-1 rounded-lg bg-gray-50 p-1.5 dark:bg-white/5"
+      style={{ marginLeft: sangria + 22 }}
+      onClick={(e) => {
+        e.stopPropagation();
+        setMenu(null);
+      }}
+    >
+      {nodo.carpeta ? (
+        <>
+          <button className={botonMenu} onClick={() => elegirArchivos(nodo.path)} title="Subir archivos sueltos a esta carpeta">
+            Subir aquí
+          </button>
+          <button className={botonMenu} onClick={() => void nuevaCarpeta(nodo.path)}>
+            Subcarpeta
+          </button>
+          <button className={botonMenu} onClick={() => elegirCarpeta(nodo.path)} title="Subir una carpeta entera, con su estructura, dentro de esta">
+            Subir carpeta
+          </button>
+        </>
+      ) : nodo.path.toLowerCase().endsWith('.tex') && nodo.path !== mainFile ? (
+        <button className={botonMenu} onClick={() => void usarComoPrincipal(nodo)} title="Es el archivo que se compila">
+          Usar como archivo principal
+        </button>
+      ) : null}
+      <button className={botonMenu} onClick={() => void (nodo.carpeta ? renombrarCarpeta(nodo) : renombrarArchivo(nodo))}>
+        {nodo.carpeta ? 'Mover o renombrar' : 'Renombrar o mover'}
+      </button>
+      <button className={`${botonMenu} text-error-600`} onClick={() => void (nodo.carpeta ? eliminarCarpeta(nodo) : eliminarArchivo(nodo))}>
+        Eliminar
+      </button>
+    </div>
+  );
+
+  const fila = (entrada: Fila, profundidad: number): React.ReactNode => {
+    const nodo = nodoDe(entrada);
+    // Con el filtro activo el árbol ya viene reducido: se muestra entero y abierto.
+    const filtrando = 'propio' in entrada;
+    const activo = nodo.carpeta ? seleccionada === nodo.path : actual === nodo.path;
+    const expandido = filtrando || expandidos.has(nodo.path);
+    const sangria = 8 + profundidad * 14;
     return (
       <React.Fragment key={nodo.path}>
         <div
           className={`group flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 hover:bg-gray-100 dark:hover:bg-white/10 ${
-            actual === nodo.path ? 'bg-brand-50 dark:bg-white/10' : ''
-          }`}
-          style={{ paddingLeft: 8 + profundidad * 14 }}
-          onClick={() => (carpeta ? alternar(nodo.path) : onAbrir(nodo.path))}
+            activo ? 'bg-brand-50 dark:bg-white/10' : ''
+          } ${nodo.carpeta && sobre === nodo.path ? 'ring-2 ring-brand-400' : ''}`}
+          style={{ paddingLeft: sangria }}
+          title={nodo.path === mainFile ? `${nodo.path} — archivo principal` : nodo.path}
+          onClick={(e) => {
+            e.stopPropagation();
+            setMenu(null);
+            if (nodo.carpeta) {
+              alternar(nodo.path);
+              setSeleccionada(nodo.path);
+            } else onAbrir(nodo.path);
+          }}
+          onDragOver={(e) => {
+            if (!nodo.carpeta) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setSobre(nodo.path);
+          }}
+          onDragLeave={() => setSobre((prev) => (prev === nodo.path ? null : prev))}
+          onDrop={(e) => {
+            if (!nodo.carpeta) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setSobre(null);
+            if (e.dataTransfer.files?.length) void leerSoltados(e.dataTransfer).then((seleccion) => subir(seleccion, nodo.path));
+          }}
         >
-          <span className="text-sm text-gray-600 dark:text-white/80">
-            {carpeta ? (expandidos.has(nodo.path) ? '▾' : '▸') : esTexto(nodo.path) ? '📄' : '🖼'}
+          <span className="text-gray-500 dark:text-white/70">
+            {nodo.carpeta ? expandido ? <MdFolderOpen className="h-4 w-4" /> : <MdFolder className="h-4 w-4" /> : esTexto(nodo.path) ? '📄' : '🖼'}
           </span>
-          <span className={`truncate text-sm ${actual === nodo.path ? 'font-semibold text-brand-500' : 'text-navy-700 dark:text-white/90'}`}>
-            {nodo.name}
+          <span className={`truncate text-sm ${activo ? 'font-semibold text-brand-500' : 'text-navy-700 dark:text-white/90'}`}>
+            {filtrando ? marca(nodo.name) : nodo.name}
           </span>
-          {!carpeta ? (
-            <span className="ml-auto hidden gap-1 group-hover:flex">
-              <button
-                title="Renombrar"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const destino = prompt('Nuevo nombre o ruta:', nodo.path);
-                  if (destino && destino !== nodo.path) renombrar(nodo.path, destino);
-                }}
-                className="text-gray-400 hover:text-brand-500"
-              >
-                <MdDriveFileRenameOutline className="h-4 w-4" />
-              </button>
-              <button
-                title="Eliminar"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (confirm(`¿Eliminar ${nodo.path}? Queda en el historial y se puede restaurar.`)) eliminar(nodo.path);
-                }}
-                className="text-gray-400 hover:text-error-600"
-              >
-                <MdDelete className="h-4 w-4" />
-              </button>
+          {nodo.path === mainFile ? (
+            <span className="shrink-0 rounded bg-brand-500 px-1 text-[10px] font-semibold uppercase text-white" title="Archivo principal: es el que se compila">
+              principal
             </span>
           ) : null}
+          <button
+            title="Más acciones"
+            aria-label={`Acciones de ${nodo.name}`}
+            aria-expanded={menu === nodo.path}
+            className="ml-auto hidden rounded p-0.5 text-gray-400 hover:bg-gray-200 focus:block group-hover:block dark:hover:bg-white/20"
+            onClick={(e) => {
+              e.stopPropagation();
+              // Las acciones de una carpeta (subir aquí, subcarpeta…) van a esa carpeta.
+              if (nodo.carpeta) setSeleccionada(nodo.path);
+              setMenu(menu === nodo.path ? null : nodo.path);
+            }}
+          >
+            <MdMoreVert className="h-4 w-4" />
+          </button>
         </div>
-        {carpeta && expandidos.has(nodo.path) ? nodo.hijos.map((h) => fila(h, profundidad + 1)) : null}
+        {menu === nodo.path ? acciones(nodo, sangria) : null}
+        {nodo.carpeta && expandido ? hijosDe(entrada).map((hija) => fila(hija, profundidad + 1)) : null}
       </React.Fragment>
     );
   };
 
+  const raiz: Fila[] = filtrados ?? arbol;
+
   return (
     <div className="flex h-full flex-col">
-      <div className="mb-2 flex items-center justify-between">
-        <h4 className="text-sm font-bold text-navy-700 dark:text-white">Archivos</h4>
-        <button
-          title="Subir figura o archivo"
-          onClick={() => entradaFigura.current?.click()}
-          className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 dark:text-white/70 dark:hover:bg-white/10"
-        >
-          <MdImage className="h-4 w-4" />
+      <div className="mb-1 flex items-center gap-0.5">
+        <h4 className="mr-auto text-sm font-bold text-navy-700 dark:text-white">Archivos</h4>
+        <button title="Nuevo archivo" aria-label="Nuevo archivo" disabled={!!progreso} onClick={() => void nuevoArchivo(seleccionada)} className={botonIcono}>
+          <MdInsertDriveFile className="h-4 w-4" />
+        </button>
+        <button title="Nueva carpeta" aria-label="Nueva carpeta" disabled={!!progreso} onClick={() => void nuevaCarpeta(seleccionada)} className={botonIcono}>
+          <MdCreateNewFolder className="h-4 w-4" />
+        </button>
+        <button title="Subir archivos sueltos" aria-label="Subir archivos" disabled={!!progreso} onClick={() => elegirArchivos(seleccionada)} className={botonIcono}>
+          <MdUploadFile className="h-4 w-4" />
+        </button>
+        <button title="Subir una carpeta entera, con su estructura" aria-label="Subir carpeta" disabled={!!progreso} onClick={() => elegirCarpeta(seleccionada)} className={botonIcono}>
+          <MdDriveFolderUpload className="h-4 w-4" />
+        </button>
+        <button title="Buscar en todo el proyecto (Ctrl+Mayús+F)" aria-label="Buscar en el proyecto" onClick={onBuscar} className={botonIcono}>
+          <MdSearch className="h-4 w-4" />
         </button>
         <input
-          ref={entradaFigura}
+          ref={entradaArchivos}
           type="file"
-          accept=".png,.jpg,.jpeg,.pdf,.svg,.webp,.eps,.tex,.bib,.sty,.cls,.bst,.csv"
+          accept={EXTENSIONES_ADIMITIDAS.join(',')}
+          multiple
           hidden
-          onChange={(e) => {
-            const archivo = e.target.files?.[0];
-            if (archivo) subirFigura(archivo);
-            e.target.value = '';
-          }}
+          aria-label="Archivos para subir"
+          onChange={entradasElegidas}
+        />
+        <input
+          ref={entradaCarpeta}
+          type="file"
+          multiple
+          webkitdirectory=""
+          hidden
+          aria-label="Carpeta para subir"
+          onChange={entradasElegidas}
         />
       </div>
-      <div className="flex-1 overflow-y-auto">{arbol.map((n) => fila(n, 0))}</div>
-      {archivos.length === 0 ? (
-        <p className="px-2 text-xs text-gray-500">Sin archivos todavía.</p>
+      <input
+        type="search"
+        value={filtro}
+        onChange={(e) => setFiltro(e.target.value)}
+        placeholder="Filtrar por nombre…"
+        aria-label="Filtrar archivos por nombre"
+        className="mb-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm text-navy-700 placeholder:text-gray-400 dark:border-white/20 dark:bg-navy-800 dark:text-white"
+      />
+      <div
+        className="mb-1 flex items-center gap-1 px-1 text-xs text-gray-500 dark:text-white/60"
+        title="Carpeta donde se guardan las subidas y las creaciones nuevas. Elige otra con un clic en una carpeta del árbol."
+      >
+        <span className="truncate">
+          En: <span className="font-medium">{seleccionada || 'raíz del proyecto'}</span>
+        </span>
+        {seleccionada ? (
+          <button title="Volver a la raíz del proyecto" aria-label="Volver a la raíz" onClick={() => setSeleccionada('')} className="rounded p-0.5 hover:bg-gray-100 dark:hover:bg-white/10">
+            <MdClose className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
+      </div>
+      <div
+        className={`flex-1 overflow-y-auto rounded-xl border border-dashed p-1 transition ${
+          sobre === '' ? 'border-brand-400 bg-brand-50 dark:bg-white/10' : 'border-transparent'
+        }`}
+        onClick={() => {
+          setMenu(null);
+          setSeleccionada('');
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setSobre('');
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setSobre(null);
+          // La zona vacía es la raíz, digan lo que digan las carpetas por las que pasó el arrastre.
+          if (e.dataTransfer.files?.length) void leerSoltados(e.dataTransfer).then((seleccion) => subir(seleccion, ''));
+        }}
+      >
+        {raiz.map((entrada) => fila(entrada, 0))}
+        {archivos.length === 0 ? (
+          <p className="px-2 py-6 text-center text-xs text-gray-500">
+            Sin archivos todavía. Sube archivos o una carpeta con los botones de arriba, o arrástralos hasta aquí.
+          </p>
+        ) : filtrados && !raiz.length ? (
+          <p className="px-2 py-4 text-center text-xs text-gray-500">Nada coincide con «{filtro}».</p>
+        ) : null}
+      </div>
+      {progreso ? (
+        <p role="status" className="mt-1 truncate px-1 text-xs text-gray-500 dark:text-white/60">
+          Subiendo {progreso.hechos}/{progreso.total}: {progreso.actual}
+        </p>
       ) : null}
     </div>
   );

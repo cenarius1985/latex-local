@@ -3,6 +3,7 @@ import fcntl
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 import threading
 import uuid
@@ -41,6 +42,15 @@ def atomic_write(path, data):
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def fsync_dir(path):
+    """Persist a folder change (create, rename, remove) like atomic_write does for files."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 class ConflictError(Exception):
@@ -183,6 +193,78 @@ class SafeStore:
                 if p == self.root / 'config.json':
                     continue
                 yield p
+
+    # Folders. files() above stays files-only: snapshots, compile, PDF sync and
+    # the DOI validator read every entry as a file. A folder carries no content
+    # of its own, so what needs a backup is the files inside it.
+
+    def folders(self):
+        """Folders a listing may show, empty ones included. Same exclusions as
+        files(): backups, hidden folders and symlinks never appear."""
+        for directory, dirs, names in os.walk(self.root, followlinks=False):
+            dirs[:] = sorted(d for d in dirs if not d.startswith('.') and not (Path(directory)/d).is_symlink() and d != '__pycache__')
+            for name in dirs:
+                yield Path(directory) / name
+
+    def _inside(self, folder):
+        """Tracked files under a folder, in a stable order."""
+        return sorted(p for p in self.files() if p.is_relative_to(folder))
+
+    def mkdir(self, rel):
+        """Create an empty folder (and the ones above it). An existing name is
+        never reused, whether it is a folder or a file."""
+        path = self.path(rel)
+        with self.locked():
+            if path.exists():
+                raise ConflictError('Ya existe una carpeta o un archivo con ese nombre')
+            path.mkdir(parents=True)
+            fsync_dir(path.parent)
+        return dict(ok=True, path=Path(rel).as_posix())
+
+    def remove_tree(self, rel, expected=None):
+        """Delete a folder with everything the project tracks inside it. Every
+        file goes to history first, as delete() does. `expected` is the file
+        count the user was shown: a folder that changed since then is left as is."""
+        folder = self.path(rel)
+        with self.locked():
+            if not folder.is_dir():
+                raise FileNotFoundError('Carpeta no encontrada')
+            items = self._inside(folder)
+            if expected is not None and expected != len(items):
+                raise ConflictError('La carpeta cambió mientras la decidías: revisa de nuevo antes de eliminarla.')
+            for p in items:
+                self._record(p.relative_to(self.root).as_posix(), p.read_bytes(), 'eliminación de la carpeta ' + Path(rel).as_posix())
+            # What files() skips (build leftovers, hidden files) goes with the folder.
+            shutil.rmtree(folder)
+            fsync_dir(folder.parent)
+            return dict(ok=True, files=len(items))
+
+    def move_tree(self, rel, new_rel, expected=None):
+        """Rename or move a folder in one step, keeping the history of each
+        file under both names, like move() does for one file."""
+        src, dst = self.path(rel), self.path(new_rel)
+        if src == dst:
+            return dict(ok=True, files=0, changed=False)
+        if dst.is_relative_to(src):
+            raise ValueError('Una carpeta no puede moverse dentro de sí misma')
+        with self.locked():
+            if not src.is_dir():
+                raise FileNotFoundError('Carpeta no encontrada')
+            if dst.exists():
+                raise ValueError('Ya existe una carpeta o un archivo con ese nombre')
+            items = self._inside(src)
+            if expected is not None and expected != len(items):
+                raise ConflictError('La carpeta cambió mientras la decidías: revisa de nuevo antes de moverla.')
+            moves = [(p, dst / p.relative_to(src)) for p in items]
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(src, dst)
+            fsync_dir(dst.parent)
+            fsync_dir(src.parent)
+            for old, new in moves:
+                data = new.read_bytes()
+                self._record(old.relative_to(self.root).as_posix(), data, 'renombrado a ' + new.relative_to(self.root).as_posix())
+                self._record(new.relative_to(self.root).as_posix(), data, 'renombrado desde ' + old.relative_to(self.root).as_posix())
+            return dict(ok=True, files=len(items), changed=True)
 
     def snapshot(self, reason='manual', force=False):
         with self.locked():

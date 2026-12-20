@@ -10,6 +10,9 @@ export const esquemaConfigProyecto = z.object({
   mode: z.enum(modos),
   passes: z.number().int().min(1).max(10),
   main_file: z.string().min(1),
+  /** Carpetas del proyecto donde TeX busca además de la del principal; ausente en la
+      configuración que guardan las versiones anteriores. */
+  search_paths: z.array(z.string()).optional(),
   linked_path: z.string(),
 });
 export type ConfigProyecto = z.infer<typeof esquemaConfigProyecto>;
@@ -67,3 +70,22 @@ export const esquemaTarjeta = z.object({
   eliminado_en: z.string().datetime().nullable(),
 });
 export type Tarjeta = z.infer<typeof esquemaTarjeta>;
+
+/* Clave maestra de cifrado (APP_ENCRYPTION_KEY) como 32 bytes. La web cifra con
+   ella las credenciales guardadas y el worker las descifra: los dos deben leer
+   el mismo valor con la misma regla. Se admite en dos formatos, que no se
+   confunden entre sí: 32 caracteres alfanuméricos (el que genera coordinador.py)
+   o 32 bytes en base64 (el que pedían las versiones anteriores). */
+export function bytesDeClaveMaestra(valor: string): Uint8Array {
+  const texto = valor.trim();
+  if (/^[A-Za-z0-9]{32}$/.test(texto)) return Uint8Array.from(texto, (caracter) => caracter.charCodeAt(0));
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(texto)) {
+    try {
+      const clave = Uint8Array.from(atob(texto), (caracter) => caracter.charCodeAt(0));
+      if (clave.length === 32) return clave;
+    } catch {
+      // Base64 mal formado (longitud imposible): se rechaza abajo.
+    }
+  }
+  throw new Error('APP_ENCRYPTION_KEY debe tener 32 caracteres alfanuméricos o ser 32 bytes en base64.');
+}

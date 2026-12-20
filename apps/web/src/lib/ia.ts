@@ -5,8 +5,10 @@ import {
   ErrorProveedor,
   PRESET_PROVEEDORES,
   conmutar,
+  cortadoPorTope,
   depurarMensaje,
   esperaMs,
+  mensajeRespuestaVacia,
   mensajeSinProveedor,
   modelosDeCatalogo,
   ordenCandidatos,
@@ -14,6 +16,7 @@ import {
   respuestaGemini,
   rolUsado,
   textoDeContenido,
+  topeDeSalida,
   urlDeCatalogo,
   type CandidatoIa,
   type RolProveedorIa,
@@ -125,33 +128,10 @@ export async function proveedorPorId(id: string): Promise<ProveedorIa | null> {
   return filas[0] ? aProveedor(filas[0]) : null;
 }
 
-/* Proveedor autorizado para enviar fragmentos de documentos (consentimiento
-   explícito del usuario en Ajustes). Lo exigen el árbitro del validador,
+/* Los fragmentos de documentos (consentimiento explícito del usuario en
+   Ajustes) solo salen por asistir() con conDocumento: true, que admite
+   únicamente proveedores autorizados. Lo exigen el árbitro del validador,
    el resolvedor de errores y la asistencia de redacción. */
-export async function proveedorAutorizado(proveedorId?: string): Promise<ProveedorIa> {
-  const filas = await (proveedorId
-    ? db<FilaIa[]>`
-        SELECT id, nombre, tipo, url_base, es_local, credencial_cifrado, modelo_predeterminado,
-               limite_mensual_usd, autorizado_para_documentos, rol, preset_clave
-        FROM proveedores_ia WHERE id = ${proveedorId}::uuid LIMIT 1
-      `
-    : db<FilaIa[]>`
-        SELECT id, nombre, tipo, url_base, es_local, credencial_cifrado, modelo_predeterminado,
-               limite_mensual_usd, autorizado_para_documentos, rol, preset_clave
-        FROM proveedores_ia
-        WHERE autorizado_para_documentos = true
-        ORDER BY creado_en LIMIT 1
-      `);
-  const f = filas[0];
-  if (!f) {
-    throw new Error('No hay proveedor autorizado para documentos. Márcalo en Ajustes › Asistente de IA.');
-  }
-  const proveedor = aProveedor(f);
-  if (!proveedor.autorizado_para_documentos) {
-    throw new Error('Este proveedor no está autorizado para documentos. Márcalo en Ajustes › Asistente de IA.');
-  }
-  return proveedor;
-}
 
 /** Catálogo vigente del proveedor (GET /models). No gasta tokens de chat. */
 export async function listarModelos(proveedor: ProveedorIa): Promise<string[]> {
@@ -159,7 +139,7 @@ export async function listarModelos(proveedor: ProveedorIa): Promise<string[]> {
   if (!proveedor.es_local && !credencial) {
     throw new ErrorProveedor(`Guarda la llave de ${proveedor.nombre} para consultar sus modelos.`, 'sin_clave', 400);
   }
-  const respuesta = await pedir(urlDeCatalogo(proveedor.tipo, proveedor.url_base), {
+  const respuesta = await pedir(proveedor, urlDeCatalogo(proveedor.tipo, proveedor.url_base), {
     headers: cabecerasDe(proveedor, credencial),
     signal: AbortSignal.timeout(esperaMs(proveedor.es_local) / 4),
   });
@@ -185,14 +165,16 @@ async function credencialDe(proveedor: ProveedorIa): Promise<string | null> {
 }
 
 /* Petición al proveedor. Un fallo de red o de tiempo de espera se informa
-   como ErrorProveedor para que la cadena pueda pasar al respaldo. */
-async function pedir(url: string, init: RequestInit): Promise<Response> {
+   como ErrorProveedor para que la cadena pueda pasar al respaldo. El aviso
+   nombra al proveedor: con uno solo en la cadena (o elegido a mano) no hay
+   otro texto que diga cuál falló. */
+async function pedir(proveedor: ProveedorIa, url: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(url, init);
   } catch (error) {
     const tiempo = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
     throw new ErrorProveedor(
-      tiempo ? 'El proveedor no respondió a tiempo.' : 'No se pudo conectar con el proveedor.',
+      tiempo ? `${proveedor.nombre} no respondió a tiempo.` : `No se pudo conectar con ${proveedor.nombre}.`,
       tiempo ? 'tiempo' : 'red'
     );
   }
@@ -239,27 +221,32 @@ export async function consumir(
   }
   const modeloElegido = modelo || proveedor.modelo_predeterminado;
   const limiteMs = esperaMs(proveedor.es_local);
+  // El tope que se envía es el que pide quien llama (la cadena ya decidió si
+  // aplica al proveedor); Anthropic no admite una llamada sin tope.
+  const tope = opciones?.max_tokens ?? (proveedor.tipo === 'anthropic' ? 4096 : undefined);
 
   let contenido = '';
   let entrada = 0;
   let salida = 0;
+  let cortado = false;
 
   if (proveedor.tipo === 'anthropic') {
     const sistema = mensajes.filter((m) => m.rol === 'sistema').map((m) => m.contenido).join('\n');
     const conversacion = mensajes.filter((m) => m.rol !== 'sistema');
-    const respuesta = await pedir(proveedor.url_base.replace(/\/$/, '') + '/v1/messages', {
+    const respuesta = await pedir(proveedor, proveedor.url_base.replace(/\/$/, '') + '/v1/messages', {
       method: 'POST',
       signal: AbortSignal.timeout(limiteMs),
       headers: { 'Content-Type': 'application/json', ...cabecerasDe(proveedor, credencial) },
       body: JSON.stringify({
         model: modeloElegido,
-        max_tokens: opciones?.max_tokens ?? 4096,
+        max_tokens: tope,
         ...(sistema ? { system: sistema } : {}),
         messages: conversacion.map((m) => ({ role: m.rol === 'asistente' ? 'assistant' : 'user', content: m.contenido })),
       }),
     });
     if (!respuesta.ok) throw await errorDeRespuesta(proveedor, respuesta, credencial);
     const cuerpo = await respuesta.json().catch(() => ({}));
+    cortado = cortadoPorTope(proveedor.tipo, cuerpo);
     contenido = Array.isArray(cuerpo.content)
       ? cuerpo.content.filter((b: { type: string }) => b.type === 'text').map((b: { text: string }) => b.text).join('')
       : '';
@@ -269,6 +256,7 @@ export async function consumir(
     // Gemini (generativelanguage): el cuerpo es contents; el tope de tokens
     // va en generationConfig.
     const respuesta = await pedir(
+      proveedor,
       `${proveedor.url_base.replace(/\/$/, '')}/models/${encodeURIComponent(modeloElegido)}:generateContent`,
       {
         method: 'POST',
@@ -277,12 +265,13 @@ export async function consumir(
         headers: { 'Content-Type': 'application/json', ...cabecerasDe(proveedor, credencial) },
         body: JSON.stringify({
           ...pedidoGemini(mensajes),
-          ...(opciones?.max_tokens ? { generationConfig: { maxOutputTokens: opciones.max_tokens } } : {}),
+          ...(tope ? { generationConfig: { maxOutputTokens: tope } } : {}),
         }),
       }
     );
     if (!respuesta.ok) throw await errorDeRespuesta(proveedor, respuesta, credencial);
     const cuerpo = await respuesta.json().catch(() => ({}));
+    cortado = cortadoPorTope(proveedor.tipo, cuerpo);
     const gemini = respuestaGemini(cuerpo);
     contenido = gemini.contenido;
     entrada = gemini.tokens_entrada;
@@ -292,18 +281,19 @@ export async function consumir(
     // Los roles internos van en español; la API espera system/user/assistant
     // (plantillas como la de Bonsai fallan si no encuentran un user real).
     const rolApi = { sistema: 'system', usuario: 'user', asistente: 'assistant' } as const;
-    const respuesta = await pedir(proveedor.url_base.replace(/\/$/, '') + '/chat/completions', {
+    const respuesta = await pedir(proveedor, proveedor.url_base.replace(/\/$/, '') + '/chat/completions', {
       method: 'POST',
       signal: AbortSignal.timeout(limiteMs),
       headers: { 'Content-Type': 'application/json', ...cabecerasDe(proveedor, credencial) },
       body: JSON.stringify({
         model: modeloElegido,
-        ...(opciones?.max_tokens ? { max_tokens: opciones.max_tokens } : {}),
+        ...(tope ? { max_tokens: tope } : {}),
         messages: mensajes.map((m) => ({ role: rolApi[m.rol], content: m.contenido })),
       }),
     });
     if (!respuesta.ok) throw await errorDeRespuesta(proveedor, respuesta, credencial);
     const cuerpo = await respuesta.json().catch(() => ({}));
+    cortado = cortadoPorTope(proveedor.tipo, cuerpo);
     contenido = textoDeContenido(cuerpo.choices?.[0]?.message?.content);
     entrada = cuerpo.usage?.prompt_tokens ?? 0;
     salida = cuerpo.usage?.completion_tokens ?? 0;
@@ -312,7 +302,7 @@ export async function consumir(
   // Una respuesta sin texto aprovechable no sirve: se trata como fallo del
   // proveedor (y da paso al respaldo), no como una respuesta vacía.
   if (!contenido.trim()) {
-    throw new ErrorProveedor(`${proveedor.nombre} devolvió una respuesta vacía.`, 'vacio');
+    throw new ErrorProveedor(mensajeRespuestaVacia(proveedor.nombre, cortado, tope), 'vacio');
   }
 
   // Costo estimado a tarifa pública de referencia (se ajusta por proveedor en
@@ -372,7 +362,13 @@ export interface PeticionAsistir {
   /** La petición lleva fragmentos del documento: solo proveedores autorizados. */
   conDocumento: boolean;
   mensajes: MensajeChat[];
+  /** Modelo pedido a mano. Solo se usa con el primer proveedor de la cadena:
+      el respaldo tiene su propio modelo vigente y puede no conocerlo. */
   modelo?: string;
+  /** Tope de tokens de salida para los proveedores de nube. A los locales no
+      se les envía: los modelos que razonan piensan antes de escribir y, con un
+      tope, devuelven la respuesta vacía (ver topeDeSalida). */
+  max_tokens?: number;
 }
 
 export interface ResultadoAsistir {
@@ -430,7 +426,12 @@ export async function asistir(p: PeticionAsistir): Promise<ResultadoAsistir> {
           429
         );
       }
-      return consumir(candidato.proveedor, p.mensajes, p.modelo);
+      return consumir(
+        candidato.proveedor,
+        p.mensajes,
+        candidato === orden[0] ? p.modelo : undefined,
+        { max_tokens: topeDeSalida(candidato.proveedor.es_local, p.max_tokens) }
+      );
     });
     await registrarUso(resultado.proveedor.id, resultado.respuesta);
     return {

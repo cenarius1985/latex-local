@@ -7,7 +7,12 @@ export async function GET() {
   const csrf = await asegurarCsrf();
   if (!sesion) return NextResponse.json({ sesion: null, csrf });
   return NextResponse.json({
-    sesion: { correo: sesion.correo, nombre: sesion.nombre, rol: sesion.rol_instalacion },
+    sesion: {
+      correo: sesion.correo,
+      nombre: sesion.nombre,
+      rol: sesion.rol_instalacion,
+      debe_cambiar_clave: sesion.debe_cambiar_clave,
+    },
     csrf,
   });
 }

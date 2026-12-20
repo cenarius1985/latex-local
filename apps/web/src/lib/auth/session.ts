@@ -15,6 +15,9 @@ export interface SesionUsuario {
   correo: string;
   nombre: string;
   rol_instalacion: 'dueno' | 'miembro';
+  /** True mientras la cuenta conserve la clave inicial de la instalación
+      (RF-E1-47): hasta cambiarla, la sesión solo sirve para eso y para salir. */
+  debe_cambiar_clave: boolean;
 }
 
 function segura(): boolean {
@@ -46,7 +49,7 @@ export async function sesionActual(): Promise<SesionUsuario | null> {
   if (!token) return null;
   const id = sha256hex(token);
   const filas = await db`
-    SELECT s.id, s.ultimo_uso_en, s.expira_en, u.id AS usuario_id, u.correo, u.nombre, u.rol_instalacion
+    SELECT s.id, s.ultimo_uso_en, s.expira_en, u.id AS usuario_id, u.correo, u.nombre, u.rol_instalacion, u.debe_cambiar_clave
     FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id
     WHERE s.id = ${id} AND s.expira_en > now() AND u.desactivado_en IS NULL
     LIMIT 1
@@ -68,12 +71,14 @@ export async function sesionActual(): Promise<SesionUsuario | null> {
     correo: String(fila.correo),
     nombre: String(fila.nombre),
     rol_instalacion: fila.rol_instalacion === 'dueno' ? 'dueno' : 'miembro',
+    debe_cambiar_clave: Boolean(fila.debe_cambiar_clave),
   };
 }
 
 export async function exigirSesion(): Promise<SesionUsuario> {
   const sesion = await sesionActual();
   if (!sesion) throw new Error('NO_SESION');
+  if (sesion.debe_cambiar_clave) throw new Error('DEBE_CAMBIAR_CLAVE');
   return sesion;
 }
 

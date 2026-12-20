@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { api, csrfToken } from '@/lib/client/api';
+import ProveedoresIa from '@/features/settings/ProveedoresIa';
 
 interface SesionInfo {
   sesion: { correo: string; nombre: string; rol: string } | null;
@@ -15,18 +17,6 @@ interface ConexionGit {
   usuario: string;
   token_ultimos: string | null;
   configurado: boolean;
-}
-
-interface ProveedorIaVista {
-  id: string;
-  nombre: string;
-  url_base: string;
-  modelo_predeterminado: string;
-  es_local: boolean;
-  limite_mensual_usd: number | null;
-  autorizado_para_documentos: boolean;
-  configurado: boolean;
-  clave_ultimos: string | null;
 }
 
 interface ConexionNube {
@@ -54,8 +44,6 @@ export default function Ajustes() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [invitacion, setInvitacion] = useState<string | null>(null);
   const [conexiones, setConexiones] = useState<ConexionGit[]>([]);
-  const [proveedores, setProveedores] = useState<ProveedorIaVista[]>([]);
-  const [pruebas, setPruebas] = useState<Record<string, { ok: boolean; texto: string }>>({});
   const [nube, setNube] = useState<EstadoNube | null>(null);
   const [tokenNube, setTokenNube] = useState<string | null>(null);
   const [pasosNube, setPasosNube] = useState<string[] | null>(null);
@@ -65,7 +53,6 @@ export default function Ajustes() {
   useEffect(() => {
     api<SesionInfo>('/api/sesion').then((d) => setSesion(d.sesion)).catch(() => undefined);
     cargarConexiones();
-    cargarProveedores();
     cargarNube();
   }, []);
 
@@ -128,59 +115,6 @@ export default function Ajustes() {
     }
   }
 
-  async function cargarProveedores() {
-    try {
-      const datos = await api<{ proveedores: ProveedorIaVista[] }>('/api/ia/proveedores');
-      setProveedores(datos.proveedores);
-    } catch {
-      setProveedores([]);
-    }
-  }
-
-  async function guardarProveedor(evento: React.FormEvent<HTMLFormElement>, id: string) {
-    evento.preventDefault();
-    const datos = new FormData(evento.currentTarget);
-    try {
-      await fetch('/api/ia/proveedores', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-csrf': csrfToken() },
-        body: JSON.stringify({
-          accion: 'guardar',
-          id,
-          url_base: datos.get('url_base'),
-          modelo: datos.get('modelo'),
-          clave: datos.get('clave'),
-          limite: datos.get('limite'),
-          autorizado_para_documentos: datos.get('autorizado') === 'on',
-        }),
-      });
-      setAviso('Proveedor guardado.');
-      await cargarProveedores();
-    } catch (error) {
-      setAviso(error instanceof Error ? error.message : 'No se pudo guardar');
-    }
-  }
-
-  async function probarProveedor(id: string) {
-    setPruebas((prev) => ({ ...prev, [id]: { ok: false, texto: 'Probando…' } }));
-    try {
-      const respuesta = await fetch('/api/ia/proveedores', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-csrf': csrfToken() },
-        body: JSON.stringify({ accion: 'probar', id }),
-      });
-      const cuerpo = await respuesta.json();
-      setPruebas((prev) => ({
-        ...prev,
-        [id]: cuerpo.ok
-          ? { ok: true, texto: 'Respondió: ' + String(cuerpo.respuesta).slice(0, 60) }
-          : { ok: false, texto: String(cuerpo.detail ?? 'Falló') },
-      }));
-    } catch (error) {
-      setPruebas((prev) => ({ ...prev, [id]: { ok: false, texto: error instanceof Error ? error.message : 'Falló' } }));
-    }
-  }
-
   async function cargarConexiones() {
     try {
       const datos = await api<{ conexiones: ConexionGit[] }>('/api/ajustes/git');
@@ -238,8 +172,8 @@ export default function Ajustes() {
     }
   }
 
-  const seccion = (titulo: string, etapa: number, contenido: React.ReactNode) => (
-    <div className="rounded-2xl bg-white p-5 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+  const seccion = (titulo: string, etapa: number, contenido: React.ReactNode, className = '') => (
+    <div className={`rounded-2xl bg-white p-5 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none ${className}`}>
       <div className="mb-3 flex items-center justify-between">
         <h3 className="text-lg font-bold text-navy-700 dark:text-white">{titulo}</h3>
         {etapa > 1 ? (
@@ -271,6 +205,12 @@ export default function Ajustes() {
                 <button onClick={crearInvitacion} className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">
                   Crear código de invitación
                 </button>
+                <Link
+                  href="/cambiar-clave"
+                  className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
+                >
+                  Cambiar clave
+                </Link>
                 <button onClick={cerrarTodo} className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
                   Cerrar sesión en todos los equipos
                 </button>
@@ -333,52 +273,7 @@ export default function Ajustes() {
           </p>
         )}
 
-        {seccion(
-          'Asistente de IA',
-          1,
-          <div className="space-y-4">
-            <p className="text-xs text-gray-500 dark:text-white/60">
-              La clave se guarda cifrada y no vuelve al navegador. Los proveedores locales (Ollama, LM Studio) no
-              necesitan clave. «Autorizado para documentos» permite enviar fragmentos del .tex al proveedor, siempre
-              con tu consentimiento en cada envío.
-            </p>
-            <ul className="space-y-3">
-              {proveedores.map((p) => (
-                <li key={p.id} className="rounded-xl border border-gray-200 p-3 dark:border-white/10">
-                  <form
-                    onSubmit={(e) => guardarProveedor(e, p.id)}
-                    className="grid grid-cols-1 gap-2 sm:grid-cols-3"
-                  >
-                    <b className="text-sm text-navy-700 dark:text-white">
-                      {p.nombre} {p.configurado ? <span className="text-green-600">· clave {p.clave_ultimos}</span> : <span className="text-gray-500">· sin clave</span>}
-                    </b>
-                    <input name="url_base" defaultValue={p.url_base} placeholder="URL base" className="h-9 rounded-lg border bg-white/0 p-2 text-sm dark:bg-white/5 dark:text-white" />
-                    <input name="modelo" defaultValue={p.modelo_predeterminado} placeholder="Modelo" className="h-9 rounded-lg border bg-white/0 p-2 text-sm dark:bg-white/5 dark:text-white" />
-                    <input name="clave" type="password" placeholder={p.es_local ? 'Sin clave (local)' : 'Clave de API'} disabled={p.es_local} className="h-9 rounded-lg border bg-white/0 p-2 text-sm disabled:opacity-50 dark:bg-white/5 dark:text-white" />
-                    <input name="limite" type="number" min="0" step="1" placeholder="Límite mensual USD" className="h-9 rounded-lg border bg-white/0 p-2 text-sm dark:bg-white/5 dark:text-white" />
-                    <label className="flex items-center gap-1 text-xs text-gray-600 dark:text-white/70">
-                      <input type="checkbox" name="autorizado" defaultChecked={p.autorizado_para_documentos} />
-                      Autorizado para documentos
-                    </label>
-                    <div className="flex gap-2 sm:col-span-3">
-                      <button className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white">Guardar</button>
-                      <button
-                        type="button"
-                        onClick={() => probarProveedor(p.id)}
-                        className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs text-navy-700 dark:border-white/20 dark:text-white"
-                      >
-                        Probar conexión
-                      </button>
-                      {pruebas[p.id] ? (
-                        <span className={pruebas[p.id].ok ? 'text-xs text-green-600' : 'text-xs text-red-600'}>{pruebas[p.id].texto}</span>
-                      ) : null}
-                    </div>
-                  </form>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        {seccion('Asistente de IA', 1, <ProveedoresIa />, 'lg:col-span-2')}
 
         {seccion(
           'Nube compartida (Neon o Supabase)',

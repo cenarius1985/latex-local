@@ -17,11 +17,13 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from compiler import compile_latex, compile_latex_stream
 from projects import ProjectManager
 from safety import ConflictError, TEXT_EXTENSIONS
-from references import inspect as inspect_references, add as add_reference
+from references import inspect as inspect_references, add as add_reference, ensure_bibliography
 from doi_lookup import lookup as lookup_doi, LookupError as DoiLookupError
 from bibliography_order import preview as preview_bibliography, organize as organize_bibliography
 from pdf_sync import locate as locate_pdf_source, locate_forward as locate_pdf_forward, SyncError
+import busqueda
 import git_ops
+import miniaturas
 import plantillas
 import doi_validate
 
@@ -268,6 +270,15 @@ async def plantillas_preview(identificador: str):
     return FileResponse(pdf, media_type='application/pdf')
 
 
+@app.post('/api/plantillas/{identificador}/preview')
+async def plantillas_compilar_preview(identificador: str):
+    """Compila la vista previa de la plantilla en una carpeta temporal (sin tocar
+    proyectos) y responde con el resultado; el PDF y la miniatura se piden con GET.
+    La interfaz llama con POST desde el momento en que se importa (RF-E3-21)."""
+    import tempfile
+    return await asyncio.to_thread(plantillas.vista_previa, identificador, Path(tempfile.gettempdir()) / 'latex-plantillas')
+
+
 # --- Validación DOI→BibTeX (incorpora validacion-doi2bib, versión por API) ---
 
 @app.post('/api/projects/{name}/validar/doi')
@@ -349,7 +360,10 @@ async def delete_project(name: str):
 @app.get('/api/projects/{name}/config')
 async def config(name: str):
     root = project_manager._effective_dir(name)
-    return dict(**project_manager.get_config(name), resolved_path=str(root))
+    # Se devuelven las rutas de búsqueda vigentes: las guardadas o, con el principal en una
+    # subcarpeta, la raíz del proyecto.
+    return {**project_manager.get_config(name), 'search_paths': project_manager.search_paths(name),
+            'resolved_path': str(root)}
 
 
 @app.put('/api/projects/{name}/config')
@@ -375,8 +389,11 @@ async def tree(name: str, path: str = ''):
 
 
 @app.get('/api/projects/{name}/files')
-async def files(name: str):
-    return await asyncio.to_thread(project_manager.list_files, name)
+async def files(name: str, folders: bool = False):
+    # Sin `folders` devuelve solo archivos, como siempre (CLI, MCP, interfaz heredada).
+    # Con él incluye las carpetas, que es lo que pinta el árbol del editor.
+    lister = project_manager.list_entries if folders else project_manager.list_files
+    return await asyncio.to_thread(lister, name)
 
 
 @app.get('/api/projects/{name}/files/{file_path:path}')
@@ -408,7 +425,52 @@ async def rename_file(name: str, data: dict):
     src, dst, revision = data.get('from'), data.get('to'), data.get('revision')
     if not isinstance(src, str) or not isinstance(dst, str) or not isinstance(revision, str):
         raise ValueError('Se requieren el origen, el destino y la revisión.')
-    return await asyncio.to_thread(project_manager.rename_file, name, src, dst, revision)
+
+    def mover():
+        resultado = project_manager.rename_file(name, src, dst, revision)
+        # Lo que sigue nombrando el nombre anterior, para avisar; ningún .tex se reescribe.
+        resultado['menciona'] = busqueda.donde_se_nombra(project_manager.store(name), Path(src).stem, dst)
+        return resultado
+    return await asyncio.to_thread(mover)
+
+
+@app.get('/api/projects/{name}/search')
+async def search(name: str, q: str, limit: int = busqueda.MAX_LINE_HITS):
+    return await asyncio.to_thread(busqueda.search, project_manager.store(name), q, limit)
+
+
+def _carpeta(valor):
+    # El usuario escribe el nombre; las barras invertidas cuentan como separadores.
+    # Una inicial no se quita: una ruta absoluta se rechaza, como en el resto del motor.
+    return valor.strip().replace('\\', '/').rstrip('/')
+
+
+@app.post('/api/projects/{name}/folders')
+async def create_folder(name: str, data: dict):
+    folder = data.get('path')
+    if not isinstance(folder, str) or not _carpeta(folder):
+        raise ValueError('Indica el nombre de la carpeta.')
+    return await asyncio.to_thread(project_manager.create_folder, name, _carpeta(folder))
+
+
+@app.delete('/api/projects/{name}/folders')
+async def delete_folder(name: str, path: str, archivos: int):
+    # `archivos` es el número que el usuario vio al confirmar; otro número es 409.
+    return await asyncio.to_thread(project_manager.delete_folder, name, _carpeta(path), archivos)
+
+
+@app.post('/api/projects/{name}/folders/move')
+async def move_folder(name: str, data: dict):
+    src, dst, expected = data.get('from'), data.get('to'), data.get('archivos')
+    if not isinstance(src, str) or not isinstance(dst, str) or type(expected) is not int:
+        raise ValueError('Se requieren el origen, el destino y el número de archivos.')
+    origen, destino = _carpeta(src), _carpeta(dst)
+
+    def mover():
+        resultado = project_manager.move_folder(name, origen, destino, expected)
+        resultado['menciona'] = busqueda.menciones_de_carpeta(project_manager.store(name), destino)
+        return resultado
+    return await asyncio.to_thread(mover)
 
 
 @app.get('/api/projects/{name}/raw/{file_path:path}')
@@ -434,7 +496,8 @@ async def file_state(name: str, file: str):
 async def references(name: str):
     store = project_manager.store(name)
     main_file = project_manager.get_config(name)['main_file']
-    return await asyncio.to_thread(inspect_references, store, main_file)
+    # Con las mismas rutas de búsqueda que usa el compilador: un .bib compartido se encuentra.
+    return await asyncio.to_thread(inspect_references, store, main_file, project_manager.search_paths(name))
 
 
 @app.post('/api/projects/{name}/references/organize/preview')
@@ -466,7 +529,8 @@ async def reference_from_doi(name: str, data: dict):
     if data.get('requested_key') is not None and not isinstance(data['requested_key'], str):
         raise ValueError('Clave de cita inválida.')
     try:
-        return await asyncio.to_thread(lookup_doi, store, main_file, data.get('doi'), data.get('allow_external', True), data.get('requested_key'))
+        return await asyncio.to_thread(lookup_doi, store, main_file, data.get('doi'), data.get('allow_external', True),
+                                       data.get('requested_key'), search_paths=project_manager.search_paths(name))
     except DoiLookupError as error:
         raise HTTPException(status_code=error.status, detail=str(error)) from error
 
@@ -475,22 +539,41 @@ async def reference_from_doi(name: str, data: dict):
 async def incorporate_reference(name: str, data: dict):
     store = project_manager.store(name)
     main_file = project_manager.get_config(name)['main_file']
-    result = await asyncio.to_thread(add_reference, store, main_file, data)
+    result = await asyncio.to_thread(add_reference, store, main_file, data, project_manager.search_paths(name))
     if result['added']:
         await broadcast(name, dict(type='file_changed', path=result['path'], revision=result['revision']))
     return result
 
 
+@app.post('/api/projects/{name}/references/iniciar')
+async def start_bibliography(name: str):
+    """Crea referencias.bib y la declara en el documento principal si no hay bibliografía."""
+    store = project_manager.store(name)
+    result = await asyncio.to_thread(ensure_bibliography, store, project_manager.get_config(name)['main_file'])
+    for touched in result.get('archivos', []):
+        await broadcast(name, dict(type='file_changed', path=touched['path'], revision=touched['revision']))
+    return result
+
+
+# Lo que un proyecto LaTeX consume. HTML y JS quedan fuera: el motor los serviría
+# desde el mismo origen.
+ASSET_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.pdf', '.svg', '.webp', '.eps', '.tex', '.ltx', '.bib', '.bbl',
+                    '.bst', '.cls', '.sty', '.clo', '.fd', '.def', '.dtx', '.ins', '.cfg', '.tikz', '.txt', '.md',
+                    '.json', '.csv'}
+
+
 @app.post('/api/projects/{name}/assets')
-async def upload_asset(name: str, path: str, file: UploadFile = File(...)):
+async def upload_asset(name: str, path: str, file: UploadFile = File(...), revision: str = ''):
     store = project_manager.store(name)
     target = store.path(path)
-    if target.suffix.lower() not in {'.png', '.jpg', '.jpeg', '.pdf', '.svg', '.webp', '.eps', '.tex', '.bib', '.sty', '.cls', '.bst', '.csv'}:
+    if target.suffix.lower() not in ASSET_EXTENSIONS:
         raise ValueError('Formato no admitido para el proyecto LaTeX')
     data = await file.read(50_000_001)
     if len(data) > 50_000_000:
         raise ValueError('El archivo excede 50 MB')
-    return await asyncio.to_thread(store.write_bytes, path, data, 'missing', 'archivo incorporado')
+    # Sin revisión solo se crea, como siempre. Con la revisión leída, reemplaza
+    # esa versión (la anterior queda en el historial); si cambió, es 409.
+    return await asyncio.to_thread(store.write_bytes, path, data, revision.strip() or 'missing', 'archivo incorporado')
 
 
 @app.get('/api/projects/{name}/history-files')
@@ -552,10 +635,12 @@ async def compile_project(name: str, data: dict):
         await asyncio.to_thread(project_manager.store(name).snapshot, 'antes de compilar')
         main = cfg['main_file']
         # Always compile the configured root, regardless of the chapter displayed.
-        result = await compile_latex(project_manager._effective_dir(name), main,
-                        data.get('engine', cfg['engine']), data.get('mode', cfg['mode']), cfg.get('passes', 2))
-        return dict(success=result.success, log=result.log, has_pdf=result.pdf_path is not None,
-                    duration=result.duration, diagnostics=result.diagnostics, main_file=main)
+        rutas = project_manager.search_paths(name)
+        resultado = await compile_latex(project_manager._effective_dir(name), main,
+                        data.get('engine', cfg['engine']), data.get('mode', cfg['mode']), cfg.get('passes', 2),
+                        **({'search_paths': rutas} if rutas else {}))
+        return dict(success=resultado.success, log=resultado.log, has_pdf=resultado.pdf_path is not None,
+                    duration=resultado.duration, diagnostics=resultado.diagnostics, main_file=main)
 
 
 @app.post('/api/projects/{name}/compile/stream')
@@ -573,8 +658,10 @@ async def compile_project_stream(name: str, data: dict):
         async with lock:
             await asyncio.to_thread(project_manager.store(name).snapshot, 'antes de compilar')
             try:
+                rutas = project_manager.search_paths(name)
                 async for event in compile_latex_stream(project_manager._effective_dir(name), main, engine, mode,
-                                                        cfg.get('passes', 2)):
+                                                        cfg.get('passes', 2),
+                                                        **({'search_paths': rutas} if rutas else {})):
                     yield 'data: ' + json.dumps(event, ensure_ascii=False) + '\n\n'
             except (ValueError, FileNotFoundError) as error:
                 yield 'data: ' + json.dumps(dict(type='result', success=False, log=str(error),
@@ -614,6 +701,22 @@ async def pdf(name: str, main_file: str = ''):
     if not path.is_file():
         raise FileNotFoundError('Aún no hay un PDF compilado')
     return FileResponse(path, media_type='application/pdf')
+
+
+@app.get('/api/projects/{name}/miniatura')
+async def project_thumbnail(name: str):
+    """Primera página del PDF compilado, para la vista de proyectos (RF-E1-45).
+    La imagen se guarda fuera del proyecto: nada se escribe en él."""
+    def generar():
+        pdf = project_manager.pdf_path(name)
+        if pdf is None:
+            raise FileNotFoundError('Aún no hay un PDF compilado')
+        imagen = miniaturas.miniatura(pdf)
+        if imagen is None:
+            raise HTTPException(422, 'El PDF compilado no se puede leer: vuelve a compilar el proyecto.')
+        return imagen
+    imagen = await asyncio.to_thread(generar)
+    return FileResponse(imagen, media_type='image/png')
 
 
 @app.get('/api/projects/{name}/export')

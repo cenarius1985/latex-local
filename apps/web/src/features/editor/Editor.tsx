@@ -16,11 +16,13 @@ import type { Completion } from '@codemirror/autocomplete';
 import type { PlanAcentos } from './tipos';
 import { aplicarGuardado, encolarGuardado, interpretarGuardado, type ColaDeGuardado, type DocAbierto, type ResultadoGuardado } from './guardado';
 import ArbolArchivos, { type Entrada } from './ArbolArchivos';
+import BuscadorProyecto from './BuscadorProyecto';
 import VisorPdf from './VisorPdf';
 import DialogoAcentos from './DialogoAcentos';
 import PanelAsistente, { type Diagnostico as DiagPanel, type ProveedorLite } from './PanelAsistente';
 import { api, csrfToken } from '@/lib/client/api';
-import { avisoErrorGuardado, avisoGuardado, avisoNadaQueGuardar } from '@/lib/client/avisos';
+import { avisoError, avisoErrorGuardado, avisoGuardado, avisoNadaQueGuardar } from '@/lib/client/avisos';
+import { abiertosARecargar, archivoInicial, type Mencion } from '@/lib/client/archivos';
 
 interface Diagnostico {
   file?: string;
@@ -68,6 +70,12 @@ function leerDisposicion(): Disposicion {
 }
 
 const esTexto = (ruta: string) => /\.(tex|bib|sty|cls|txt|md|cfg|def|ins|dtx|tikz|csv|json|bst|bbl)$/i.test(ruta);
+
+/** Título del diálogo de propuesta; avisa cuando contestó el respaldo de la cadena. */
+const tituloPropuesta = (titulo: string, respuesta: { por_respaldo?: boolean; proveedor_usado?: string }) =>
+  respuesta.por_respaldo
+    ? `${titulo} · respondió el proveedor de respaldo (${respuesta.proveedor_usado ?? 'otro proveedor'})`
+    : titulo;
 
 const extensiones: Extension[] = [
   lineNumbers(),
@@ -170,6 +178,8 @@ export default function Editor(props: { nombre: string }) {
   const arrastre = useRef<{ divisor: 'arbol' | 'pdf'; izquierda: number; ancho: number; arbol: number } | null>(null);
   const [disposicion, setDisposicion] = useState<Disposicion>({ arbol: 260, proporcion: 0.5, vista: 'ambos' });
   const [arrastrando, setArrastrando] = useState(false);
+  // Búsqueda en todo el proyecto (por nombre y por contenido): panel propio.
+  const [buscador, setBuscador] = useState(false);
 
   // El reparto guardado se aplica tras el primer dibujo: así coincide con el HTML
   // del servidor y no hay desajuste de hidratación.
@@ -192,9 +202,15 @@ export default function Editor(props: { nombre: string }) {
 
   async function cargarArchivos() {
     try {
-      const lista = await api<Entrada[]>(`/api/motor/projects/${proyectoCod}/files`);
+      // Con carpetas: el listado trae también las carpetas (vacías incluidas) con type 'dir'.
+      // Se pide con la configuración y se entregan juntos: con los archivos solos se abriría
+      // el primer archivo por orden alfabético en vez del principal, que puede estar en una
+      // subcarpeta (archivoInicial).
+      const [lista, cfg] = await Promise.all([
+        api<Entrada[]>(`/api/motor/projects/${proyectoCod}/files?folders=true`),
+        api<Record<string, string>>(`/api/motor/projects/${proyectoCod}/config`),
+      ]);
       setArchivos(lista);
-      const cfg = await api<Record<string, string>>(`/api/motor/projects/${proyectoCod}/config`);
       setConfig({ engine: cfg.engine as string, mode: cfg.mode as string, main_file: cfg.main_file as string });
       const listaProyectos = await api<{ proyectos: Array<{ nombre: string; auto_commit: string }> }>('/api/proyectos');
       setPolitica(listaProyectos.proyectos.find((p) => p.nombre === nombre)?.auto_commit ?? 'apagado');
@@ -231,8 +247,9 @@ export default function Editor(props: { nombre: string }) {
 
   useEffect(() => {
     if (!actual && archivos.length) {
-      const principal = config?.main_file ?? 'main.tex';
-      abrir(archivos.some((a) => a.path === principal) ? principal : archivos[0].path);
+      // Sin ningún archivo no se abre nada (abrir() manda a una pestaña nueva lo que no es de texto).
+      const inicial = archivoInicial(archivos, config?.main_file);
+      if (inicial) abrir(inicial);
     }
   }, [archivos, actual, config, abrir]);
 
@@ -376,12 +393,16 @@ export default function Editor(props: { nombre: string }) {
     docsRef.current = docs;
   }, [docs]);
 
-  // Atajos: Ctrl+S guardar; Ctrl+Alt+Clic en el texto → SyncTeX directo.
+  // Atajos: Ctrl+S guardar; Ctrl+Mayús+F buscar en todo el proyecto (la búsqueda
+  // del archivo abierto sigue siendo Ctrl+F); Ctrl+Alt+Clic en el texto → SyncTeX directo.
   useEffect(() => {
     function teclado(evento: KeyboardEvent) {
       if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === 's') {
         evento.preventDefault();
         guardarAhora();
+      } else if ((evento.ctrlKey || evento.metaKey) && evento.shiftKey && evento.key.toLowerCase() === 'f') {
+        evento.preventDefault();
+        setBuscador(true);
       }
     }
     window.addEventListener('keydown', teclado);
@@ -540,7 +561,7 @@ export default function Editor(props: { nombre: string }) {
   async function resolverError(d: Diagnostico): Promise<void> {
     // Errores tipo «File ended while scanning» no traen archivo ni línea en el
     // log de TeX: se resuelven sobre el archivo abierto (entero si es corto).
-    const archivo = d.file || actual || archivos[0]?.path;
+    const archivo = d.file || actual || archivos.find((a) => a.type !== 'dir')?.path;
     if (!archivo || enCurso) return;
     setPanelAbierto(true);
     setEnCurso(d.message);
@@ -557,7 +578,13 @@ export default function Editor(props: { nombre: string }) {
           : total <= 150
             ? { desde: 1, hasta: total, texto: contenido }
             : fragmentoAlrededor(contenido, 1, Math.min(150, total) - 1);
-      const respuesta = await api<{ ok: boolean; propuesta: string; detail?: string }>(`/api/ia/${proyectoCod}/acciones`, {
+      const respuesta = await api<{
+        ok: boolean;
+        propuesta: string;
+        detail?: string;
+        por_respaldo?: boolean;
+        proveedor_usado?: string;
+      }>(`/api/ia/${proyectoCod}/acciones`, {
         method: 'POST',
         body: JSON.stringify({
           accion: 'resolver_error',
@@ -573,7 +600,7 @@ export default function Editor(props: { nombre: string }) {
         }),
       });
       setPropuesta({
-        titulo: `Corrección propuesta para ${archivo}:${d.line ?? '?'}`,
+        titulo: tituloPropuesta(`Corrección propuesta para ${archivo}:${d.line ?? '?'}`, respuesta),
         antes: texto,
         despues: respuesta.propuesta,
         alAplicar: () => {
@@ -616,10 +643,12 @@ export default function Editor(props: { nombre: string }) {
   ): Promise<void> {
     setAviso(null);
     try {
-      const respuesta = await api<{ propuesta: string }>(`/api/ia/${proyectoCod}/acciones`, {
-        method: 'POST',
-        body: JSON.stringify({
-          accion: 'redactar',
+      const respuesta = await api<{ propuesta: string; por_respaldo?: boolean; proveedor_usado?: string }>(
+        `/api/ia/${proyectoCod}/acciones`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            accion: 'redactar',
           proveedor_id: proveedorIa || undefined,
           modelo: modeloIa || undefined,
           instruccion: accion,
@@ -629,7 +658,7 @@ export default function Editor(props: { nombre: string }) {
         }),
       });
       setPropuesta({
-        titulo,
+        titulo: tituloPropuesta(titulo, respuesta),
         antes: seleccionTexto,
         despues: respuesta.propuesta,
         alAplicar: () => {
@@ -681,57 +710,90 @@ export default function Editor(props: { nombre: string }) {
     llamarRedaccion('continuar', parrafo, contexto, true, 'Propuesta de continuación');
   }
 
-  async function renombrar(de: string, a: string) {
-    const doc = docs[de];
+  /** Tras mover o borrar algo desde el árbol, lo que estaba abierto con esa ruta se cierra
+      (sin `a`) o pasa a la ruta nueva (con `a`), para no guardar sobre un sitio que ya no existe.
+      `de` puede ser un archivo o una carpeta: alcanza también a lo que tenía dentro. */
+  function olvidarRutas(de: string, a?: string) {
+    // undefined: la ruta no está afectada; null: se cierra; texto: su ruta nueva.
+    const destinoDe = (ruta: string): string | null | undefined =>
+      ruta === de || ruta.startsWith(de + '/') ? (a === undefined ? null : a + ruta.slice(de.length)) : undefined;
+    setDocs((prev) => {
+      const siguiente: Record<string, DocAbierto> = {};
+      for (const [ruta, doc] of Object.entries(prev)) {
+        const destino = destinoDe(ruta);
+        if (destino === null) continue;
+        siguiente[destino ?? ruta] = doc;
+      }
+      return siguiente;
+    });
+    setAbiertas((prev) =>
+      prev.flatMap((ruta) => {
+        const destino = destinoDe(ruta);
+        return destino === null ? [] : [destino ?? ruta];
+      })
+    );
+    setActual((prev) => {
+      const destino = destinoDe(prev);
+      return destino === null ? '' : destino ?? prev;
+    });
+  }
+
+  /** Una subida reemplazó archivos del proyecto: lo que esté abierto y sin cambios propios se
+      vuelve a leer, para no trabajar (ni renombrar ni borrar) sobre una versión que ya no existe.
+      Lo que tiene un borrador se conserva: al guardar aparecerá el conflicto. */
+  async function recargarReemplazados(rutas: string[]) {
+    for (const ruta of abiertosARecargar(docsRef.current, rutas)) {
+      try {
+        const leido = await api<{ content: string; revision: string }>(
+          `/api/motor/projects/${proyectoCod}/files/${ruta.split('/').map(encodeURIComponent).join('/')}`
+        );
+        setDocs((prev) =>
+          prev[ruta] && !prev[ruta].sucio ? { ...prev, [ruta]: { contenido: leido.content, revision: leido.revision, sucio: false } } : prev
+        );
+      } catch {
+        /* no se pudo volver a leer: se conserva lo que había abierto */
+      }
+    }
+  }
+
+  /* Renombrar y eliminar los llama el árbol (ArbolArchivos), que muestra el aviso de lo que
+     salió bien y de dónde se sigue nombrando un archivo movido. Aquí se hace la petición y,
+     si el motor la rechaza, se explica el motivo (p. ej. el archivo principal no se renombra
+     ni se borra). */
+  async function renombrar(de: string, a: string): Promise<{ menciona?: Mencion[] } | null> {
     try {
+      const doc = docs[de];
       const revision = doc ? doc.revision : (await api<{ revision: string }>(`/api/motor/projects/${proyectoCod}/file-state?file=${encodeURIComponent(de)}`)).revision;
-      await api(`/api/motor/projects/${proyectoCod}/rename`, {
+      const respuesta = await api<{ menciona?: Mencion[] }>(`/api/motor/projects/${proyectoCod}/rename`, {
         method: 'POST',
         body: JSON.stringify({ from: de, to: a, revision }),
       });
-      notificar(`Renombrado a ${a}`, 'ok');
+      olvidarRutas(de, a);
       await cargarArchivos();
+      return respuesta;
     } catch (error) {
-      notificar(error instanceof Error ? error.message : 'No se pudo renombrar', 'error');
+      avisoError('No se pudo renombrar', error instanceof Error ? error.message : 'No se pudo completar.');
+      return null;
     }
   }
 
-  async function eliminar(ruta: string) {
-    const doc = docs[ruta];
+  async function eliminar(ruta: string): Promise<boolean> {
     try {
+      const doc = docs[ruta];
       const revision = doc
         ? doc.revision
         : (await api<{ revision: string }>(`/api/motor/projects/${proyectoCod}/file-state?file=${encodeURIComponent(ruta)}`)).revision;
-      await fetch(
+      // api() comprueba la respuesta: antes un 400 del motor también decía «Eliminado».
+      await api(
         `/api/motor/projects/${proyectoCod}/files/${ruta.split('/').map(encodeURIComponent).join('/')}?revision=${encodeURIComponent(revision)}`,
-        { method: 'DELETE', headers: { 'x-csrf': csrfToken() } }
+        { method: 'DELETE' }
       );
-      setAbiertas((prev) => prev.filter((r) => r !== ruta));
-      setDocs((prev) => {
-        const copia = { ...prev };
-        delete copia[ruta];
-        return copia;
-      });
-      if (actual === ruta) setActual('');
-      notificar('Eliminado: la versión anterior queda en el historial.', 'ok');
+      olvidarRutas(ruta);
       await cargarArchivos();
+      return true;
     } catch (error) {
-      notificar(error instanceof Error ? error.message : 'No se pudo eliminar', 'error');
-    }
-  }
-
-  async function crearArchivo() {
-    const ruta = prompt('Ruta del archivo nuevo:', 'capitulo1.tex');
-    if (!ruta) return;
-    try {
-      await fetch(`/api/motor/projects/${proyectoCod}/files/${ruta.split('/').map(encodeURIComponent).join('/')}`, {
-        method: 'POST',
-        headers: { 'x-csrf': csrfToken() },
-      });
-      await cargarArchivos();
-      abrir(ruta);
-    } catch (error) {
-      notificar(error instanceof Error ? error.message : 'No se pudo crear', 'error');
+      avisoError('No se pudo eliminar', error instanceof Error ? error.message : 'No se pudo completar.');
+      return false;
     }
   }
 
@@ -948,6 +1010,13 @@ export default function Editor(props: { nombre: string }) {
               Auto
             </label>
             <button
+              onClick={() => setBuscador(true)}
+              className="rounded-xl border border-gray-300 px-3 py-2 text-sm font-medium text-gray-500 transition hover:bg-gray-100 dark:border-white/20 dark:text-white/60 dark:hover:bg-white/10"
+              title="Buscar en todo el proyecto: nombres de archivo y contenido (Ctrl+Mayús+F)"
+            >
+              🔍 Buscar
+            </button>
+            <button
               onClick={() => setPanelAbierto(!panelAbierto)}
               className={`flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-medium transition ${
                 diagnosticos.some((d) => d.severity === 'error')
@@ -983,21 +1052,19 @@ export default function Editor(props: { nombre: string }) {
           <div
             className={`${vista === 'pdf' ? 'hidden' : ''} h-[68vh] min-w-0 rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-auto`}
           >
-            <div className="mb-2 flex gap-2">
-              <button onClick={crearArchivo} className="w-full rounded-lg bg-gray-100 px-2 py-1.5 text-xs font-medium text-navy-700 hover:bg-gray-200 dark:bg-white/10 dark:text-white">
-                + Archivo
-              </button>
-            </div>
             <ArbolArchivos
               proyecto={nombre}
               archivos={archivos}
               actual={actual}
+              mainFile={config?.main_file ?? 'main.tex'}
               onAbrir={abrir}
               onRecargar={cargarArchivos}
-              onAviso={notificar}
               renombrar={renombrar}
               eliminar={eliminar}
+              olvidarRutas={olvidarRutas}
               esTexto={esTexto}
+              onBuscar={() => setBuscador(true)}
+              onReemplazados={recargarReemplazados}
             />
           </div>
 
@@ -1154,6 +1221,16 @@ export default function Editor(props: { nombre: string }) {
         plan={planAcentos}
         onCerrar={() => setPlanAcentos(null)}
         onAplicar={aplicarAcentos}
+      />
+
+      {/* Búsqueda en todo el proyecto: nombres de archivo y contenido. */}
+      <BuscadorProyecto
+        proyecto={nombre}
+        abierto={buscador}
+        onCerrar={() => setBuscador(false)}
+        onAbrir={abrir}
+        onIr={onIr}
+        esTexto={esTexto}
       />
 
       {/* Barra lateral del asistente editorial (derecha). */}

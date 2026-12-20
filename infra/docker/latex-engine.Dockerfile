@@ -12,8 +12,8 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # Dependencias de Python en un entorno virtual propio del contenedor.
-# Se incluyen las de desarrollo (pytest, PyMuPDF) porque la suite completa
-# se ejecuta dentro del contenedor: make test / CP-E0-05 del PRD de la Etapa 0.
+# Se incluyen las de desarrollo (pytest) porque la suite completa se ejecuta
+# dentro del contenedor: make test / CP-E0-05 del PRD de la Etapa 0.
 RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
 COPY apps/latex-engine/requirements.txt apps/latex-engine/requirements-dev.txt /tmp/

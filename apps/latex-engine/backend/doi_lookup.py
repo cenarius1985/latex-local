@@ -34,8 +34,8 @@ def normalize_doi(value):
     return value.lower()
 
 
-def local_entries(store,main):
-    info=inspect(store,main);active={b['path'] for b in info['bibs']};result=[];warnings=[]
+def local_entries(store,main,search_paths=()):
+    info=inspect(store,main,search_paths);active={b['path'] for b in info['bibs']};result=[];warnings=[]
     paths=set(active)
     for directory, folders, files in os.walk(store.root, followlinks=False):
         folders[:]=[name for name in folders if not name.startswith('.')]
@@ -52,9 +52,9 @@ def local_entries(store,main):
     return info,result,warnings
 
 
-def citation_locations(store,main,keys):
+def citation_locations(store,main,keys,search_paths=()):
     locations=[]
-    for rel,text in source_graph(store,main).items():
+    for rel,text in source_graph(store,main,search_paths).items():
         for match in re.finditer(r'\\(?:[Cc]ite\w*|nocite)\*?\s*(?:\[[^]]*\]\s*)*\{([^}]+)\}',text):
             cited=set(k.strip() for k in match[1].split(','))
             if cited & keys:locations.append(dict(path=rel,line=text.count('\n',0,match.start())+1,keys=sorted(cited & keys)))
@@ -122,12 +122,12 @@ def propose_key(entry,existing,requested=None):
     return key
 
 
-def lookup(store,main,value,allow_external=True,requested_key=None,transport=None):
+def lookup(store,main,value,allow_external=True,requested_key=None,transport=None,search_paths=()):
     normalized=normalize_doi(value)
-    info,entries,warnings=local_entries(store,main)
+    info,entries,warnings=local_entries(store,main,search_paths)
     hits=[e for e in entries if entry_doi(e)==normalized]
     matches=[dict(key=e['key'],path=e['path'],active=e['active']) for e in hits]
-    locations=citation_locations(store,main,{e['key'] for e in hits})
+    locations=citation_locations(store,main,{e['key'] for e in hits},search_paths)
     active_hit=next((e for e in hits if e['active']),None)
     if hits:
         chosen=active_hit or hits[0];data=dict(bibtex=chosen['raw'],source='Bibliografía local',source_url=None,retrieved_at=None,cached=False)

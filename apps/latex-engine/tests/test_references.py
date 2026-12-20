@@ -155,3 +155,93 @@ def test_entire_local_catalog_is_usable_with_ieeetran(tmp_path):
     result=asyncio.run(compile_latex(tmp_path,'main.tex'));assert result.success,result.log
     bbl=(tmp_path/'.latex-local/build/main/main.bbl').read_text()
     assert len(__import__('re').findall(r'\\bibitem\{',bbl))==len(catalog)
+
+
+def test_cp_e1_28_y_30_sin_bibliografia_se_crea_referencias_bib_y_se_incorpora(tmp_path,monkeypatch):
+    pm=ProjectManager(tmp_path/'registry');pm.create_project('prueba')
+    monkeypatch.setattr(main,'project_manager',pm)
+    with TestClient(main.app) as client:
+        assert client.get('/api/projects/prueba/references').json()['bibs']==[]
+        creado=client.post('/api/projects/prueba/references/iniciar')
+        assert creado.status_code==200,creado.text
+        datos=creado.json()
+        assert datos['changed'] and datos['bib_path']=='referencias.bib' and datos['motor']=='bibtex' and datos['estilo']=='plain'
+        texto=pm.read_file('prueba','main.tex')
+        assert texto.index('\\bibliographystyle{plain}')<texto.index('\\bibliography{referencias}')<texto.index('\\end{document}')
+        assert (pm.store('prueba').root/'referencias.bib').is_file()
+        info=client.get('/api/projects/prueba/references').json()
+        assert [b['path'] for b in info['bibs']]==['referencias.bib'] and info['bibs'][0]['count']==0
+        # La pantalla manda la revisión leída. El número de entradas, que enviaba antes, se rechaza.
+        revision=info['bibs'][0]['revision']
+        assert isinstance(revision,str) and len(revision)==64
+        incorporada=client.post('/api/projects/prueba/references',json=dict(bib_path='referencias.bib',revision=revision,bibtex=NEW))
+        assert incorporada.status_code==200,incorporada.text
+        assert incorporada.json()['added'] and incorporada.json()['cite']==r'\cite{New}'
+        rechazada=client.post('/api/projects/prueba/references',json=dict(bib_path='referencias.bib',revision=1,bibtex=NEW))
+        assert rechazada.status_code==400
+        compilado=client.post('/api/projects/prueba/compile',json={})
+        assert compilado.json()['success'],compilado.json()['log']
+        otra_vez=client.post('/api/projects/prueba/references/iniciar')
+        assert otra_vez.json()['changed'] is False and otra_vez.json()['razon']=='El documento ya declara una bibliografía.'
+        final=pm.read_file('prueba','main.tex')
+        assert final.count('\\bibliography{')==1 and final.count('\\bibliographystyle{')==1
+
+
+def _tienda(carpeta):
+    carpeta.mkdir(exist_ok=True)
+    return SafeStore(carpeta)
+
+
+def test_cp_e1_29_biblatex_estilo_propio_y_documento_sin_cierre(tmp_path):
+    from references import ensure_bibliography as ensure
+    tienda=_tienda(tmp_path/'biblatex')
+    tienda.write('main.tex','\\documentclass{article}\n\\usepackage[backend=biber]{biblatex}\n\\begin{document}x\\end{document}\n')
+    resultado=ensure(tienda,'main.tex')
+    assert resultado['motor']=='biblatex' and resultado['estilo'] is None and [t['path'] for t in resultado['archivos']]==['main.tex']
+    texto=tienda.read('main.tex')['content']
+    assert texto.index('{biblatex}')<texto.index('\\addbibresource{referencias.bib}')<texto.index('\\printbibliography')<texto.index('\\end{document}')
+    propio=_tienda(tmp_path/'estilo')
+    propio.write('main.tex','\\documentclass{article}\n\\begin{document}x\n\\bibliographystyle{IEEEtran}\n\\end{document}\n')
+    assert ensure(propio,'main.tex')['estilo']=='propio'
+    texto=propio.read('main.tex')['content']
+    assert '\\bibliographystyle{plain}' not in texto and texto.count('\\bibliographystyle{IEEEtran}')==1 and texto.count('\\bibliography{referencias}')==1
+    sin_cierre=_tienda(tmp_path/'sin_cierre')
+    sin_cierre.write('main.tex','\\documentclass{article}\n\\begin{document}x\n')
+    antes=sin_cierre.read('main.tex')
+    with pytest.raises(ValueError,match='end'):ensure(sin_cierre,'main.tex')
+    assert sin_cierre.read('main.tex')==antes and not (tmp_path/'sin_cierre'/'referencias.bib').exists()
+    comentada=_tienda(tmp_path/'comentario')
+    comentada.write('main.tex','\\documentclass{article}\n% \\bibliography{vieja}\n\\begin{document}x\\end{document}\n')
+    assert ensure(comentada,'main.tex')['changed']
+    # La declaración comentada no cuenta: solo queda una activa, la nueva.
+    activas=[linea.strip() for linea in comentada.read('main.tex')['content'].splitlines() if linea.strip().startswith('\\bibliography{')]
+    assert activas==['\\bibliography{referencias}']
+    crlf=_tienda(tmp_path/'crlf')
+    crlf.write('main.tex','\\documentclass{article}\r\n\\begin{document}x\r\n\\end{document}\r\n')
+    ensure(crlf,'main.tex')
+    assert '\n' not in crlf.read('main.tex')['content'].replace('\r\n',''),'conserva el salto de línea del documento'
+    preambulo=_tienda(tmp_path/'preambulo')
+    preambulo.write('preambulo.tex','\\usepackage{biblatex}\n')
+    preambulo.write('main.tex','\\documentclass{article}\n\\input{preambulo}\n\\begin{document}x\\end{document}\n')
+    resultado=ensure(preambulo,'main.tex')
+    assert sorted(t['path'] for t in resultado['archivos'])==['main.tex','preambulo.tex']
+    assert '\\addbibresource{referencias.bib}' in preambulo.read('preambulo.tex')['content']
+    cuerpo=preambulo.read('main.tex')['content']
+    assert '\\printbibliography' in cuerpo and '\\addbibresource' not in cuerpo
+    subcarpeta=_tienda(tmp_path/'docs')
+    subcarpeta.write('docs/main.tex','\\documentclass{article}\\begin{document}x\\end{document}')
+    assert ensure(subcarpeta,'docs/main.tex')['bib_path']=='docs/referencias.bib'
+    assert (tmp_path/'docs'/'docs'/'referencias.bib').is_file(),'el .bib va junto al documento principal'
+    # Un cambio externo entre la lectura y la escritura nunca se pisa.
+    con_cambio=_tienda(tmp_path/'conflicto')
+    con_cambio.write('main.tex','\\documentclass{article}\\begin{document}x\\end{document}')
+    original=con_cambio.read
+    def leer_y_cambiar(rel):
+        resultado=original(rel)
+        if rel=='main.tex':
+            (tmp_path/'conflicto'/'main.tex').write_text('\\documentclass{article}\\begin{document}cambiado\\end{document}')
+        return resultado
+    with patch.object(con_cambio,'read',side_effect=leer_y_cambiar):
+        with pytest.raises(ConflictError):ensure(con_cambio,'main.tex')
+    final=con_cambio.read('main.tex')['content']
+    assert 'cambiado' in final and '\\bibliography{' not in final

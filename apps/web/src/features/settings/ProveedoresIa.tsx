@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/client/api';
+import { avisoError, avisoExito, confirmarAccion } from '@/lib/client/avisos';
 import { PROVEEDORES_CONOCIDOS, type RolProveedorIa, type TipoProveedorIa } from '@/lib/ia-reglas';
 
 /* Sección «Asistente de IA» de Ajustes: proveedor principal y de respaldo,
@@ -41,8 +42,10 @@ interface Catalogo {
   busqueda: string;
 }
 
+/** Resultado de una operación, tal como se avisa: título corto y detalle. */
 interface Aviso {
   tipo: 'ok' | 'error' | 'info';
+  titulo: string;
   texto: string;
 }
 
@@ -51,11 +54,6 @@ const ETIQUETA = 'block text-xs text-gray-600 dark:text-white/70';
 const PRIMARIO = 'rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50';
 const SECUNDARIO =
   'rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 hover:bg-gray-100 disabled:opacity-50 dark:border-white/20 dark:text-white dark:hover:bg-white/10';
-const TONO_AVISO: Record<Aviso['tipo'], string> = {
-  ok: 'bg-green-100 text-green-800',
-  error: 'bg-red-100 text-red-700',
-  info: 'bg-gray-100 text-navy-700 dark:bg-white/10 dark:text-white',
-};
 const ROL: Record<RolProveedorIa, string> = {
   ninguno: 'sin rol',
   principal: 'Proveedor principal',
@@ -79,10 +77,12 @@ function verificacion(p: ProveedorIaVista): { texto: string; tono: string } {
   return { texto: p.configurado ? 'sin probar' : 'sin configurar', tono: 'text-gray-500 dark:text-white/60' };
 }
 
-function avisoDe(nombre: string, r: RespuestaGuardado): Aviso {
-  if (r.estado === 'ok') return { tipo: 'ok', texto: `${nombre}: guardado y verificado, ${r.modelos ?? 0} modelos en el catálogo.` };
-  if (r.estado === 'error') return { tipo: 'error', texto: `${nombre}: guardado, pero la verificación falló: ${r.detail ?? 'error desconocido'}.` };
-  return { tipo: 'info', texto: `${nombre}: guardado. Le falta la llave para poder usarse.` };
+function avisoDe(nombre: string, r: RespuestaGuardado, titulo = 'Guardado satisfactoriamente'): Aviso {
+  if (r.estado === 'ok') return { tipo: 'ok', titulo, texto: `${nombre}: verificado, ${r.modelos ?? 0} modelos en el catálogo.` };
+  if (r.estado === 'error') {
+    return { tipo: 'error', titulo: `${nombre}: guardado con errores`, texto: `La verificación falló: ${r.detail ?? 'error desconocido'}.` };
+  }
+  return { tipo: 'info', titulo: `${nombre}: guardado`, texto: 'Le falta la llave para poder usarse.' };
 }
 
 function textoError(error: unknown, respaldo: string): string {
@@ -92,10 +92,11 @@ function textoError(error: unknown, respaldo: string): string {
 export default function ProveedoresIa() {
   const [esDueno, setEsDueno] = useState(false);
   const [proveedores, setProveedores] = useState<ProveedorIaVista[]>([]);
-  const [aviso, setAviso] = useState<Aviso | null>(null);
   /** Identificador de la operación en curso, para deshabilitar sus botones. */
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [catalogos, setCatalogos] = useState<Record<string, Catalogo>>({});
+  /** Cambia al agregar un proveedor: rearma el formulario con la ficha elegida. */
+  const [formVersion, setFormVersion] = useState(0);
   const [nuevoIndice, setNuevoIndice] = useState(0);
   const [nuevoNombre, setNuevoNombre] = useState(PROVEEDORES_CONOCIDOS[0].nombre);
   const [nuevoUrl, setNuevoUrl] = useState(PROVEEDORES_CONOCIDOS[0].url_base);
@@ -119,17 +120,21 @@ export default function ProveedoresIa() {
       setEsDueno(datos.es_dueno);
     } catch (error) {
       setProveedores([]);
-      setAviso({ tipo: 'error', texto: textoError(error, 'No se pudieron cargar los proveedores.') });
+      avisoError('No se pudieron cargar', textoError(error, 'No se pudieron cargar los proveedores.'));
     }
   }
 
-  /** Ejecuta una operación, muestra su aviso y vuelve a leer el estado del servidor. */
+  /** Ejecuta una operación, avisa con el estilo habitual y vuelve a leer el
+      estado del servidor: lo que sale bien se cierra solo y el error se queda
+      con su detalle hasta que el usuario lo acepta. */
   async function operar(clave: string, trabajo: () => Promise<Aviso>): Promise<void> {
     setOcupado(clave);
     try {
-      setAviso(await trabajo());
+      const resultado = await trabajo();
+      if (resultado.tipo === 'error') avisoError(resultado.titulo, resultado.texto);
+      else avisoExito(resultado.titulo, resultado.texto);
     } catch (error) {
-      setAviso({ tipo: 'error', texto: textoError(error, 'La operación falló.') });
+      avisoError('No se pudo completar', textoError(error, 'La operación falló.'));
     } finally {
       setOcupado(null);
       await cargar();
@@ -142,8 +147,8 @@ export default function ProveedoresIa() {
       body: JSON.stringify({ accion: 'probar', id: p.id }),
     }).then((r) =>
       r.ok
-        ? { tipo: 'ok', texto: `${p.nombre} respondió: ${String(r.respuesta ?? '').trim() || 'listo'}` }
-        : { tipo: 'error', texto: `${p.nombre} no respondió: ${r.detail ?? 'error desconocido'}` }
+        ? { tipo: 'ok', titulo: `${p.nombre} respondió`, texto: String(r.respuesta ?? '').trim() || 'listo' }
+        : { tipo: 'error', titulo: `${p.nombre} no respondió`, texto: r.detail ?? 'error desconocido' }
     );
   }
 
@@ -167,7 +172,11 @@ export default function ProveedoresIa() {
         }),
       });
       if (guardado.estado === 'error' && probarDespues) {
-        return { tipo: 'error', texto: `${p.nombre}: guardado, pero la verificación falló: ${guardado.detail ?? ''}` };
+        return {
+          tipo: 'error',
+          titulo: `${p.nombre}: guardado con errores`,
+          texto: `La verificación falló: ${guardado.detail ?? 'error desconocido'}.`,
+        };
       }
       return probarDespues ? probar(p) : avisoDe(p.nombre, guardado);
     });
@@ -180,7 +189,9 @@ export default function ProveedoresIa() {
     const nombre = proveedores.find((p) => p.id === destino)?.nombre ?? 'Proveedor';
     void operar(`${rol}:${destino}`, async () => {
       await api('/api/ia/proveedores', { method: 'POST', body: JSON.stringify({ accion: 'rol', rol: id ? rol : 'ninguno', id: destino }) });
-      return { tipo: 'ok', texto: id ? `${nombre} es ahora el ${ROL[rol].toLowerCase()}.` : `${ROL[rol]}: sin asignar.` };
+      return id
+        ? { tipo: 'ok', titulo: `${nombre} es ahora el ${ROL[rol].toLowerCase()}.`, texto: '' }
+        : { tipo: 'info', titulo: `${ROL[rol]}: sin asignar.`, texto: '' };
     });
   }
 
@@ -188,7 +199,7 @@ export default function ProveedoresIa() {
     void operar(p.id, async () => {
       await api('/api/ia/proveedores', { method: 'POST', body: JSON.stringify({ accion: 'modelo', id: p.id, modelo }) });
       cerrarCatalogo(p.id);
-      return { tipo: 'ok', texto: `Modelo vigente de ${p.nombre}: ${modelo}` };
+      return { tipo: 'ok', titulo: `Modelo vigente de ${p.nombre}`, texto: modelo };
     });
   }
 
@@ -222,7 +233,7 @@ export default function ProveedoresIa() {
     const datos = new FormData(formulario);
     const url = nuevoUrl.trim() || ficha.url_base;
     if (!url) {
-      setAviso({ tipo: 'error', texto: 'Escribe la URL base del proveedor.' });
+      avisoError('Falta la URL base', 'Escribe la URL base del proveedor.');
       return;
     }
     const clave = String(datos.get('clave') ?? '').trim();
@@ -240,17 +251,26 @@ export default function ProveedoresIa() {
           autorizado_para_documentos: datos.get('autorizado') === 'on',
         }),
       });
-      formulario.reset();
-      elegir(nuevoIndice);
-      return avisoDe(nuevoNombre || ficha.nombre, creado);
+      // El formulario se rearma desde la ficha elegida: la llave tecleada no
+      // queda en pantalla y el nombre vuelve al de la ficha.
+      const base = PROVEEDORES_CONOCIDOS[nuevoIndice] ?? PROVEEDORES_CONOCIDOS[0];
+      setNuevoNombre(base.nombre);
+      setNuevoUrl(base.url_base);
+      setFormVersion((v) => v + 1);
+      return avisoDe(nuevoNombre || ficha.nombre, creado, 'Proveedor agregado');
     });
   }
 
-  function eliminar(p: ProveedorIaVista) {
-    if (!window.confirm(`¿Eliminar «${p.nombre}»? Su llave guardada y su historial de gasto se borran.`)) return;
+  async function eliminar(p: ProveedorIaVista) {
+    const seguro = await confirmarAccion(
+      `¿Eliminar «${p.nombre}»?`,
+      'Su llave guardada y su historial de gasto se borran.',
+      'Eliminar'
+    );
+    if (!seguro) return;
     void operar(p.id, async () => {
       await api('/api/ia/proveedores', { method: 'POST', body: JSON.stringify({ accion: 'eliminar', id: p.id }) });
-      return { tipo: 'info', texto: `${p.nombre} eliminado.` };
+      return { tipo: 'info', titulo: `${p.nombre} eliminado.`, texto: '' };
     });
   }
 
@@ -300,12 +320,6 @@ export default function ProveedoresIa() {
         vLLM) funcionan sin llave. Si el proveedor principal falla, contesta el de respaldo. «Autorizado para
         documentos» permite enviar fragmentos del .tex al proveedor, siempre con tu consentimiento en cada envío.
       </p>
-
-      {aviso ? (
-        <p role="status" className={`rounded-lg px-4 py-3 text-sm ${TONO_AVISO[aviso.tipo]}`}>
-          {aviso.texto}
-        </p>
-      ) : null}
 
       {!esDueno ? (
         <p className="rounded-lg bg-gray-100 px-4 py-3 text-sm text-navy-700 dark:bg-white/10 dark:text-white">
@@ -508,6 +522,7 @@ export default function ProveedoresIa() {
 
       {esDueno ? (
         <form
+          key={formVersion}
           onSubmit={(e) => {
             e.preventDefault();
             void crear(e.currentTarget);

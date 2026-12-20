@@ -15,7 +15,6 @@ Uso:
 
 from __future__ import annotations
 
-import base64
 import getpass
 import os
 import platform
@@ -33,6 +32,19 @@ EJEMPLO_ENV = RAIZ / ".env.example"
 
 # Claves que una instalación nueva necesita con valor; se generan si faltan.
 SECRETOS_REQUERIDOS = ["POSTGRES_PASSWORD", "APP_ENCRYPTION_KEY", "LATEX_ENGINE_TOKEN"]
+# Letras y números, sin símbolos: el valor cabe igual en un .env, en la URL de la
+# base de datos y en una cabecera, sin escaparlo. 16 caracteres al azar son unos
+# 95 bits; la clave de cifrado exige exactamente 32 (la aplicación la toma como
+# 32 bytes). Cualquier otra clave usa la longitud base.
+LONGITUD_SECRETO_BASE = 16
+LONGITUD_SECRETO = {"APP_ENCRYPTION_KEY": 32}
+ALFABETO_SECRETO = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+# Cuenta inicial de una instalación nueva (PRD 25). Es pública: va en el README.
+# Por eso nace marcada y la aplicación exige cambiarla en el primer ingreso.
+CLAVES_DUENO_INICIAL = ("SUPER_ADMIN_LATEX_USER", "SUPER_ADMIN_LATEX_PASS")
+CORREO_DUENO_INICIAL = "admin@latex.cl"
+CLAVE_DUENO_INICIAL = "latexlocal"
 
 ARRANQUE_DOCKER_WINDOWS = [
     Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe",
@@ -210,11 +222,10 @@ def requerir_docker() -> bool:
 
 # -------------------------------------------------------------------- .env ---
 
-def leer_env() -> dict[str, str]:
+def _leer_valores(texto: str) -> dict[str, str]:
+    """Clave=valor de un texto en formato .env; ignora comentarios y líneas sin =."""
     valores: dict[str, str] = {}
-    if not RUTA_ENV.is_file():
-        return valores
-    for linea in RUTA_ENV.read_text(encoding="utf-8", errors="replace").splitlines():
+    for linea in texto.splitlines():
         linea = linea.strip()
         if not linea or linea.startswith("#") or "=" not in linea:
             continue
@@ -223,48 +234,76 @@ def leer_env() -> dict[str, str]:
     return valores
 
 
+def leer_env() -> dict[str, str]:
+    if not RUTA_ENV.is_file():
+        return {}
+    return _leer_valores(RUTA_ENV.read_text(encoding="utf-8", errors="replace"))
+
+
 def generar_secreto(clave: str) -> str:
-    if clave == "APP_ENCRYPTION_KEY":
-        return base64.b64encode(secrets.token_bytes(32)).decode()
-    if clave == "LATEX_ENGINE_TOKEN":
-        return secrets.token_hex(32)
-    return secrets.token_urlsafe(18)  # contraseñas de base de datos
+    """Secreto nuevo de letras y números (RF-E0-11): corto de copiar, sin símbolos
+    y con la fuerza de 16 caracteres al azar (la clave de cifrado lleva 32)."""
+    longitud = LONGITUD_SECRETO.get(clave, LONGITUD_SECRETO_BASE)
+    return "".join(secrets.choice(ALFABETO_SECRETO) for _ in range(longitud))
+
+
+# Sin .env.example a la vista, el mínimo que la pila necesita. Los secretos se
+# rellenan en plantilla_env(); la cuenta inicial va ya escrita (igual que en
+# .env.example) para que el usuario no la confunda: es pública y la aplicación
+# obliga a cambiarla en el primer ingreso.
+PLANTILLA_MINIMA = """\
+# LaTeX Local — variables de la instalación (generado por coordinador.py)
+LATEX_PORT=8765
+LATEX_BIND=127.0.0.1
+LATEX_URL=http://localhost:8765
+POSTGRES_USER=latex
+POSTGRES_PASSWORD=
+POSTGRES_DB=latex_local
+APP_ENCRYPTION_KEY=
+LATEX_ENGINE_TOKEN=
+LATEX_PROJECTS_DIR=./projects
+LATEX_DATA_DIR=./data
+LATEX_UID=1000
+LATEX_GID=1000
+TZ=America/Santiago
+VERSION=2.0.0
+
+# Cuenta inicial del dueño. La clave latexlocal es pública: al entrar, la
+# aplicación pide cambiarla de inmediato (y desde Ajustes › Cuenta, siempre).
+SUPER_ADMIN_LATEX_USER=admin@latex.cl
+SUPER_ADMIN_LATEX_PASS=latexlocal
+"""
 
 
 def plantilla_env() -> str:
+    """El .env completo de una instalación nueva: .env.example (o el mínimo de
+    arriba) con los tres secretos al azar y la cuenta inicial del dueño."""
     if EJEMPLO_ENV.is_file():
-        return EJEMPLO_ENV.read_text(encoding="utf-8", errors="replace")
-    return "\n".join(
-        [
-            "# LaTeX Local — variables de la instalación (generado por coordinador.py)",
-            "LATEX_PORT=8765",
-            "LATEX_BIND=127.0.0.1",
-            "LATEX_URL=http://localhost:8765",
-            "POSTGRES_USER=latex",
-            f"POSTGRES_PASSWORD={generar_secreto('POSTGRES_PASSWORD')}",
-            "POSTGRES_DB=latex_local",
-            f"APP_ENCRYPTION_KEY={generar_secreto('APP_ENCRYPTION_KEY')}",
-            f"LATEX_ENGINE_TOKEN={generar_secreto('LATEX_ENGINE_TOKEN')}",
-            "LATEX_PROJECTS_DIR=./projects",
-            "LATEX_DATA_DIR=./data",
-            "LATEX_UID=1000",
-            "LATEX_GID=1000",
-            "TZ=America/Santiago",
-            "VERSION=2.0.0",
-            "",
-        ]
-    )
+        contenido = EJEMPLO_ENV.read_text(encoding="utf-8", errors="replace")
+    else:
+        contenido = PLANTILLA_MINIMA
+    for clave in SECRETOS_REQUERIDOS:
+        contenido = _sustituir_valor(contenido, clave, generar_secreto(clave))
+    valores = _leer_valores(contenido)
+    for clave, inicial in zip(CLAVES_DUENO_INICIAL, (CORREO_DUENO_INICIAL, CLAVE_DUENO_INICIAL)):
+        # Una plantilla que ya trae la cuenta la conserva; si no, va la estándar.
+        if not valores.get(clave):
+            contenido = _sustituir_valor(contenido, clave, inicial)
+    return contenido
 
 
 def preparar_env(asume_si: bool) -> None:
-    """Crea .env si falta; si existe, completa SOLO los secretos vacíos."""
+    """Escribe el .env completo si falta; si existe, completa SOLO los secretos
+    vacíos y no agrega nada más: un .env con historia nunca se reescribe."""
     if not RUTA_ENV.is_file():
-        contenido = plantilla_env()
-        for clave in SECRETOS_REQUERIDOS:
-            contenido = _sustituir_valor(contenido, clave, generar_secreto(clave))
-        RUTA_ENV.write_text(contenido, encoding="utf-8", newline="\n")
-        ok(".env creado con secretos nuevos (contraseña de la base, clave de")
-        ok("cifrado y token del motor). Guárdalo: es la única copia.")
+        RUTA_ENV.write_text(plantilla_env(), encoding="utf-8", newline="\n")
+        ok(".env creado con los secretos nuevos (contraseña de la base, clave de")
+        ok("cifrado y token del motor, de letras y números) y la cuenta inicial")
+        ok("del dueño. Guárdalo: es la única copia.")
+        valores = leer_env()
+        if valores.get("SUPER_ADMIN_LATEX_PASS") == CLAVE_DUENO_INICIAL:
+            cuenta = valores.get("SUPER_ADMIN_LATEX_USER", CORREO_DUENO_INICIAL)
+            ok(f"Cuenta inicial: {cuenta} / {CLAVE_DUENO_INICIAL} (se cambia al entrar).")
         return
 
     contenido = RUTA_ENV.read_text(encoding="utf-8", errors="replace")
@@ -295,6 +334,30 @@ def _sustituir_valor(contenido: str, clave: str, valor: str) -> str:
 
 def valor_env(clave: str, predeterminado: str) -> str:
     return leer_env().get(clave) or predeterminado
+
+
+def _carpeta_host(ruta: str) -> Path:
+    """Ruta del .env resuelta contra la raíz: Compose lee las relativas así."""
+    camino = Path(ruta)
+    return camino if camino.is_absolute() else RAIZ / camino
+
+
+def preparar_carpetas() -> None:
+    """Crea en el host las carpetas que Compose monta, si faltan (RF-E3-20).
+    Sin ellas Docker las crearía como root en Linux y el motor, que corre como
+    LATEX_UID, no podría escribir proyectos ni plantillas. Su contenido nunca
+    se toca."""
+    datos = _carpeta_host(valor_env("LATEX_DATA_DIR", "./data"))
+    montadas = (
+        _carpeta_host(valor_env("LATEX_PROJECTS_DIR", "./projects")),
+        datos,
+        datos / "plantillas",  # la única parte de los datos que ve el motor
+    )
+    creadas = [str(carpeta) for carpeta in montadas if not carpeta.exists()]
+    for carpeta in montadas:
+        carpeta.mkdir(parents=True, exist_ok=True)
+    if creadas:
+        ok("Carpetas del host creadas: " + ", ".join(creadas))
 
 
 # ------------------------------------------------------------------ salud ---
@@ -373,8 +436,9 @@ def instalacion_completa(asume_si: bool) -> bool:
         return False
     print(f"      Sistema: {platform.system()} {platform.release()} · Python {platform.python_version()}")
 
-    titulo("Paso 2 de 7 — Variables de entorno")
+    titulo("Paso 2 de 7 — Variables de entorno y carpetas")
     preparar_env(asume_si)
+    preparar_carpetas()
 
     titulo("Paso 3 de 7 — Construcción de imágenes (la primera vez tarda: TeX Live pesa)")
     construye = compose(["build"], capturar=False, timeout=3600)
@@ -419,10 +483,15 @@ def instalacion_completa(asume_si: bool) -> bool:
     else:
         aviso("latexmk no respondió dentro del motor (verifica: docker compose logs latex-engine).")
 
-    titulo("Paso 7 de 7 — Listo")
+    titulo("Paso 7 de 7 — Cuenta inicial y cierre")
+    cuenta_lista = crear_dueno_inicial()
     ok(f"Aplicación:  {url_web()}")
-    print("      Registro:   abre la URL y crea tu cuenta de dueño (o restaura el")
-    print("                  dueño con la opción 3 del coordinador).")
+    if cuenta_lista:
+        print("      Entrada:     entra con la cuenta inicial de arriba. Si ya tenías")
+        print("                  cuentas, siguen valiendo y no se tocaron.")
+    else:
+        print("      Registro:   abre la URL y crea tu cuenta de dueño (o restaura el")
+        print("                  dueño con la opción 3 del coordinador).")
     print(f"      Proyectos:  {valor_env('LATEX_PROJECTS_DIR', './projects')} (tu carpeta real del host)")
     print(f"      Respaldo:   {valor_env('LATEX_DATA_DIR', './data')} (historial y copias)")
     print("      Perfiles opcionales:  docker compose --profile team up -d     (Gitea)")
@@ -521,37 +590,94 @@ def restablecer_credenciales(asume_si: bool) -> bool:
         _guardar_super_admin_env(correo, clave)
 
     paso(f"Generando hash Argon2id dentro del contenedor web para {correo} …")
+    rol, error = _escribir_dueno(correo, clave, cambiar_al_entrar=clave == CLAVE_DUENO_INICIAL)
+    if error:
+        fallo(error)
+        return False
+    ok(f"Credenciales restablecidas para {correo} (rol {rol}). Sesiones cerradas: vuelve a entrar.")
+    if clave == CLAVE_DUENO_INICIAL:
+        aviso("Es la clave inicial estándar: al entrar, la aplicación te pedirá cambiarla.")
+    if web_responde():
+        ok(f"Entra en {url_web()} con ese correo y su clave.")
+    return True
+
+
+def _escribir_dueno(correo: str, clave: str, cambiar_al_entrar: bool, hacer_dueno: bool = False):
+    """Deja en la base la cuenta con esa clave y cierra sus sesiones. Devuelve
+    (rol que quedó, None) o (None, mensaje de error). Con `cambiar_al_entrar` la
+    cuenta nace marcada: la aplicación exige cambiar la clave en el primer ingreso
+    (RF-E1-47). Con `hacer_dueno` un correo que ya existía pasa a ser dueño."""
     hash_clave = _hash_clave_en_contenedor(clave)
     if not hash_clave:
-        fallo("No pude generar el hash (¿está la imagen web construida? Ejecuta la opción 1).")
-        return False
+        return None, "No pude generar el hash (¿está la imagen web construida? Ejecuta la opción 1)."
 
     # El correo puede existir (se actualiza) o no (se crea como dueño): un
     # INSERT condicional + UPDATE cubre ambos casos en SQL puro.
     correo_sql = _sql_escape(correo.lower())
+    marca = "true" if cambiar_al_entrar else "false"
+    rol = ", rol_instalacion = 'dueno'" if hacer_dueno else ""
     sql = (
         "BEGIN;\n"
-        f"INSERT INTO usuarios (correo, nombre, clave_hash, rol_instalacion)\n"
-        f"SELECT '{correo_sql}', '{_sql_escape(correo.split('@')[0])}', '{_sql_escape(hash_clave)}', 'dueno'\n"
-        f"WHERE NOT EXISTS (SELECT 1 FROM usuarios WHERE correo = '{correo_sql}');\n"
-        f"UPDATE usuarios SET clave_hash = '{_sql_escape(hash_clave)}', desactivado_en = NULL, actualizado_en = now()\n"
-        f"WHERE correo = '{correo_sql}';\n"
+        # Una web todavía sin la migración de la clave inicial: la misma
+        # sentencia, idempotente, para que la columna exista antes de usarla.
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS debe_cambiar_clave boolean NOT NULL DEFAULT false;\n"
+        f"INSERT INTO usuarios (correo, nombre, clave_hash, rol_instalacion, debe_cambiar_clave)\n"
+        f"SELECT '{correo_sql}', '{_sql_escape(correo.split('@')[0])}', '{_sql_escape(hash_clave)}', 'dueno', {marca}\n"
+        f"WHERE NOT EXISTS (SELECT 1 FROM usuarios WHERE correo = '{correo_sql}')\n"
+        "RETURNING rol_instalacion;\n"
+        f"UPDATE usuarios SET clave_hash = '{_sql_escape(hash_clave)}', debe_cambiar_clave = {marca}{rol},\n"
+        "  desactivado_en = NULL, actualizado_en = now()\n"
+        f"WHERE correo = '{correo_sql}'\n"
+        "RETURNING rol_instalacion;\n"
         f"DELETE FROM sesiones WHERE usuario_id IN (SELECT id FROM usuarios WHERE correo = '{correo_sql}');\n"
         "COMMIT;\n"
     )
     usuario = valor_env("POSTGRES_USER", "latex")
     base = valor_env("POSTGRES_DB", "latex_local")
     aplicado = compose(
-        ["exec", "-T", "db", "psql", "-U", usuario, "-d", base, "-v", "ON_ERROR_STOP=1"],
+        ["exec", "-T", "db", "psql", "-U", usuario, "-d", base, "-tA", "-v", "ON_ERROR_STOP=1"],
         stdin_texto=sql,
         timeout=60,
     )
     if aplicado.returncode != 0:
-        fallo("El cambio en la base de datos falló: " + (aplicado.stderr or "").strip()[:200])
+        return None, "El cambio en la base de datos falló: " + (aplicado.stderr or "").strip()[:200]
+    roles = [linea.strip() for linea in aplicado.stdout.splitlines() if linea.strip() in ("dueno", "miembro")]
+    return (roles[-1] if roles else "dueno"), None
+
+
+def crear_dueno_inicial() -> bool:
+    """Sin ninguna cuenta dueño activa, crea la cuenta inicial (RF-E0-13): la del
+    .env o, si no la trae, la estándar. Con la clave estándar nace marcada y la
+    aplicación exige cambiarla en el primer ingreso. Si ya hay un dueño activo no
+    hace nada: repetir la opción 1 nunca restablece una cuenta existente."""
+    usuario = valor_env("POSTGRES_USER", "latex")
+    base = valor_env("POSTGRES_DB", "latex_local")
+    duenos = compose(["exec", "-T", "db", "psql", "-U", usuario, "-d", base, "-tAc",
+                      "SELECT count(*) FROM usuarios "
+                      "WHERE rol_instalacion = 'dueno' AND desactivado_en IS NULL"], timeout=30)
+    if duenos.returncode != 0 or not duenos.stdout.strip().isdigit():
+        aviso("No pude revisar las cuentas: la cuenta inicial no se creó.")
         return False
-    ok(f"Credenciales restablecidas para {correo} (rol dueño). Sesiones cerradas: vuelve a entrar.")
-    if web_responde():
-        ok(f"Entra en {url_web()} con ese correo y su nueva clave.")
+    if int(duenos.stdout.strip()) > 0:
+        ok("Cuentas existentes conservadas (ya hay un dueño activo).")
+        return True
+
+    correo = valor_env("SUPER_ADMIN_LATEX_USER", CORREO_DUENO_INICIAL)
+    clave = valor_env("SUPER_ADMIN_LATEX_PASS", CLAVE_DUENO_INICIAL)
+    if "@" not in correo or "." not in correo or len(clave) < 10:
+        aviso("La cuenta de la sección super admin de .env no es válida: uso la inicial estándar.")
+        correo, clave = CORREO_DUENO_INICIAL, CLAVE_DUENO_INICIAL
+    paso("Creando la cuenta inicial del dueño …")
+    estandar = clave == CLAVE_DUENO_INICIAL
+    rol, error = _escribir_dueno(correo, clave, cambiar_al_entrar=estandar, hacer_dueno=True)
+    if error:
+        fallo(error)
+        return False
+    if estandar:
+        ok(f"Cuenta inicial del dueño: {correo} / {CLAVE_DUENO_INICIAL}")
+        aviso("Al entrar, la aplicación te pedirá cambiar esa clave de inmediato.")
+    else:
+        ok(f"Cuenta inicial del dueño: {correo} (clave de la sección super admin de .env)")
     return True
 
 
@@ -591,7 +717,7 @@ def eliminar_volumenes() -> bool:
         fallo("`docker compose down -v` falló; revisa el mensaje de arriba.")
         return False
     ok("Volúmenes eliminados. La próxima opción 1 crea la base desde cero")
-    ok("(tendrás que registrar tu cuenta de nuevo o usar la opción 3).")
+    ok("(vuelve a crear la cuenta inicial y te pedirá cambiar la clave al entrar).")
     return True
 
 
@@ -620,6 +746,12 @@ def estado() -> bool:
                       "SELECT count(*) FROM usuarios WHERE rol_instalacion='dueno' AND desactivado_en IS NULL"], timeout=30)
     if duenos.returncode == 0:
         print(f"      Cuentas dueño: {duenos.stdout.strip()} activas")
+        pendiente = compose(["exec", "-T", "db", "psql", "-U", usuario, "-d", base, "-tAc",
+                             "SELECT correo FROM usuarios WHERE rol_instalacion = 'dueno' "
+                             "AND debe_cambiar_clave AND desactivado_en IS NULL"], timeout=30)
+        con_clave_inicial = " ".join(pendiente.stdout.split()) if pendiente.returncode == 0 else ""
+        if con_clave_inicial:
+            print(f"      Clave inicial pendiente de cambiar: {con_clave_inicial}")
     return True
 
 
@@ -630,7 +762,7 @@ MENU = """
 │  LaTeX Local — Coordinador                                   │
 ├──────────────────────────────────────────────────────────────┤
 │  1) Instalación completa (hace TODO: verifica Docker,        │
-│     genera secretos, construye, levanta y verifica)          │
+│     crea el .env y la cuenta inicial, construye y verifica)  │
 │  2) Reiniciar servicios                                      │
 │  3) Restablecer credenciales del dueño (super admin)         │
 │  4) Eliminar volúmenes  ¡borra datos reales!                 │

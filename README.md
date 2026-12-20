@@ -8,6 +8,8 @@ Pensado para tesis, artículos y documentos largos: código y PDF juntos, histor
 
 **Versión 2.0.0 (en desarrollo, rama `v2`) · Windows, macOS y Linux con Docker · licencia MIT**
 
+La planificación completa del proyecto —PRD por etapa, arquitectura, decisiones y registro de actualizaciones— está en [docs/planificacion/](docs/planificacion/README.md).
+
 ## Qué incluye
 
 - Editor con pestañas, autocompletado de citas y referencias, árbol de archivos y esquema del documento.
@@ -36,7 +38,7 @@ Las capturas muestran la aplicación funcionando con documentos ficticios. La ga
 
 ### Vía recomendada: el coordinador (Windows, Linux y macOS)
 
-`coordinador.py` instala y opera toda la pila con solo Python 3 estándar (sin dependencias). La opción 1 hace **todo**: verifica que Docker esté instalado — si falta, muestra cómo instalarlo para tu sistema y **se detiene**; si está pero el demonio no corre, intenta abrirlo y espera —, genera los secretos del `.env` (o completa solo las claves vacías de uno existente, sin tocar el resto), construye las imágenes, levanta los contenedores, espera la salud real de base de datos, motor LaTeX e interfaz, y al final verifica las migraciones y que `latexmk` compile.
+`coordinador.py` instala y opera toda la pila con solo Python 3 estándar (sin dependencias). La opción 1 hace **todo**: verifica que Docker esté instalado — si falta, muestra cómo instalarlo para tu sistema y **se detiene**; si está pero el demonio no corre, intenta abrirlo y espera —, crea las carpetas `projects/` y `data/` si faltan, escribe el `.env` **completo** con secretos aleatorios cortos (letras y números) y la cuenta inicial del dueño (si ya existe un `.env`, completa solo las claves vacías sin tocar el resto), construye las imágenes, levanta los contenedores, espera la salud real de base de datos, motor LaTeX e interfaz, y al final verifica las migraciones, que `latexmk` compile y deja creada la cuenta inicial si no hay ningún dueño.
 
 ```bash
 python coordinador.py 1        # instalación completa (lo hace todo)
@@ -46,22 +48,26 @@ python coordinador.py 1 --si   # sin preguntas (salvo la de BORRAR)
 
 | Opción | Acción |
 |---|---|
-| 1 | **Instalación completa** (Docker → `.env` → build → arranque → salud → verificación) |
+| 1 | **Instalación completa** (Docker → `.env` completo y carpetas → build → arranque → salud → verificación → cuenta inicial) |
 | 2 | Reiniciar servicios y esperar que la web responda |
-| 3 | Restablecer credenciales del dueño (super admin): usa el par `SUPER_ADMIN_LATEX_USER` / `SUPER_ADMIN_LATEX_PASS` del `.env` o lo pide por teclado; crea o reactiva la cuenta y cierra sus sesiones |
+| 3 | Restablecer credenciales del dueño (super admin): usa el par `SUPER_ADMIN_LATEX_USER` / `SUPER_ADMIN_LATEX_PASS` del `.env` o lo pide por teclado; crea o reactiva la cuenta y cierra sus sesiones. Si restablece la clave inicial `latexlocal`, la aplicación vuelve a pedir cambiarla al entrar |
 | 4 | **Eliminar volúmenes**: borra datos reales de la base, Gitea y Ollama; exige escribir `BORRAR`. Tus carpetas `projects/` y `data/` del host **no** se tocan |
-| 5 | Estado y diagnóstico: contenedores, sondas de los 3 servicios, migraciones y cuentas dueño |
+| 5 | Estado y diagnóstico: contenedores, sondas de los 3 servicios, migraciones, cuentas dueño y si alguna tiene pendiente cambiar la clave inicial |
 
-La primera construcción descarga la imagen de TeX Live (cerca de 3 GB): solo ocurre una vez. Al terminar, abre **http://127.0.0.1:8765** y crea tu cuenta de dueño (o restáurala con la opción 3).
+La primera construcción descarga la imagen de TeX Live (cerca de 3 GB): solo ocurre una vez. Al terminar, abre **http://127.0.0.1:8765** y entra con la cuenta inicial **admin@latex.cl** / **latexlocal**. Esa clave es pública, así que la aplicación te lleva de inmediato a cambiarla y, hasta hacerlo, no deja usar nada más; después entras con tu clave nueva. En una instalación que ya tiene cuentas nada cambia: siguen valiendo.
 
 ### Vía manual (Docker Compose)
 
 ```bash
 git clone https://github.com/cenarius1985/latex-local.git
 cd latex-local
-cp .env.example .env      # completa POSTGRES_PASSWORD, APP_ENCRYPTION_KEY y LATEX_ENGINE_TOKEN
+cp .env.example .env      # completa POSTGRES_PASSWORD y LATEX_ENGINE_TOKEN, y APP_ENCRYPTION_KEY
+                          # (32 caracteres alfanuméricos o 32 bytes en base64)
+mkdir -p data/plantillas   # la biblioteca de plantillas; en Linux, como tu usuario
 docker compose up -d --build
 ```
+
+Por esta vía la cuenta del dueño se crea al abrir la aplicación (el primer usuario registrado es el dueño) o con `python coordinador.py 3`.
 
 Para detenerlo: `docker compose down`; los proyectos quedan en la carpeta `projects/` y sobreviven a reinicios y actualizaciones.
 
@@ -146,6 +152,8 @@ Todas las variables viven en `.env` (copia `.env.example`); ninguna se versiona 
 | `LATEX_REFERENCE_CATALOG` | Catálogo BibTeX opcional | Catálogo vacío incluido |
 
 En el contenedor, `LATEX_PROJECTS_DIR` apunta siempre a `/data/projects`, que es la carpeta montada; las carpetas vinculadas deben estar dentro de ella.
+
+La cuenta inicial del dueño vive en la sección **super admin** del `.env` (`SUPER_ADMIN_LATEX_USER` / `SUPER_ADMIN_LATEX_PASS`, con `admin@latex.cl` / `latexlocal` de fábrica): la instalación la crea y la opción 3 del coordinador la restablece. Como esa clave es pública, la aplicación obliga a cambiarla en el primer ingreso; después se cambia cuando quieras desde **Ajustes › Cuenta**.
 
 ## Uso desde terminal e integraciones
 

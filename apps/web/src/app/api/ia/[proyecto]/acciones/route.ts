@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
-import { consumir, proveedorAutorizado, registrarUso, verificarLimite, type MensajeChat } from '@/lib/ia';
+import { asistir, esErrorAsistente, type MensajeChat } from '@/lib/ia';
 import { errorEngine } from '@/lib/engine';
 
 /* Acciones de IA dentro del editor (PRD Asistente editorial):
@@ -12,8 +12,18 @@ import { errorEngine } from '@/lib/engine';
 
    Ambas exigen proveedor autorizado para documentos (consentimiento) y
    registran el uso para el límite mensual. Las credenciales nunca salen
-   del servidor. */
+   del servidor.
+
+   Van por asistir() (lib/ia.ts): cadena principal → respaldo, tope mensual
+   de cada proveedor y gasto registrado en quien contesta. */
 type Contexto = { params: Promise<{ proyecto: string }> };
+
+/** Un identificador de proveedor solo se acepta si es un UUID válido. */
+function uuid(valor: unknown): string | null {
+  return typeof valor === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor)
+    ? valor.toLowerCase()
+    : null;
+}
 
 const SISTEMA_RESOLVER =
   'Eres un experto en LaTeX y en diagnóstico de errores de compilación. ' +
@@ -69,14 +79,13 @@ export async function POST(request: Request, contexto: Contexto) {
       return NextResponse.json({ detail: 'Acción desconocida' }, { status: 400 });
     }
 
-    const proveedor = await proveedorAutorizado(cuerpo.proveedor_id ? String(cuerpo.proveedor_id) : undefined);
-    const modelo = cuerpo.modelo ? String(cuerpo.modelo) : undefined;
-    if (!(await verificarLimite(proveedor.id, proveedor.limite_mensual_usd))) {
-      return NextResponse.json(
-        { detail: 'Se alcanzó el límite de gasto mensual de este proveedor. Súbelo en Ajustes o espera el próximo mes.' },
-        { status: 429 }
-      );
+    // Un proveedor elegido a mano se respeta: si el identificador no es válido
+    // se rechaza la petición en vez de enviar el fragmento a otro proveedor.
+    const proveedorId = uuid(cuerpo.proveedor_id);
+    if (cuerpo.proveedor_id && !proveedorId) {
+      return NextResponse.json({ detail: 'Proveedor de IA no válido' }, { status: 400 });
     }
+    const modelo = cuerpo.modelo ? String(cuerpo.modelo) : undefined;
 
     let user: string;
     let maxTokens = 2500;
@@ -110,10 +119,19 @@ export async function POST(request: Request, contexto: Contexto) {
       { rol: 'usuario' as const, contenido: user },
     ].filter((m) => m.contenido);
 
-    // Modelos con razonamiento (DeepSeek-R1 y similares) piensan antes de
-    // responder: el tope cubre pensamiento más propuesta.
-    const respuesta = await consumir(proveedor, mensajes, modelo, { max_tokens: maxTokens });
-    await registrarUso(proveedor.id, respuesta);
+    // El tope solo llega a los proveedores de nube (ver topeDeSalida): un modelo
+    // local que razona piensa antes de escribir, una cantidad que cambia en cada
+    // llamada, y cortado devolvía la propuesta vacía. Si el principal falla,
+    // contesta el respaldo autorizado y la respuesta lo dice.
+    const resultado = await asistir({
+      proveedorId: proveedorId ?? undefined,
+      conDocumento: true,
+      mensajes,
+      modelo,
+      max_tokens: maxTokens,
+    });
+    const respuesta = resultado.respuesta;
+    const proveedor = resultado.proveedor;
     let propuesta = respuesta.contenido.trim();
     if (accion === 'resolver_error' && /^NO_PUDE\b/.test(propuesta)) {
       return NextResponse.json(
@@ -128,8 +146,14 @@ export async function POST(request: Request, contexto: Contexto) {
       propuesta,
       tokens: { entrada: respuesta.tokens_entrada, salida: respuesta.tokens_salida },
       modelo: proveedor.nombre,
+      proveedor_usado: proveedor.nombre,
+      rol_usado: resultado.rol_usado,
+      por_respaldo: resultado.por_respaldo,
     });
   } catch (error) {
+    if (esErrorAsistente(error)) {
+      return NextResponse.json({ detail: error.message }, { status: error.estado });
+    }
     return errorEngine(error);
   }
 }

@@ -1,7 +1,10 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { bytesDeClaveMaestra } from '@latex-local/contracts';
 
 /* Cifrado en reposo y tokens firmados. La clave maestra vive solo en .env:
-   APP_ENCRYPTION_KEY (32 bytes en base64). Cada credencial se cifra con
+   APP_ENCRYPTION_KEY (32 caracteres alfanuméricos, o 32 bytes en base64 como
+   en las versiones anteriores). La leen la web y el worker con la misma regla,
+   definida una sola vez en @latex-local/contracts. Cada credencial se cifra con
    AES-256-GCM usando como datos autenticados la tabla, la columna y el
    identificador del registro, para que un texto cifrado no se pueda
    trasladar de una columna a otra. */
@@ -12,14 +15,10 @@ function claveMaestra(): Buffer {
   if (maestra) return maestra;
   const valor = process.env.APP_ENCRYPTION_KEY;
   if (!valor) {
-    throw new Error('APP_ENCRYPTION_KEY no está definida. Genera una con: openssl rand -base64 32');
+    throw new Error('APP_ENCRYPTION_KEY no está definida. La genera coordinador.py al preparar el .env.');
   }
-  const clave = Buffer.from(valor, 'base64');
-  if (clave.length !== 32) {
-    throw new Error('APP_ENCRYPTION_KEY debe ser 32 bytes en base64 (openssl rand -base64 32).');
-  }
-  maestra = clave;
-  return clave;
+  maestra = Buffer.from(bytesDeClaveMaestra(valor));
+  return maestra;
 }
 
 export interface Aad {

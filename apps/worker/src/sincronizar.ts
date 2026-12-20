@@ -5,17 +5,19 @@
    direcciones. */
 import postgres from 'postgres';
 import { createDecipheriv } from 'node:crypto';
+import { bytesDeClaveMaestra } from '@latex-local/contracts';
 import { empujar, jalar, type ConfiguracionSync } from '@latex-local/sync';
 
 const sqlLocal = postgres(process.env.DATABASE_URL!, { max: 3 });
 const DISPOSITIVO = process.env.SYNC_DISPOSITIVO ?? 'local';
 
 /* Descifra las credenciales guardadas por la web (AES-256-GCM, mismo formato
-   que src/lib/crypto.ts: 'v1:iv:datos:etiqueta'). */
+   que src/lib/crypto.ts: 'v1:iv:datos:etiqueta'). La clave maestra se lee con
+   la misma regla que la web, definida en @latex-local/contracts. */
 function descifrar(guardado: string, id: string): string {
   const [version, iv, datos, etiqueta] = guardado.split(':');
   if (version !== 'v1') throw new Error('Formato de credencial desconocido');
-  const clave = Buffer.from(process.env.APP_ENCRYPTION_KEY!, 'base64');
+  const clave = Buffer.from(bytesDeClaveMaestra(process.env.APP_ENCRYPTION_KEY!));
   const descifrador = createDecipheriv('aes-256-gcm', clave, Buffer.from(iv, 'base64'));
   descifrador.setAAD(Buffer.from(`conexiones_nube|cadena_cifrada|${id}`, 'utf8'));
   descifrador.setAuthTag(Buffer.from(etiqueta, 'base64'));

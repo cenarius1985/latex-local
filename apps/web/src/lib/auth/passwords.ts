@@ -20,11 +20,13 @@ export async function verificarClave(claveHash: string, clave: string): Promise<
   }
 }
 
-/* Lista corta de claves frecuentes; la comprobación no depende de internet. */
+/* Lista corta de claves frecuentes; la comprobación no depende de internet.
+   `latexlocal` es la clave inicial de una instalación nueva (PRD 00-25): nadie
+   puede elegirla como clave propia, ni al registrarse ni al recuperarla. */
 const clavesFrecuentes = new Set([
   '123456', '12345678', '123456789', 'password', 'contraseña', 'contrasena', 'qwerty', '111111',
   '123123', 'abc123', '1234', '12345', '000000', 'iloveyou', '1q2w3e4r', 'qwerty123', '987654321',
-  'admin', 'admin123', 'root', 'toor', 'passw0rd', 'miemail', 'latex', 'latextesis', 'tesis',
+  'admin', 'admin123', 'root', 'toor', 'passw0rd', 'miemail', 'latex', 'latextesis', 'tesis', 'latexlocal',
 ]);
 
 export function validarClave(clave: string): string | null {

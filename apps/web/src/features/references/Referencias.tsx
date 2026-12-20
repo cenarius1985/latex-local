@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, csrfToken } from '@/lib/client/api';
+import { avisoError, confirmarAccion } from '@/lib/client/avisos';
 
 interface Referencia {
   id: string;
@@ -20,7 +21,7 @@ interface Referencia {
 
 interface Modelo {
   catalog: Referencia[];
-  bibs: Array<{ path: string; count: number }>;
+  bibs: Array<{ path: string; count: number; revision: string }>;
   style: string;
 }
 
@@ -101,9 +102,8 @@ export default function Referencias(props: { nombre: string }) {
   useEffect(() => {
     api<{ proveedores: Array<{ id: string; nombre: string; configurado: boolean }> }>('/api/ia/proveedores')
       .then((datos) => {
-        const configurados = datos.proveedores.filter((p) => p.configurado);
-        setProveedores(configurados);
-        if (configurados.length) setProveedorArbitro(configurados[0].id);
+        // Vacío = automático: proveedor principal y, si falla, el de respaldo.
+        setProveedores(datos.proveedores.filter((p) => p.configurado));
       })
       .catch(() => setProveedores([]));
   }, []);
@@ -185,17 +185,49 @@ export default function Referencias(props: { nombre: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nombre]);
 
+  /** Cuando el documento principal no declara bibliografía: crea referencias.bib a su lado y lo
+      declara en el documento (con respaldo), tras confirmarlo. Devuelve las bibliografías del
+      proyecto, ya con la nueva; null si se canceló o el motor no pudo. */
+  async function crearBibliografia(): Promise<Modelo['bibs'] | null> {
+    const acepta = await confirmarAccion(
+      'Crear referencias.bib',
+      'El documento principal no declara una bibliografía .bib. Se crea referencias.bib a su lado y se declara en el documento antes de \\end{document} (con respaldo). El estilo se cambia después editando esa línea.',
+      'Crear',
+      false
+    );
+    if (!acepta) return null;
+    setOcupado(true);
+    try {
+      await api(`/api/motor/projects/${proyectoCod}/references/iniciar`, { method: 'POST' });
+      const datos = await api<Modelo>(`/api/motor/projects/${proyectoCod}/references`);
+      setModelo(datos);
+      setDestino(datos.bibs[0]?.path ?? '');
+      setAviso({ texto: `Bibliografía creada: ${datos.bibs[0]?.path ?? 'referencias.bib'} ya está declarado en el documento principal.`, tipo: 'ok' });
+      return datos.bibs;
+    } catch (error) {
+      avisoError('No se pudo crear la bibliografía', error instanceof Error ? error.message : 'No se pudo completar.');
+      return null;
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   async function incorporar(datos: Record<string, unknown>) {
-    if (!destino) {
-      setAviso({ texto: 'El documento principal no declara una bibliografía .bib (usa \\bibliography{nombre}).', tipo: 'error' });
-      return;
+    if (!modelo) return;
+    // Sin bibliografía declarada se crea la del nombre estándar y se incorpora en ella.
+    let bibs = modelo.bibs;
+    if (!bibs.length) {
+      const creadas = await crearBibliografia();
+      if (!creadas) return;
+      bibs = creadas;
     }
     setOcupado(true);
     try {
-      const bib = modelo!.bibs.find((b) => b.path === destino)!;
+      // Se envía la revisión leída (antes iba el número de entradas y el motor respondía 400).
+      const bib = bibs.find((b) => b.path === destino) ?? bibs[0];
       const respuesta = await api<{ added: boolean; key: string; path: string }>(`/api/motor/projects/${proyectoCod}/references`, {
         method: 'POST',
-        body: JSON.stringify({ ...datos, bib_path: destino, revision: bib.count }),
+        body: JSON.stringify({ ...datos, bib_path: bib.path, revision: bib.revision }),
       });
       setAviso({
         texto: respuesta.added
@@ -256,6 +288,23 @@ export default function Referencias(props: { nombre: string }) {
         </Link>
       </div>
 
+      {/* Sin bibliografía declarada: se ofrece crear la del nombre estándar y usarla. */}
+      {modelo && !modelo.bibs.length ? (
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-4 text-sm dark:border-brand-500/30 dark:bg-navy-800">
+          <p className="text-brand-600 dark:text-white/80">
+            El documento principal no declara una bibliografía .bib todavía. Al crearla se declara <code>referencias.bib</code> en el documento y las
+            referencias que incorpores van ahí.
+          </p>
+          <button
+            onClick={() => void crearBibliografia()}
+            disabled={ocupado}
+            className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+          >
+            Crear referencias.bib
+          </button>
+        </div>
+      ) : null}
+
       {/* Validación DOI→BibTeX (incorpora validacion-doi2bib, por API) */}
       <div className="mb-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -307,9 +356,10 @@ export default function Referencias(props: { nombre: string }) {
                     value={proveedorArbitro}
                     onChange={(e) => setProveedorArbitro(e.target.value)}
                     className="h-9 rounded-lg border bg-white p-2 text-xs dark:bg-navy-800 dark:text-white"
-                    title="Modelo árbitro (el que tengas en Ajustes › IA)"
+                    title="Automático usa el proveedor principal y, si falla, el de respaldo (se configuran en Ajustes › IA)"
                   >
                     {proveedores.length === 0 ? <option value="">Sin proveedores configurados</option> : null}
+                    {proveedores.length > 0 ? <option value="">Automático: principal → respaldo</option> : null}
                     {proveedores.map((p) => (
                       <option key={p.id} value={p.id}>{p.nombre}</option>
                     ))}
@@ -322,7 +372,7 @@ export default function Referencias(props: { nombre: string }) {
                   />
                   <button
                     onClick={adjudicarConArbitro}
-                    disabled={arbitrando || !proveedorArbitro}
+                    disabled={arbitrando || proveedores.length === 0}
                     className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-60"
                   >
                     {arbitrando ? 'Consultando…' : 'Adjudicar con IA'}
@@ -511,7 +561,7 @@ export default function Referencias(props: { nombre: string }) {
                   <code className="text-xs text-brand-500">{'\\cite{' + r.key + '}'}</code>
                   <button
                     onClick={() => incorporar({ catalog_id: r.id })}
-                    disabled={ocupado || Boolean(r.conflict) || !modelo?.bibs.length}
+                    disabled={ocupado || Boolean(r.conflict)}
                     className="ml-2 rounded-lg bg-brand-500 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
                   >
                     + Añadir al .bib
