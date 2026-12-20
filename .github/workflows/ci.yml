@@ -19,7 +19,10 @@ jobs:
       - name: Instalar TeX
         run: |
           sudo apt-get update
-          sudo apt-get install -y latexmk texlive-latex-extra texlive-fonts-recommended texlive-publishers
+          # texlive-lang-spanish: las demostraciones y plantillas usan
+          # \usepackage[spanish]{babel}; sin él, la vista previa de una demo
+          # no compila y la suite la marca sin imagen.
+          sudo apt-get install -y latexmk texlive-latex-extra texlive-fonts-recommended texlive-publishers texlive-lang-spanish
       - name: Instalar dependencias de Python
         run: python -m pip install -r apps/latex-engine/requirements-dev.txt
       - name: Ejecutar la suite
