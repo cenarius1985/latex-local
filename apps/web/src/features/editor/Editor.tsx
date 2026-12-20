@@ -425,22 +425,33 @@ export default function Editor(props: { nombre: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   });
 
+  /** Del código al PDF (SyncTeX directo): la posición exacta de una línea. */
+  async function irAlPdf(ruta: string, linea: number, columna: number) {
+    try {
+      const destino = await api<{ page: number; x: number; y: number }>(
+        `/api/motor/projects/${proyectoCod}/synctex/forward`,
+        { method: 'POST', body: JSON.stringify({ file: ruta, line: linea, column: columna }) }
+      );
+      setIrAPdf({ pagina: destino.page, x: destino.x, y: destino.y });
+    } catch (error) {
+      notificar(error instanceof Error ? error.message : 'SyncTeX falló', 'error');
+    }
+  }
+
   async function sinctexDirecto(evento: React.MouseEvent) {
     const vista = vistas.current[actual];
     if (!vista || !evento.ctrlKey || !evento.altKey) return;
     const pos = vista.posAtCoords({ x: evento.clientX, y: evento.clientY });
     if (pos == null) return;
     const linea = vista.state.doc.lineAt(pos);
-    const ruta = actual;
-    try {
-      const destino = await api<{ page: number; x: number; y: number }>(
-        `/api/motor/projects/${proyectoCod}/synctex/forward`,
-        { method: 'POST', body: JSON.stringify({ file: ruta, line: linea.number, column: pos - linea.from }) }
-      );
-      setIrAPdf({ pagina: destino.page, x: destino.x, y: destino.y });
-    } catch (error) {
-      notificar(error instanceof Error ? error.message : 'SyncTeX falló', 'error');
-    }
+    await irAlPdf(actual, linea.number, pos - linea.from);
+  }
+
+  function irAlPdfDesdeCursor() {
+    const vista = vistas.current[actual];
+    if (!vista) return;
+    const linea = vista.state.doc.lineAt(vista.state.selection.main.head);
+    void irAlPdf(actual, linea.number, 0);
   }
 
   async function sinctexInverso(pagina: number, x: number, y: number) {
@@ -1046,6 +1057,13 @@ export default function Editor(props: { nombre: string }) {
                   {diagnosticos.filter((d) => d.severity === 'error').length}
                 </span>
               ) : null}
+            </button>
+            <button
+              onClick={irAlPdfDesdeCursor}
+              className="rounded-xl border border-gray-300 px-3 py-2 text-sm font-medium text-navy-700 transition hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
+              title="Ir al PDF en la línea del cursor (SyncTeX directo). También Ctrl+Alt+clic sobre el texto"
+            >
+              → PDF
             </button>
             <button
               onClick={() => compilar()}

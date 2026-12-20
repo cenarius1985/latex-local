@@ -99,6 +99,29 @@ def test_external_paths_and_generated_bibliography_rejected(compiled):
         with pytest.raises(SyncError):parse_results(output,store,'main.tex',source_revisions(store))
 
 
+def test_a_bundle_compiled_before_renaming_still_finds_the_source(compiled):
+    # El proyecto se renombró después de compilar: SyncTeX grabó rutas absolutas
+    # con el nombre viejo (reporte del usuario del 2026-12-20). Por sufijo de
+    # ruta relativa la fuente de hoy se encuentra igual; un candidato cuya
+    # carpeta ya no existe se descarta sin bloquear a los demás.
+    store,_=compiled
+    revis=source_revisions(store)
+    salida='\n'.join([
+        'Output:main.pdf',
+        'Input:/data/projects/paper-viejo/./capitulos/desaparecido.tex',
+        'Line:3',
+        'Column:-1',
+        '',
+        'Output:main.pdf',
+        'Input:/data/projects/paper-viejo/./chapter.tex',
+        'Line:4',
+        'Column:-1',
+    ])+'\n'
+    resultado=parse_results(salida,store,'main.tex',revis)
+    assert resultado['path']=='chapter.tex' and resultado['line']==4
+    assert resultado['revision']==store.read('chapter.tex')['revision']
+
+
 def test_api_has_inverse_route_and_validation(tmp_path,monkeypatch):
     from fastapi.testclient import TestClient
     from projects import ProjectManager

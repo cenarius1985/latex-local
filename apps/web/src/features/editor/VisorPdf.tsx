@@ -34,6 +34,9 @@ export default function VisorPdf(props: {
   const zonaRef = useRef<HTMLDivElement>(null);
   const tareaRender = useRef<RenderTask | null>(null);
   const tareaCarga = useRef<{ destroy: () => void } | null>(null);
+  // Salto pendiente del editor (SyncTeX directo): se consume tras dibujar la
+  // página de destino para desplazar la zona hasta el punto exacto.
+  const destinoRef = useRef<Zona | null>(null);
   const [paginas, setPaginas] = useState<PDFPageProxy[]>([]);
   const [pagina, setPagina] = useState(1);
   // Texto del campo «ir a la página»: se edita libre y salta en cuanto es válido.
@@ -124,6 +127,18 @@ export default function VisorPdf(props: {
       const tarea = hoja.render({ canvas: lienzo, canvasContext: contexto, viewport, transform: [densidad, 0, 0, densidad, 0, 0] });
       tareaRender.current = tarea;
       await tarea.promise;
+      // El editor pidió ir a un punto (SyncTeX directo): centrado en la zona.
+      const destino = destinoRef.current;
+      const zona = zonaRef.current;
+      if (destino && zona && destino.pagina === pagina) {
+        destinoRef.current = null;
+        const [vx, vy] = viewport.convertToViewportPoint(destino.x, destino.y);
+        zona.scrollTo({
+          left: Math.max(0, vx - zona.clientWidth / 2),
+          top: Math.max(0, vy - zona.clientHeight / 2),
+          behavior: 'smooth',
+        });
+      }
     } catch (error) {
       // Cancelar el dibujo anterior es lo esperado al cambiar rápido de página o zoom.
       if (!(error instanceof pdfjs.RenderingCancelledException)) console.error(error);
@@ -138,6 +153,7 @@ export default function VisorPdf(props: {
 
   useEffect(() => {
     if (irA && irA.pagina >= 1) {
+      destinoRef.current = irA;
       setPagina(Math.min(irA.pagina, paginas.length || irA.pagina));
     }
   }, [irA, paginas.length]);

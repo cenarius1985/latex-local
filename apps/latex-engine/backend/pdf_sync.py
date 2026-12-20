@@ -56,6 +56,31 @@ def cache_success(store, main, built_pdf, revisions):
     atomic_write(folder / 'metadata.json', json.dumps(meta).encode())
 
 
+def _candidata_rel(path, store, inputs):
+    """La ruta que SyncTeX grabó puede ser absoluta de una compilación hecha
+    antes de renombrar el proyecto (el paquete viaja con la carpeta): se
+    resuelve contra el registro actual y, si no cae dentro, se empareja por el
+    sufijo de ruta relativa con lo registrado («capitulos/metodo.tex»)."""
+    try:
+        rel = path.relative_to(store.root).as_posix()
+        store.path(rel)
+        return rel
+    except ValueError:
+        pass
+    partes = [p for p in path.parts if p != '.']
+    # El sufijo más largo (el más específico) gana: «main.tex» no debe
+    # emparejar antes con «capitulos/main.tex».
+    for rel in sorted(inputs, key=lambda r: len(r.split('/')), reverse=True):
+        piezas = rel.split('/')
+        if len(piezas) <= len(partes) and partes[-len(piezas):] == piezas:
+            try:
+                if store.path(rel).is_file():
+                    return rel
+            except (ValueError, OSError):
+                continue
+    return None
+
+
 def parse_results(output, store, main, inputs):
     candidates = re.split(r'(?m)^Output:', output)
     for block in candidates[1:]:
@@ -65,12 +90,10 @@ def parse_results(output, store, main, inputs):
             continue
         path = Path(source[1].strip())
         path = (store.path(main).parent / path).resolve() if not path.is_absolute() else path.resolve()
-        try:
-            rel = path.relative_to(store.root).as_posix()
-            store.path(rel)
-        except ValueError:
+        rel = _candidata_rel(path, store, inputs)
+        if rel is None or rel not in inputs or path.suffix.lower() not in {'.tex', '.sty', '.cls'}:
             continue
-        if rel not in inputs or path.suffix.lower() not in {'.tex', '.sty', '.cls'} or not path.is_file():
+        if not store.path(rel).is_file():
             continue
         current = store.read(rel)
         if current['revision'] != inputs[rel]:

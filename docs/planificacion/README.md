@@ -124,6 +124,7 @@ LATEX-LOCAL-DATACEF/
 | 98-07 | [Actualización: migrar y ordenar proyectos](98-actualizaciones/2026-12-20-migrar-y-ordenar-proyectos.md) | Carga de proyectos existentes, migración con vista previa y compuerta por compilación, perfiles de convención y modo nocturno del editor y las hojas; verificado con la copia real | ✅ ejecutado |
 | 98-08 | [Actualización: renombrar proyectos y archivados recuperables](98-actualizaciones/2026-12-20-renombrar-y-archivados-recuperables.md) | Botón ✏️ en la tarjeta (el historial viaja con la carpeta) y ruta Archivados en el sidebar para restaurar lo archivado con 🗃; verificado en navegador | ✅ ejecutado |
 | 98-09 | [Actualización: módulo Papers (migrado de MRI-US)](98-actualizaciones/2026-12-20-modulo-papers.md) | Catálogo de papers con la plantilla Horizon, tabla en migraciones (Supabase/Neon) y PDF SOLO local en data/papers (cuota de nube); ejemplo real nº 1 cargado con su PDF | ✅ ejecutado |
+| 98-10 | [Actualización: SyncTeX tras renombrar e ida al PDF](98-actualizaciones/2026-12-20-synctex-tras-renombrar-e-ida-al-pdf.md) | El doble clic PDF→fuente sobrevive al renombre del proyecto (mapeo por sufijo) y el editor gana el botón «→ PDF» con salto al punto exacto | ✅ ejecutado |
 
 | [98-actualizaciones/2026-12-19-implementacion-2.0-y-validador-doi](98-actualizaciones/2026-12-19-implementacion-2.0-y-validador-doi.md) | Implementación 2.0 y validador DOI | ✅ ejecutado |
 
