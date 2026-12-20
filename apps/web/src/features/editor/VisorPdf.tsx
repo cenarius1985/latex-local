@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as pdfjs from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
 import { coordinates } from '@latex-local/latex-logic';
-import { MdFitScreen, MdZoomIn, MdZoomOut } from 'react-icons/md';
+import { MdChevronLeft, MdChevronRight, MdFirstPage, MdFitScreen, MdLastPage, MdZoomIn, MdZoomOut } from 'react-icons/md';
 
 // El worker vive en node_modules: nada se pide a un CDN.
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
@@ -36,9 +36,21 @@ export default function VisorPdf(props: {
   const tareaCarga = useRef<{ destroy: () => void } | null>(null);
   const [paginas, setPaginas] = useState<PDFPageProxy[]>([]);
   const [pagina, setPagina] = useState(1);
+  // Texto del campo «ir a la página»: se edita libre y salta en cuanto es válido.
+  const [paginaTexto, setPaginaTexto] = useState('1');
   // 100 % = la hoja ajustada al ancho del panel.
   const [zoom, setZoom] = useState(1);
   const [anchoZona, setAnchoZona] = useState(0);
+
+  const total = paginas.length;
+
+  useEffect(() => setPaginaTexto(String(pagina)), [pagina]);
+
+  function irAPaginaEscrita(valor: string) {
+    setPaginaTexto(valor);
+    const numero = parseInt(valor, 10);
+    if (Number.isFinite(numero) && total > 0) setPagina(acotar(numero, 1, total));
+  }
 
   useEffect(() => {
     let cancelado = false;
@@ -192,21 +204,69 @@ export default function VisorPdf(props: {
         <button onClick={() => setZoom(1)} className={boton} title="Ajustar al ancho" aria-label="Ajustar al ancho">
           <MdFitScreen className={icono} />
         </button>
-        <span className="text-xs text-gray-500 dark:text-white/70" title="100 %: hoja ajustada al ancho del panel">
-          Página {pagina}
-          {paginas.length ? ` de ${paginas.length}` : ''} · {Math.round(zoom * 100)} %
-        </span>
-        {paginas.length > 1 ? (
-          <input
-            type="range"
-            min={1}
-            max={paginas.length}
-            value={pagina}
-            onChange={(e) => setPagina(Number(e.target.value))}
-            className="ml-2 w-32"
-            title="Página"
-          />
-        ) : null}
+        {total > 0 ? (
+          <>
+            <div className="flex items-center gap-1" role="group" aria-label="Paginación del PDF">
+              <button
+                onClick={() => setPagina(1)}
+                disabled={pagina <= 1}
+                className={`${boton} disabled:opacity-40`}
+                title="Primera página"
+                aria-label="Primera página"
+              >
+                <MdFirstPage className={icono} />
+              </button>
+              <button
+                onClick={() => setPagina((p) => Math.max(1, p - 1))}
+                disabled={pagina <= 1}
+                className={`${boton} disabled:opacity-40`}
+                title="Página anterior (hoja por hoja)"
+                aria-label="Página anterior"
+              >
+                <MdChevronLeft className={icono} />
+              </button>
+              <span className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-white/70">
+                Página
+                <input
+                  value={paginaTexto}
+                  onChange={(e) => irAPaginaEscrita(e.target.value)}
+                  onBlur={() => setPaginaTexto(String(pagina))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                  inputMode="numeric"
+                  className="h-7 w-12 rounded-lg border bg-white p-1 text-center text-xs text-navy-700 outline-none focus:border-brand-500 dark:bg-navy-800 dark:text-white"
+                  title="Escribe el número y salta a esa página al instante"
+                  aria-label="Número de página"
+                />
+                de {total}
+              </span>
+              <button
+                onClick={() => setPagina((p) => Math.min(total, p + 1))}
+                disabled={pagina >= total}
+                className={`${boton} disabled:opacity-40`}
+                title="Página siguiente (hoja por hoja)"
+                aria-label="Página siguiente"
+              >
+                <MdChevronRight className={icono} />
+              </button>
+              <button
+                onClick={() => setPagina(total)}
+                disabled={pagina >= total}
+                className={`${boton} disabled:opacity-40`}
+                title="Última página"
+                aria-label="Última página"
+              >
+                <MdLastPage className={icono} />
+              </button>
+            </div>
+            <span className="text-xs text-gray-500 dark:text-white/70" title="100 %: hoja ajustada al ancho del panel">
+              · {Math.round(zoom * 100)} %
+            </span>
+          </>
+        ) : (
+          <span className="text-xs text-gray-500 dark:text-white/70">{Math.round(zoom * 100)} %</span>
+        )}
       </div>
       <div ref={zonaRef} className="flex-1 overflow-auto rounded-xl bg-gray-100 p-3 dark:bg-navy-800">
         {paginas.length === 0 ? (
