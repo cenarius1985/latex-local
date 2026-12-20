@@ -69,6 +69,20 @@ function leerDisposicion(): Disposicion {
   }
 }
 
+/* El modo nocturno del template vive en body.dark (icono luna/sol del navbar):
+   el editor lo sigue con esta marca, reactiva al conmutador. */
+function useModoNocturno(): boolean {
+  const [nocturno, setNocturno] = useState(false);
+  useEffect(() => {
+    const actualizar = () => setNocturno(document.body.classList.contains('dark'));
+    actualizar();
+    const observador = new MutationObserver(actualizar);
+    observador.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    return () => observador.disconnect();
+  }, []);
+  return nocturno;
+}
+
 const esTexto = (ruta: string) => /\.(tex|bib|sty|cls|txt|md|cfg|def|ins|dtx|tikz|csv|json|bst|bbl)$/i.test(ruta);
 
 /** Título del diálogo de propuesta; avisa cuando contestó el respaldo de la cadena. */
@@ -133,6 +147,7 @@ function fuente(contexto: CompletionContext) {
 }
 
 export default function Editor(props: { nombre: string }) {
+  const nocturno = useModoNocturno();
   const { nombre } = props;
   const proyectoCod = encodeURIComponent(nombre);
   const [archivos, setArchivos] = useState<Entrada[]>([]);
@@ -1121,7 +1136,7 @@ export default function Editor(props: { nombre: string }) {
                     }
                   }
                 })]}
-                theme="light"
+                theme={nocturno ? "dark" : "light"}
                 basicSetup={false}
                 onCreateEditor={(vista) => {
                   vistas.current[actual] = vista;

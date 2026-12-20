@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, csrfToken } from '@/lib/client/api';
 import ProveedoresIa from '@/features/settings/ProveedoresIa';
+import PerfilesMigracion from '@/features/settings/PerfilesMigracion';
 
 interface SesionInfo {
   sesion: { correo: string; nombre: string; rol: string } | null;
@@ -381,6 +382,8 @@ export default function Ajustes() {
             Miembros, ramas por integrante, aprobación de cambios y merge. Etapa 7.
           </p>
         )}
+
+        {seccion('Migración de proyectos', 1, <PerfilesMigracion />)}
       </div>
     </div>
   );

@@ -272,7 +272,7 @@ export default function Plantillas() {
                 <img
                   src={`/api/motor/plantillas/${p.id}/miniatura`}
                   alt={`Vista previa de ${p.nombre}`}
-                  className="h-full object-contain"
+                  className="hoja-miniatura h-full object-contain"
                 />
               ) : (
                 <button

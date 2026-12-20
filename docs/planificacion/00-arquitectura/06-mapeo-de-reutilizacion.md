@@ -110,3 +110,4 @@ El tablero de DATA-TRACK está escrito para una empresa con miembros y roles. Pa
 - [x] Los ajustes del tablero están listados uno a uno.
 - [x] Lo que no se reutiliza tiene su motivo.
 - [ ] El usuario confirma el origen de cada pieza y aprueba el mapeo (pasa a ✅ aprobado).
+| 21 | Lista de comandos TeX con argumento y lectura de páginas/texto de un PDF con PyMuPDF | `MRI/estudio-doctorado`, `backend/estudio/ingest/extractores.py` (`_DROP`, líneas 134–142; `97b8bf4`) y `extraer_pdf()` (línea 91) | MIT | Punto de partida de la tabla de comandos de `ordenar.py` (el escáner se escribió nuevo: allí la lista sirve para quitar texto) y de la comparación página a página de la compuerta |

@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { MdAdd, MdOutlineDescription, MdOutlineDriveFolderUpload, MdOutlineFileUpload } from 'react-icons/md';
-import { api, subirArchivo } from '@/lib/client/api';
-import { avisoError, avisoExito, confirmarAccion } from '@/lib/client/avisos';
+import { MdAdd, MdOutlineDescription } from 'react-icons/md';
+import { api } from '@/lib/client/api';
+import { avisoError, confirmarAccion } from '@/lib/client/avisos';
 import { textoSinMiniatura, urlMiniatura } from '@/lib/client/proyectos';
+import CargarProyecto from './CargarProyecto';
+import MigrarProyecto from './MigrarProyecto';
 
 interface Proyecto {
   nombre: string;
@@ -33,7 +34,7 @@ function Miniatura({ proyecto }: { proyecto: Proyecto }) {
           alt={`Primera página de ${proyecto.nombre}`}
           loading="lazy"
           onError={() => setFallo(true)}
-          className="h-full w-full object-cover object-top"
+          className="hoja-miniatura h-full w-full object-cover object-top"
         />
       ) : (
         <span className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
@@ -45,16 +46,16 @@ function Miniatura({ proyecto }: { proyecto: Proyecto }) {
   );
 }
 
-/* Lista de proyectos: crear desde plantilla, importar ZIP o vincular una
-   carpeta que ya exista dentro de la carpeta montada (projects/). Cada tarjeta
-   muestra la primera página del PDF compilado. */
+/* Lista de proyectos. «Nuevo proyecto» abre el diálogo con los tres caminos del
+   PRD 24 (plantilla, cargar un proyecto existente, migrar y ordenar): la carga
+   de un ZIP y la de una carpeta viven dentro de ese diálogo, no como botones
+   sueltos. Cada tarjeta muestra la primera página del PDF compilado. */
 export default function PaginaProyectos() {
   const [proyectos, setProyectos] = useState<Proyecto[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [dialogo, setDialogo] = useState<'ninguno' | 'crear' | 'vincular'>('ninguno');
+  const [dialogo, setDialogo] = useState(false);
+  const [aOrdenar, setAOrdenar] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const entradaZip = useRef<HTMLInputElement>(null);
-  const router = useRouter();
 
   async function cargar() {
     try {
@@ -68,40 +69,6 @@ export default function PaginaProyectos() {
   useEffect(() => {
     cargar();
   }, []);
-
-  async function accion(datos: Record<string, string>) {
-    setOcupado(true);
-    setError(null);
-    try {
-      const respuesta = await api<{ nombre: string }>('/api/proyectos', { method: 'POST', body: JSON.stringify(datos) });
-      setDialogo('ninguno');
-      router.push(`/proyectos/${respuesta.nombre}/editor`);
-    } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'La operación falló');
-    } finally {
-      setOcupado(false);
-    }
-  }
-
-  async function importarZip(archivo: File) {
-    setOcupado(true);
-    setError(null);
-    try {
-      const nombre = 'importado-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '');
-      await subirArchivo<{ files: number }>(`/api/motor/projects/${nombre}/import`, archivo);
-      await db_registrar(nombre);
-      avisoExito('ZIP importado', `Quedó como el proyecto «${nombre}».`);
-      await cargar();
-    } catch (error_) {
-      avisoError('La importación falló', error_ instanceof Error ? error_.message : 'Error inesperado');
-    } finally {
-      setOcupado(false);
-    }
-  }
-
-  async function db_registrar(nombre: string) {
-    await api('/api/proyectos', { method: 'POST', body: JSON.stringify({ accion: 'registrar', nombre }) }).catch(() => undefined);
-  }
 
   async function archivar(nombre: string) {
     // Archivar no borra documentos: la carpeta queda en .archived/, así que el botón no va en rojo.
@@ -129,34 +96,11 @@ export default function PaginaProyectos() {
         <h1 className="text-3xl font-bold text-navy-700 dark:text-white">Mis proyectos</h1>
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => setDialogo('crear')}
+            onClick={() => setDialogo(true)}
             className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-brand-600"
           >
             <MdAdd className="h-4 w-4" /> Nuevo proyecto
           </button>
-          <button
-            onClick={() => setDialogo('vincular')}
-            className="flex items-center gap-2 rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-medium text-navy-700 transition hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
-          >
-            <MdOutlineDriveFolderUpload className="h-4 w-4" /> Vincular carpeta
-          </button>
-          <button
-            onClick={() => entradaZip.current?.click()}
-            className="flex items-center gap-2 rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-medium text-navy-700 transition hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
-          >
-            <MdOutlineFileUpload className="h-4 w-4" /> Importar ZIP
-          </button>
-          <input
-            ref={entradaZip}
-            type="file"
-            accept=".zip"
-            hidden
-            onChange={(e) => {
-              const archivo = e.target.files?.[0];
-              if (archivo) importarZip(archivo);
-              e.target.value = '';
-            }}
-          />
         </div>
       </div>
 
@@ -166,7 +110,8 @@ export default function PaginaProyectos() {
         <div className="rounded-2xl border border-dashed border-gray-300 p-16 text-center dark:border-white/20">
           <p className="mb-2 text-lg font-medium text-navy-700 dark:text-white">Aún no hay proyectos</p>
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            Crea uno desde una plantilla, importa un ZIP o vincula una carpeta dentro de <code>projects/</code>.
+            Crea uno desde una plantilla, carga un proyecto existente (ZIP o carpeta) o vincula una carpeta dentro de{' '}
+            <code>projects/</code>, todo desde «Nuevo proyecto».
           </p>
         </div>
       ) : null}
@@ -204,6 +149,14 @@ export default function PaginaProyectos() {
                   Historial
                 </Link>
                 <button
+                  onClick={() => setAOrdenar(p.nombre)}
+                  disabled={ocupado || !p.disponible}
+                  title="Ordenar a la convención (migración verificada)"
+                  className="rounded-xl border border-gray-300 px-3 py-2.5 text-sm text-gray-600 transition hover:bg-gray-100 dark:border-white/20 dark:text-white/70 dark:hover:bg-white/10"
+                >
+                  ⇄
+                </button>
+                <button
                   onClick={() => archivar(p.nombre)}
                   disabled={ocupado}
                   title="Archivar proyecto"
@@ -217,80 +170,8 @@ export default function PaginaProyectos() {
         ))}
       </div>
 
-      {dialogo !== 'ninguno' ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={(e) => e.target === e.currentTarget && setDialogo('ninguno')}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const datos = new FormData(e.currentTarget);
-              accion(
-                dialogo === 'crear'
-                  ? { accion: 'crear', nombre: String(datos.get('nombre')), plantilla: String(datos.get('plantilla')) }
-                  : { accion: 'vincular', carpeta: String(datos.get('carpeta')) }
-              );
-            }}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl dark:!bg-navy-700"
-          >
-            <h3 className="mb-4 text-xl font-bold text-navy-700 dark:text-white">
-              {dialogo === 'crear' ? 'Nuevo proyecto' : 'Vincular carpeta'}
-            </h3>
-            {dialogo === 'crear' ? (
-              <>
-                <label className="mb-2 block text-sm font-medium text-navy-700 dark:text-white">Nombre</label>
-                <input
-                  name="nombre"
-                  required
-                  className="mb-3 h-11 w-full rounded-xl border bg-white/0 p-3 text-navy-700 outline-none dark:bg-white/5 dark:text-white"
-                  placeholder="MiTesis"
-                />
-                <label className="mb-2 block text-sm font-medium text-navy-700 dark:text-white">Plantilla</label>
-                <select
-                  name="plantilla"
-                  className="mb-3 h-11 w-full rounded-xl border bg-white p-3 text-navy-700 outline-none dark:bg-navy-800 dark:text-white"
-                >
-                  <option value="basic">Básico</option>
-                  <option value="article">Artículo</option>
-                  <option value="beamer">Presentación (beamer)</option>
-                  <option value="blank">Vacío</option>
-                </select>
-              </>
-            ) : (
-              <>
-                <label className="mb-2 block text-sm font-medium text-navy-700 dark:text-white">Carpeta dentro de projects/</label>
-                <input
-                  name="carpeta"
-                  required
-                  className="mb-3 h-11 w-full rounded-xl border bg-white/0 p-3 text-navy-700 outline-none dark:bg-white/5 dark:text-white"
-                  placeholder="projects/MiTesis"
-                />
-                <p className="mb-3 text-xs text-gray-600 dark:text-gray-400">
-                  La ruta es relativa a la carpeta montada del contenedor (/data/projects). Ejemplo: para
-                  <code> projects/Tesis</code>, escribe <code>projects/Tesis</code>.
-                </p>
-              </>
-            )}
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDialogo('ninguno')}
-                className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-navy-700 dark:border-white/20 dark:text-white"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={ocupado}
-                className="rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60"
-              >
-                {ocupado ? 'Trabajando…' : dialogo === 'crear' ? 'Crear' : 'Vincular'}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+      <CargarProyecto abierto={dialogo} cerrar={() => setDialogo(false)} alTerminar={cargar} />
+      <MigrarProyecto nombre={aOrdenar ?? ''} abierto={Boolean(aOrdenar)} cerrar={() => { setAOrdenar(null); cargar(); }} />
     </div>
   );
 }

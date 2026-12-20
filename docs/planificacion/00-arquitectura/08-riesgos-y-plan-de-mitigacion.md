@@ -37,6 +37,7 @@ Probabilidad e impacto se califican como bajos, medios o altos. La columna "señ
 | R-16 | Las API de GitHub y de Gitea difieren en pull requests y aprobaciones | 7 | Alta | Medio | Una operación funciona en GitHub y no en Gitea | Interfaz `GitProvider` con pruebas contra un Gitea de integración | Cubrir primero el proveedor del equipo y dejar el otro para la siguiente ola |
 | R-17 | Alcance total muy grande y nada termina | todas | Alta | Alto | Etapas abiertas sin cerrar | Etapas con valor propio y definición de terminado estricta; 3, 4 y 5 en paralelo | Reducir el alcance de la etapa, nunca la definición de terminado |
 | R-18 | "datacefsync" resulte ser una herramienta existente con otro diseño | 6, 7 | Baja | Medio | El usuario aclara el término | Pregunta abierta 1 registrada en el PRD general | Adaptar las Etapas 6 y 7 a esa herramienta |
+| R-19 | El documento ordenado difiere del original sin que nadie lo note | migración (PRD 24) | Media | Alto | Una figura que falta o una página de más en el PDF ordenado | La compuerta de compilación comparada (D3) probó su valor en la copia real: atrapó un reescritor que salía de la carpeta con «../../» antes de entregar nada | No se crea el proyecto; se corrige el analizador y se repite la migración |
 
 ### Los cuatro riesgos que se siguen de cerca
 

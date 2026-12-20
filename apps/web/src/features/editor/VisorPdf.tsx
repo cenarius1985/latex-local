@@ -276,7 +276,9 @@ export default function VisorPdf(props: {
         ) : (
           <canvas
             ref={lienzoRef}
-            className="mx-auto block bg-white shadow-lg"
+            /* La hoja sigue el modo nocturno del template: App.css invierte el
+               lienzo cuando el body lleva .dark (el papel blanco quema de noche). */
+            className="hoja-pdf mx-auto block bg-white shadow-lg"
             onDoubleClick={dobleClic}
             title="Doble clic: ir a la fuente (SyncTeX)"
           />

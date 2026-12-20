@@ -163,13 +163,17 @@ class ProjectManager:
         except OSError:
             return None
 
-    def create_project(self, name, template='basic'):
+    def create_project(self, name, template='basic', sin_plantilla=False):
         safe = ''.join(c for c in name if c.isalnum() or c in '_ -').strip()
         project_dir = self._project_dir(safe)
         if project_dir.exists():
             raise ValueError('Ese proyecto ya existe. Ábrelo para continuar.')
         project_dir.mkdir()
         atomic_write(project_dir / 'config.json', json.dumps(DEFAULT_CONFIG).encode())
+        if sin_plantilla:
+            # Cargar un proyecto existente (PRD 24): solo el registro; los archivos
+            # llegan de la zona de espera y no hay restos de plantilla que borrar.
+            return dict(name=safe, config=DEFAULT_CONFIG.copy())
         self.write_file(safe, 'main.tex', TEMPLATES.get(template, TEMPLATES['basic']))
         # A new project starts organised: figures and chapters each have their folder.
         for folder in ('imagenes', 'capitulos'):

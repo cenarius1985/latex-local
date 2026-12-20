@@ -5,3 +5,37 @@ body {
 option {
   color: black;
 }
+
+/* Modo nocturno de las hojas (pedido del usuario, 2026-12-20): el template
+   alterna body.dark con su icono de luna y sol; el papel blanco del PDF quema
+   de noche, así que la hoja del visor y las miniaturas se invierten con matiz
+   para conservar los colores. El contenido del documento no cambia. */
+body.dark .hoja-pdf,
+body.dark .hoja-miniatura {
+  filter: invert(0.91) hue-rotate(180deg);
+}
+body.dark .cm-editor {
+  background: #111c44;
+  color: #e2e8f0;
+}
+body.dark .cm-gutters {
+  background: #111c44;
+  color: #64748b;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+body.dark .cm-content {
+  caret-color: #422afb;
+}
+body.dark .cm-activeLine,
+body.dark .cm-activeLineGutter {
+  background: rgba(255, 255, 255, 0.05);
+}
+body.dark .cm-selectionBackground,
+body.dark .cm-editor ::selection {
+  background: rgba(66, 153, 225, 0.35) !important;
+}
+body.dark .cm-tooltip {
+  background: #111c44;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}

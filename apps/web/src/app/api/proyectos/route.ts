@@ -47,12 +47,56 @@ export async function POST(request: Request) {
     const cuerpo = await request.json();
     const accion = String(cuerpo.accion ?? 'crear');
     let resultado: { nombre: string };
+    // El informe de la carga (informe + compilación) viaja al diálogo para que el
+    // usuario vea el resultado antes de entrar al editor (RF-E8-06).
+    let informeDeAccion: Record<string, unknown> | null = null;
+    // El principal y el motor reales (los del motor, no valores de relleno) son
+    // los que quedan en el registro de la base.
+    let principal = 'main.tex';
+    let motorRegistro = 'pdflatex';
     if (accion === 'crear') {
       const creado = await engine.crearProyecto(String(cuerpo.nombre ?? ''), String(cuerpo.plantilla ?? 'basic'));
       resultado = { nombre: creado.name };
+      const config = creado.config as { main_file?: string; engine?: string };
+      principal = String(config.main_file ?? principal);
+      motorRegistro = String(config.engine ?? motorRegistro);
     } else if (accion === 'vincular') {
-      const vinculado = await engine.vincularCarpeta(String(cuerpo.carpeta ?? ''));
+      const vinculado = await engine.vincularCarpeta(
+        String(cuerpo.carpeta ?? ''),
+        String(cuerpo.main_file ?? ''),
+        String(cuerpo.motor ?? '')
+      );
       resultado = { nombre: vinculado.name };
+      const config = vinculado.config as { main_file?: string; engine?: string };
+      principal = String(config.main_file ?? principal);
+      motorRegistro = String(config.engine ?? motorRegistro);
+    } else if (accion === 'cargar') {
+      // Cargar un proyecto existente (PRD 24): los archivos ya están en la zona
+      // de espera del motor; aquí se confirma y se compila una vez.
+      const carga = await engine.confirmarCarga(
+        String(cuerpo.nombre ?? ''),
+        String(cuerpo.token ?? ''),
+        String(cuerpo.main_file ?? ''),
+        String(cuerpo.motor ?? 'pdflatex'),
+        Array.isArray(cuerpo.rutas) ? (cuerpo.rutas as string[]) : []
+      );
+      resultado = { nombre: carga.name };
+      const informe = carga.informe as { archivo_principal?: string; motor?: string };
+      principal = String(informe.archivo_principal ?? principal);
+      motorRegistro = String(informe.motor ?? motorRegistro);
+      informeDeAccion = { informe: carga.informe };
+    } else if (accion === 'copiar') {
+      const copia = await engine.copiarCarpeta(
+        String(cuerpo.carpeta ?? ''),
+        String(cuerpo.nombre ?? ''),
+        String(cuerpo.main_file ?? ''),
+        String(cuerpo.motor ?? '')
+      );
+      resultado = { nombre: copia.name };
+      const config = copia.config as { main_file?: string; engine?: string };
+      principal = String(config.main_file ?? principal);
+      motorRegistro = String(config.engine ?? motorRegistro);
+      if (copia.informe) informeDeAccion = { informe: copia.informe };
     } else if (accion === 'registrar') {
       // Un proyecto creado por importación ZIP directa al motor.
       resultado = { nombre: String(cuerpo.nombre ?? '') };
@@ -64,11 +108,11 @@ export async function POST(request: Request) {
       await tx`select set_config('app.usuario_id', ${sesion.usuario_id}, true)`;
       await tx`
         INSERT INTO proyectos (nombre, carpeta, enlazada, archivo_principal, motor)
-        VALUES (${resultado.nombre}, ${resultado.nombre}, ${accion === 'vincular'}, 'main.tex', 'pdflatex')
+        VALUES (${resultado.nombre}, ${resultado.nombre}, ${accion === 'vincular'}, ${principal}, ${motorRegistro})
         ON CONFLICT (carpeta) DO UPDATE SET actualizado_en = now()
       `;
     });
-    return NextResponse.json({ ok: true, nombre: resultado.nombre });
+    return NextResponse.json({ ok: true, nombre: resultado.nombre, ...(informeDeAccion ?? {}) });
   } catch (error) {
     return errorEngine(error);
   }

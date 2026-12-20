@@ -1,8 +1,7 @@
 # PRD — Cargar un proyecto existente y ordenarlo a la convención (migración)
 
-> Estado: 📝 borrador — plan a la espera de aprobación; no hay todavía código de este documento
+> Estado: 🔍 en revisión — aprobado el 2026-12-19 (D1 a D5 según la recomendación) e implementado y verificado el 2026-12-20 (ver [la nota de actualización](../98-actualizaciones/2026-12-20-migrar-y-ordenar-proyectos.md)): (D1) la convención de LaTeX Local ampliada como perfil editable y guardable; (D2) siempre en un proyecto nuevo, la fuente nunca se modifica; (D3) compuerta estricta por compilación comparada; (D4) renombrar solo lo necesario; (D5) lo que el principal no usa no se copia y se lista, con casilla para incluirlo en `otros/`. D6 a D10 se dieron por buenas con su recomendación.
 > **Fecha:** 2026-12-19 · Relacionados: [PRD 22: Archivos, carpetas y búsqueda](../00-arquitectura/22-prd-archivos-carpetas-y-busqueda.md) · [PRD 23: Adaptación a proyectos reales](../00-arquitectura/23-prd-adaptacion-a-proyectos-reales.md) (compilar sin retoques: hecho) · [PRD Etapa 3: Plantillas](../00-arquitectura/14-prd-etapa-3-plantillas.md) · [PRD Etapa 1: Plataforma web](../00-arquitectura/12-prd-etapa-1-plataforma-web.md) · [Mapeo de reutilización](../00-arquitectura/06-mapeo-de-reutilizacion.md) · [Riesgos](../00-arquitectura/08-riesgos-y-plan-de-mitigacion.md)
-> **Para aprobarlo:** las decisiones **D1 a D5** de la sección 4 cambian lo que se construye y necesitan respuesta; D6 a D10 traen recomendación y se dan por buenas si no se objetan.
 
 ## 1. Problema
 
@@ -291,15 +290,15 @@ Ninguna existe todavía: el código de este PRD no se escribe hasta su aprobaci�
 
 ## 7. Criterios de aceptación — checklist de verificación
 
-- [ ] D1 a D5 respondidas por el usuario.
-- [ ] CP-E8-01 a CP-E8-29 automatizadas, cada una con su identificador en el nombre.
-- [ ] «Importar ZIP» y «Vincular carpeta» funcionan con el principal en una subcarpeta (CP-E8-02 y CP-E8-07).
-- [ ] Suite del motor en verde (163 hoy más las nuevas) con TeX disponible.
-- [ ] `npm run typecheck --workspace apps/web` y `npx vitest run` en `apps/web` en verde (102 hoy más las nuevas).
-- [ ] CP-E8-30: recorrido en navegador, con capturas y sin restos.
-- [ ] La copia real ya cargada se ordena a la convención, se compara con su original página a página y coincide.
-- [ ] Fila 21 añadida al [mapeo de reutilización](../00-arquitectura/06-mapeo-de-reutilizacion.md) con lo copiado y su commit.
-- [ ] El riesgo propio de este PRD queda registrado en [Riesgos](../00-arquitectura/08-riesgos-y-plan-de-mitigacion.md).
+- [x] D1 a D5 respondidas por el usuario (2026-12-19, según la recomendación).
+- [x] CP-E8-01 a CP-E8-29 automatizadas, cada una con su identificador en el nombre — motor 202/202 (11 de carga, 10 del planificador, 7 de migración con compilación real), web 125/125, recorrido E2E en navegador 20/20.
+- [x] «Importar ZIP» y «Vincular carpeta» funcionan con el principal en una subcarpeta (CP-E8-02 y CP-E8-07) — también sobre la instalación real.
+- [x] Suite del motor en verde (202/202) con TeX disponible.
+- [x] `npm run typecheck` y `npx vitest run` en `apps/web` en verde (125/125).
+- [x] CP-E8-30: recorrido en navegador sobre la instalación real, 20/20, con capturas y limpieza sin restos.
+- [x] La copia real ya cargada se ordena y coincide: 41 páginas en el original y 41 en el ordenado; tres páginas con flotación de figuras distinta informadas sin bloquear (D3). El original intacto.
+- [x] Fila 21 añadida al [mapeo de reutilización](../00-arquitectura/06-mapeo-de-reutilizacion.md).
+- [x] El riesgo propio queda registrado como R-19 en [Riesgos](../00-arquitectura/08-riesgos-y-plan-de-mitigacion.md).
 - [ ] Este PRD pasa a 🔍 en revisión.
 
 ## 8. Plan por etapas

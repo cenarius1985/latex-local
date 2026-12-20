@@ -2,10 +2,12 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import zipfile
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -16,14 +18,16 @@ from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from compiler import compile_latex, compile_latex_stream
 from projects import ProjectManager
-from safety import ConflictError, TEXT_EXTENSIONS
+from safety import atomic_write, ConflictError, TEXT_EXTENSIONS
 from references import inspect as inspect_references, add as add_reference, ensure_bibliography
 from doi_lookup import lookup as lookup_doi, LookupError as DoiLookupError
 from bibliography_order import preview as preview_bibliography, organize as organize_bibliography
 from pdf_sync import locate as locate_pdf_source, locate_forward as locate_pdf_forward, SyncError
 import busqueda
+import cargar
 import git_ops
 import miniaturas
+import ordenar
 import plantillas
 import doi_validate
 
@@ -323,12 +327,34 @@ async def list_projects():
 
 @app.post('/api/projects')
 async def create_project(data: dict):
-    return await asyncio.to_thread(project_manager.create_project, data.get('name', ''), data.get('template', 'article'))
+    return await asyncio.to_thread(project_manager.create_project, data.get('name', ''),
+                                   data.get('template', 'article'),
+                                   bool(data.get('sin_plantilla')))
+
+
+@app.get('/api/projects/{name}/candidatos')
+async def project_candidates(name: str):
+    """Candidatos a archivo principal (en cualquier carpeta) y pistas del proyecto
+    reescaneadas: la vista de «Usar como archivo principal» y los informes lo usan."""
+    efectiva = project_manager._effective_dir(name)
+    resultado = cargar.examinar_carpeta(efectiva)
+    p = cargar.pistas(efectiva, resultado['archivos'])
+    return dict(candidatos=cargar.candidatos_archivo(efectiva, resultado['archivos']),
+                pistas=p, motor=cargar.motor_propuesto(p))
 
 
 @app.post('/api/projects/from-path')
 async def from_path(data: dict):
-    folder = Path(data.get('path', '')).expanduser().resolve()
+    """Vincular una carpeta de projects/ o copiarla a un proyecto nuevo (PRD 24).
+    En los dos casos la carpeta de origen solo se lee: el principal se busca en
+    cualquier carpeta con el orden de preferencia de candidatos."""
+    crudo = str(data.get('path', '')).strip()
+    folder = Path(crudo).expanduser()
+    if not folder.is_absolute():
+        # En el contenedor solo se ven las carpetas montadas: una ruta relativa
+        # del diálogo es relativa a la carpeta de proyectos, no al ejecutable.
+        folder = PROJECTS_DIR / folder
+    folder = folder.resolve()
     if not folder.is_dir():
         raise ValueError('La carpeta no existe')
     # En contenedor solo se ven las carpetas montadas: una ruta externa no se
@@ -336,19 +362,249 @@ async def from_path(data: dict):
     if not folder.is_relative_to(PROJECTS_DIR.expanduser().resolve()):
         raise ValueError('La carpeta debe estar dentro de la carpeta de proyectos: '
                          + str(PROJECTS_DIR) + '. Cópiala o muévela allí y vuelve a vincularla.')
+    examen = await asyncio.to_thread(cargar.examinar_carpeta, folder)
+    candidatos = await asyncio.to_thread(cargar.candidatos_archivo, folder, examen['archivos'])
+    elegido = data.get('main_file')
+    if elegido and elegido not in candidatos:
+        raise ValueError('El archivo elegido no declara \\documentclass: ' + elegido)
+    if not elegido:
+        if len(candidatos) == 1:
+            elegido = candidatos[0]
+        elif len(candidatos) > 1:
+            raise HTTPException(409, detail=dict(mensaje='Hay varios candidatos a archivo principal',
+                                                 candidatos=candidatos))
+    pistas = await asyncio.to_thread(cargar.pistas, folder, examen['archivos'])
+    motor = data.get('motor') or cargar.motor_propuesto(pistas)
+    principal = elegido or 'main.tex'
+    rutas = cargar.rutas_propuestas(pistas, principal, examen['archivos'])
+
+    if data.get('copiar'):
+        return await asyncio.to_thread(copiar_desde_carpeta, folder, data, principal, motor, rutas, examen, candidatos)
+
     name = ''.join(c for c in folder.name if c.isalnum() or c in '_ -').strip()
     stub = project_manager._project_dir(name)
     if stub.exists():
-        existing = project_manager.get_config(name)
-        if existing.get('linked_path') != str(folder):
+        # La carpeta ya existe dentro del registro (es el caso normal de vincular:
+        # la carpeta ES el proyecto). Solo se rechaza si ya apunta a otra ubicación.
+        actual = project_manager.get_config(name)
+        if actual.get('linked_path') not in ('', str(folder)):
             raise ValueError('Ya existe un proyecto con ese nombre y otra ubicación')
     stub.mkdir(exist_ok=True)
-    mains = [p for p in folder.glob('*.tex') if re.search(r'\\documentclass', p.read_text(errors='replace'))]
-    main = data.get('main_file') or (mains[0].name if len(mains)==1 else 'main.tex')
-    cfg = dict(linked_path=str(folder), main_file=main, engine='pdflatex', mode='final', passes=2)
+    cfg = dict(linked_path=str(folder), main_file=principal, engine=motor, mode='final', passes=2)
+    if rutas:
+        cfg['search_paths'] = rutas
     project_manager.save_config(name, cfg)
     await asyncio.to_thread(project_manager.store(name).snapshot, 'al vincular carpeta')
-    return dict(name=name, config=project_manager.get_config(name))
+    return dict(name=name, config=project_manager.get_config(name), candidatos=candidatos,
+                excluidos=examen['excluidos'])
+
+
+def copiar_desde_carpeta(folder, data, principal, motor, rutas, examen, candidatos):
+    """Copiar una carpeta de projects/ a un proyecto nuevo: la carpeta de origen
+    queda exactamente igual (RF-E8-08 y CP-E8-08). Todo síncrono: se ejecuta en
+    un hilo de trabajo."""
+    nombre = data.get('nombre') or folder.name
+    project_manager.create_project(nombre, sin_plantilla=True)
+    for rel in examen['archivos']:
+        project_manager.store(nombre).write_bytes(rel, (folder / rel).read_bytes(), None, 'copia de carpeta')
+    project_manager.store(nombre).snapshot('carga inicial del proyecto')
+    cfg = dict(main_file=principal, engine=motor, mode='final', passes=2)
+    if rutas:
+        cfg['search_paths'] = rutas
+    project_manager.save_config(nombre, cfg)
+    resultado = compilar_una_vez(nombre)
+    informe = dict(origen='carpeta del servidor', carpeta_origen=folder.name,
+                   archivo_principal=principal, motor=motor, rutas_busqueda=rutas,
+                   archivos=len(examen['archivos']), excluidos=examen['excluidos'],
+                   candidatos=candidatos, desdoblada=False, compilacion=resultado)
+    guardar_informe(nombre, informe)
+    return dict(name=nombre, config=project_manager.get_config(nombre),
+                candidatos=candidatos, informe=informe)
+
+
+def compilar_una_vez(nombre: str) -> dict:
+    """Una compilación con la configuración vigente y, si hay PDF, cuántas
+    páginas tiene: lo que el informe muestra antes de entrar al editor."""
+    cfg = project_manager.get_config(nombre)
+    rutas = project_manager.search_paths(nombre)
+    # Se corre en un hilo de trabajo (sin bucle de eventos propio), igual que la
+    # vista previa de las plantillas: asyncio.run monta el suyo y lo cierra.
+    resultado = asyncio.run(compile_latex(project_manager._effective_dir(nombre), cfg['main_file'],
+                              cfg['engine'], cfg['mode'], cfg.get('passes', 2),
+                              **({'search_paths': rutas} if rutas else {})))
+    salida = dict(success=resultado.success, duracion=round(resultado.duration, 1),
+                  diagnostics=resultado.diagnostics, log=(resultado.log or '')[-4000:])
+    if resultado.pdf_path and Path(resultado.pdf_path).is_file():
+        import pymupdf
+        with pymupdf.open(resultado.pdf_path) as documento:
+            salida['paginas'] = documento.page_count
+    return salida
+
+
+def guardar_informe(nombre: str, informe: dict) -> None:
+    informe = {**informe, 'generado_en': datetime.now(timezone.utc).isoformat()}
+    atomic_write(project_manager.store(nombre).home / 'informe-carga.json',
+                 json.dumps(informe, ensure_ascii=False, indent=2).encode())
+
+
+def cargar_y_compilar(nombre: str, token: str, principal: str, motor: str, rutas: list) -> dict:
+    """El paso de confirmación de la carga (PRD 24): los archivos pasan de la zona
+    de espera al proyecto por SafeStore, se guarda la configuración y el informe,
+    y se compila una vez para que el usuario vea el resultado antes del editor."""
+    movidos = cargar.mover_al_proyecto(nombre, token, project_manager)
+    cfg = dict(main_file=principal, engine=motor, mode='final', passes=2)
+    if rutas:
+        cfg['search_paths'] = rutas
+    project_manager.save_config(nombre, cfg)
+    resultado = compilar_una_vez(nombre)
+    informe = dict(origen='zona de espera', archivo_principal=principal, motor=motor,
+                   rutas_busqueda=rutas, archivos=movidos, compilacion=resultado)
+    guardar_informe(nombre, informe)
+    return dict(name=nombre, config=project_manager.get_config(nombre), informe=informe)
+
+
+@app.get('/api/projects/{name}/informe')
+async def informe_de_carga(name: str):
+    """El informe de la carga o de la migración, guardado junto al historial."""
+    ruta = project_manager.store(name).home / 'informe-carga.json'
+    if not ruta.is_file():
+        raise FileNotFoundError('Este proyecto no tiene informe de carga')
+    return json.loads(ruta.read_text())
+
+
+@app.post('/api/cargar/zip')
+async def cargar_zip(file: UploadFile = File(...)):
+    """Un ZIP del navegador a la zona de espera (PRD 24). No se crea ningún
+    proyecto: solo llega, se valida y se analiza."""
+    datos = await file.read()
+    return await asyncio.to_thread(cargar.descomprimir_zip, datos, PROJECTS_DIR)
+
+
+@app.post('/api/cargar/{token}/archivo')
+async def cargar_archivo(token: str, file: UploadFile = File(...), ruta: str = ''):
+    """Un archivo de una carpeta del navegador, uno por petición como en el árbol."""
+    return await asyncio.to_thread(cargar.agregar_archivo, token, PROJECTS_DIR, ruta, await file.read())
+
+
+@app.post('/api/cargar/iniciar')
+async def cargar_iniciar():
+    """Zona de espera nueva para una carpeta del navegador (PRD 24)."""
+    return await asyncio.to_thread(cargar.iniciar, PROJECTS_DIR)
+
+
+@app.post('/api/cargar/{token}/analizar')
+async def cargar_analizar(token: str, origen: str = 'carpeta del navegador', desdoblada: str = 'false'):
+    return await asyncio.to_thread(cargar.analisis, PROJECTS_DIR, token, origen, desdoblada == 'true')
+
+
+@app.delete('/api/cargar/{token}')
+async def cargar_descartar(token: str):
+    carpeta = cargar.zona(PROJECTS_DIR) / token
+    if carpeta.is_dir():
+        shutil.rmtree(carpeta, ignore_errors=True)
+    return dict(ok=True)
+
+
+@app.post('/api/projects/{name}/cargar')
+async def confirmar_carga(name: str, data: dict):
+    """Confirma la carga de la zona de espera: crea el proyecto, compila una vez
+    y devuelve el informe. Los parámetros (principal, motor, rutas) vienen del
+    diálogo, ya elegidos o propuestos."""
+    token = str(data.get('token', ''))
+    principal = str(data.get('main_file') or '')
+    motor = str(data.get('engine') or 'pdflatex')
+    rutas = data.get('search_paths') or []
+    if not token or not principal:
+        raise ValueError('Falta el origen de la zona de espera o el archivo principal')
+    return await asyncio.to_thread(cargar_y_compilar, name, token, principal, motor, rutas)
+
+
+def _datos_de_ordenar(data: dict) -> tuple:
+    return (data.get('perfil') or None,
+            [str(c) for c in (data.get('incluir_sin_uso') or [])],
+            str(data.get('main_file') or ''))
+
+
+@app.post('/api/projects/{name}/ordenar/vista')
+async def ordenar_vista(name: str, data: dict):
+    """El plan en seco sobre un proyecto ya cargado (RF-E8-08): nada se crea ni
+    se modifica. La carpeta vinculada, si la hay, solo se lee."""
+    perfil, incluir, principal = _datos_de_ordenar(data)
+    efectiva = project_manager._effective_dir(name)
+    if not principal:
+        principal = project_manager.get_config(name)['main_file']
+    engine = project_manager.get_config(name)['engine']
+    return await asyncio.to_thread(ordenar.vista, efectiva, principal, perfil, incluir)
+
+
+@app.post('/api/projects/{name}/ordenar')
+async def ordenar_proyecto(name: str, data: dict):
+    """Migra un proyecto ya cargado a la convención: nace «<nombre>-ordenado»
+    (o el nombre pedido) y la fuente queda intacta (D2). La compuerta D3 decide
+    si se entrega; sin coincidencia responde 409 con el informe."""
+    perfil, incluir, principal = _datos_de_ordenar(data)
+    efectiva = project_manager._effective_dir(name)
+    config = project_manager.get_config(name)
+    if not principal:
+        principal = config['main_file']
+    engine = str(data.get('engine') or config['engine'])
+    nuevo = str(data.get('nombre') or (name + '-ordenado'))
+    plan = await asyncio.to_thread(ordenar.vista, efectiva, principal, perfil, incluir)
+    informe_extra = dict(tipo='migración', origen=name, perfil=plan['perfil'],
+                         movimientos=len(plan['movimientos']), reescrituras=len(plan['reescrituras']),
+                         no_resueltas=plan['no_resueltas'], colisiones=plan['colisiones'])
+    try:
+        rutas_origen = project_manager.search_paths(name)
+        verificacion = await asyncio.to_thread(ordenar.aplicar_y_verificar, nuevo, plan,
+                                               project_manager, efectiva, principal, engine, rutas_origen)
+    except ordenar.VerificacionError as error:
+        raise HTTPException(409, detail=dict(**informe_extra, **error.informe)) from error
+    informe = dict(**informe_extra, archivo_principal=plan['principal_nuevo'],
+                   motor=engine, rutas_busqueda=plan['rutas_busqueda'], **verificacion)
+    await asyncio.to_thread(guardar_informe, nuevo, informe)
+    return dict(name=nuevo, informe=informe)
+
+
+@app.post('/api/cargar/{token}/ordenar/vista')
+async def ordenar_vista_zona(token: str, data: dict):
+    """El plan en seco sobre lo que espera en la zona (el tercer camino del
+    diálogo): nada se crea hasta confirmar (RF-E8-08)."""
+    perfil, incluir, principal = _datos_de_ordenar(data)
+    carpeta = cargar.zona(PROJECTS_DIR) / token
+    if not carpeta.is_dir():
+        raise FileNotFoundError('La zona de espera ya no existe: vuelve a empezar')
+    if not principal:
+        raise ValueError('Falta el archivo principal')
+    return await asyncio.to_thread(ordenar.vista, carpeta, principal, perfil, incluir)
+
+
+@app.post('/api/cargar/{token}/ordenar')
+async def ordenar_zona(token: str, data: dict):
+    """Migra lo de la zona de espera a un proyecto nuevo. La compuerta D3
+    compila el original en una copia temporal; sin coincidencia responde 409
+    con el informe y la zona queda intacta para «Cargar sin ordenar»."""
+    perfil, incluir, principal = _datos_de_ordenar(data)
+    motor = str(data.get('engine') or 'pdflatex')
+    nuevo = str(data.get('nombre') or '')
+    carpeta = cargar.zona(PROJECTS_DIR) / token
+    if not carpeta.is_dir():
+        raise FileNotFoundError('La zona de espera ya no existe: vuelve a empezar')
+    if not principal or not nuevo:
+        raise ValueError('Faltan el archivo principal o el nombre del proyecto')
+    plan = await asyncio.to_thread(ordenar.vista, carpeta, principal, perfil, incluir)
+    informe_extra = dict(tipo='migración', origen='zona de espera', perfil=plan['perfil'],
+                         movimientos=len(plan['movimientos']), reescrituras=len(plan['reescrituras']),
+                         no_resueltas=plan['no_resueltas'], colisiones=plan['colisiones'])
+    try:
+        verificacion = await asyncio.to_thread(ordenar.aplicar_y_verificar, nuevo, plan,
+                                               project_manager, carpeta, principal, motor)
+    except ordenar.VerificacionError as error:
+        raise HTTPException(409, detail=dict(**informe_extra, **error.informe)) from error
+    informe = dict(**informe_extra, archivo_principal=plan['principal_nuevo'],
+                   motor=motor, rutas_busqueda=plan['rutas_busqueda'], **verificacion)
+    await asyncio.to_thread(guardar_informe, nuevo, informe)
+    shutil.rmtree(carpeta, ignore_errors=True)
+    return dict(name=nuevo, informe=informe)
 
 
 @app.delete('/api/projects/{name}')

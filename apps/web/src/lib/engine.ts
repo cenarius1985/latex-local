@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
 import { errorDeSesion } from '@/lib/auth/cambiar-clave';
+import type { PlanOrden, InformeMigracion } from '@/lib/tipos-orden';
+
+export type { PlanOrden, InformeMigracion };
 
 /* Cliente del motor LaTeX. El motor vive en la red interna de Docker y solo
    acepta peticiones con el token de servicio (LATEX_ENGINE_TOKEN). Desde el
-   navegador jamás se lo alcanza: todo pasa por rutas /api de esta aplicación. */
+   navegador jamás se lo alcanza: todo pasa por rutas /api de esta aplicación.
+   Este módulo es de servidor: los componentes del navegador usan las rutas /api
+   de la web y los tipos compartidos viven en lib/tipos-orden (puro). */
 const BASE = (process.env.ENGINE_URL ?? 'http://127.0.0.1:8765').replace(/\/$/, '');
 
 function cabeceras(extra: Record<string, string> = {}): Record<string, string> {
@@ -13,7 +18,9 @@ function cabeceras(extra: Record<string, string> = {}): Record<string, string> {
 }
 
 export class EngineError extends Error {
-  constructor(public estado: number, mensaje: string) {
+  /** El cuerpo completo de la respuesta, para los errores que traen más que un
+      texto (por ejemplo, los candidatos a archivo principal de una vinculación). */
+  constructor(public estado: number, mensaje: string, public cuerpo?: unknown) {
     super(mensaje);
   }
 }
@@ -22,13 +29,15 @@ async function peticion<T>(ruta: string, init: RequestInit = {}): Promise<T> {
   const respuesta = await fetch(BASE + ruta, { ...init, headers: cabeceras((init.headers as Record<string, string>) ?? {}) });
   if (!respuesta.ok) {
     let detalle = `El motor respondió ${respuesta.status}`;
+    let cuerpo: unknown;
     try {
-      const cuerpo = await respuesta.json();
-      if (cuerpo?.detail) detalle = String(cuerpo.detail);
+      const datos = await respuesta.json();
+      cuerpo = datos;
+      if (datos?.detail) detalle = typeof datos.detail === 'string' ? datos.detail : JSON.stringify(datos.detail);
     } catch {
       /* respuesta sin JSON */
     }
-    throw new EngineError(respuesta.status, detalle);
+    throw new EngineError(respuesta.status, detalle, cuerpo);
   }
   return (await respuesta.json()) as T;
 }
@@ -55,8 +64,20 @@ export const engine = {
   listarProyectos: () => peticion<ProyectoMotor[]>('/api/projects'),
   crearProyecto: (nombre: string, plantilla: string) =>
     peticion<ProyectoMotor>('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nombre, template: plantilla }) }),
-  vincularCarpeta: (ruta: string) =>
-    peticion<{ name: string; config: unknown }>('/api/projects/from-path', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: ruta }) }),
+  vincularCarpeta: (ruta: string, mainFile = '', motor = '') =>
+    peticion<{ name: string; config: unknown; candidatos?: string[]; informe?: unknown }>('/api/projects/from-path', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: ruta, main_file: mainFile || undefined, engine: motor || undefined }) }),
+  copiarCarpeta: (ruta: string, nombre: string, mainFile = '', motor = '') =>
+    peticion<{ name: string; config: unknown; informe?: unknown }>('/api/projects/from-path', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: ruta, copiar: true, nombre, main_file: mainFile || undefined, engine: motor || undefined }) }),
+  confirmarCarga: (nombre: string, token: string, mainFile: string, motor: string, rutas: string[]) =>
+    peticion<{ name: string; config: unknown; informe: Record<string, unknown> }>(`/api/projects/${encodeURIComponent(nombre)}/cargar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, main_file: mainFile, engine: motor, search_paths: rutas }) }),
+  vistaOrdenZona: (token: string, mainFile: string, incluir: string[], perfil?: object) =>
+    peticion<PlanOrden>(`/api/cargar/${encodeURIComponent(token)}/ordenar/vista`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ main_file: mainFile, incluir_sin_uso: incluir, perfil: perfil ?? undefined }) }),
+  ordenarZona: (token: string, mainFile: string, nombre: string, motor: string, incluir: string[], perfil?: object) =>
+    peticion<{ name: string; informe: InformeMigracion }>(`/api/cargar/${encodeURIComponent(token)}/ordenar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ main_file: mainFile, nombre, engine: motor, incluir_sin_uso: incluir, perfil: perfil ?? undefined }) }),
+  vistaOrdenProyecto: (nombre: string, incluir: string[], perfil?: object) =>
+    peticion<PlanOrden>(`/api/projects/${encodeURIComponent(nombre)}/ordenar/vista`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ incluir_sin_uso: incluir, perfil: perfil ?? undefined }) }),
+  ordenarProyecto: (nombre: string, incluir: string[], nuevoNombre = '', perfil?: object) =>
+    peticion<{ name: string; informe: InformeMigracion }>(`/api/projects/${encodeURIComponent(nombre)}/ordenar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ incluir_sin_uso: incluir, nombre: nuevoNombre || undefined, perfil: perfil ?? undefined }) }),
   archivarProyecto: (nombre: string) => peticion<{ ok: boolean }>(`/api/projects/${nombre}`, { method: 'DELETE' }),
   configuracion: (nombre: string) => peticion<Record<string, unknown>>(`/api/projects/${nombre}/config`),
   guardarConfiguracion: (nombre: string, datos: Record<string, unknown>) =>
@@ -105,7 +126,15 @@ export function engineFetch(ruta: string, init: RequestInit = {}): Promise<Respo
    Los errores de sesión (sin sesión, o con la clave inicial sin cambiar) se
    traducen aquí para todas las rutas. */
 export function errorEngine(error: unknown): NextResponse {
-  if (error instanceof EngineError) return NextResponse.json({ detail: error.message }, { status: error.estado });
+  if (error instanceof EngineError) {
+    const extra = error.cuerpo && typeof error.cuerpo === 'object' ? (error.cuerpo as Record<string, unknown>) : {};
+    const relay: Record<string, unknown> = { detail: error.message };
+    // El 409 de varios candidatos trae la lista para que el diálogo la muestre;
+    // el 409 de la compuerta de migración trae el informe con el porqué.
+    if (Array.isArray(extra.candidatos)) relay.candidatos = extra.candidatos;
+    if (extra.detail && typeof extra.detail === 'object') relay.informe = extra.detail;
+    return NextResponse.json(relay, { status: error.estado });
+  }
   const sesion = errorDeSesion(error);
   if (sesion) return NextResponse.json({ detail: sesion.mensaje }, { status: sesion.estado });
   const mensaje = error instanceof Error ? error.message : 'Error inesperado';
