@@ -12,11 +12,15 @@ cercanos ya resueltos. El .bib original nunca se modifica: la reparación se
 escribe en `referencias-corregidas.bib` vía SafeStore.
 """
 import asyncio
+import hashlib
+import json
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 
+from safety import atomic_write
 from bib_compare import parsear_bib, valor_campo, doi_limpio, comparar
 from doi_lookup import fetch_bibtex, LookupError
 
@@ -82,7 +86,7 @@ def _arxiv_de(cuerpo):
     return m.group(1) if m else None
 
 
-async def validar_proyecto(store, main_file, limite=60, decisiones=None):
+async def validar_proyecto(store, main_file, limite=60, decisiones=None, previo=None):
     """Valida todas las entradas .bib del proyecto contra Crossref/DataCite.
 
     `decisiones` opcional: dict clave → 'aceptar' con la adjudicación del
@@ -107,6 +111,16 @@ async def validar_proyecto(store, main_file, limite=60, decisiones=None):
     if not entradas:
         raise ValidationError("Los .bib del proyecto no tienen entradas que validar.")
 
+    # Reanudación (R-19/PRD 24): el informe anterior se guarda junto al historial;
+    # si los .bib no cambiaron, las entradas ya OK no gastan el límite de la
+    # corrida y el presupuesto avanza hacia las que faltan.
+    revision_bibs = sorted(ruta + ":" + hashlib.sha256(texto.encode()).hexdigest()[:16]
+                           for ruta, texto in textos)
+    prev_estados = {}
+    if previo and previo.get("revision_bibs") == revision_bibs:
+        prev_estados = {fila["clave"]: fila for fila in previo.get("entradas", [])
+                        if fila.get("estado") == "OK"}
+
     transporte = httpx.AsyncHTTPTransport(retries=1)
     async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8), transport=transporte) as client:
         reporte = []
@@ -129,6 +143,14 @@ async def validar_proyecto(store, main_file, limite=60, decisiones=None):
                 continue
             if doi:
                 dups[doi] = e["clave"]
+            previa_ok = prev_estados.get(e["clave"])
+            if previa_ok and previa_ok.get("doi") == doi:
+                # Ya verificada contra la autoridad en la corrida anterior y el
+                # DOI no cambió: se conserva sin gastar el límite de esta corrida.
+                fila["estado"] = "OK"
+                fila["motivo"] = "verificada en una corrida anterior (DOI sin cambios)"
+                reporte.append(fila)
+                continue
             procesadas += 1
 
             if not doi:
@@ -185,9 +207,15 @@ async def validar_proyecto(store, main_file, limite=60, decisiones=None):
     for fila in reporte:
         resumen[fila["estado"]] = resumen.get(fila["estado"], 0) + 1
     corregido = generar_corregido(reporte, decisiones)
-    return {"resumen": resumen, "total": len(entradas), "validadas": procesadas,
-            "entradas": reporte, "borde": pendientes_borde,
-            "corregido_bib": corregido}
+    informe = {"resumen": resumen, "total": len(entradas), "validadas": procesadas,
+               "entradas": reporte, "borde": pendientes_borde,
+               "corregido_bib": corregido, "revision_bibs": revision_bibs,
+               "generado_en": datetime.now(timezone.utc).isoformat()}
+    # El informe se guarda en el proyecto: sobrevive a cerrar el navegador o
+    # cambiar de proyecto, y la próxima corrida reanuda desde aquí.
+    atomic_write(store.home / "validacion-doi.json",
+                 json.dumps(informe, ensure_ascii=False).encode())
+    return informe
 
 
 def generar_corregido(reporte, decisiones=None):

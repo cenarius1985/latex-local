@@ -289,16 +289,35 @@ async def plantillas_compilar_preview(identificador: str):
 async def validar_doi(name: str, data: dict):
     """Valida las referencias .bib del proyecto contra Crossref/DataCite.
     `decisiones` opcional: {clave: 'aceptar'|'rechazar'} para los casos de
-    borde que el árbitro (el modelo que el usuario elija) ya resolvió."""
+    borde que el árbitro (el modelo que el usuario elija) ya resolvió.
+    El informe se guarda en el proyecto y la corrida reanuda: las entradas ya
+    OK no vuelven a gastar el límite (R-19/PRD 24)."""
     store = project_manager.store(name)
     limite = data.get('limite', 60)
     if not isinstance(limite, int) or not 1 <= limite <= 300:
         limite = 60
+    previo_path = store.home / "validacion-doi.json"
+    previo = None
+    if previo_path.is_file():
+        try:
+            previo = json.loads(previo_path.read_text())
+        except (json.JSONDecodeError, OSError):
+            previo = None
     # validar_proyecto es async (usa httpx AsyncClient): se espera en el bucle,
     # no en un hilo (un to_thread devolvería la corrutina sin ejecutarla).
     return await doi_validate.validar_proyecto(store,
                                                project_manager.get_config(name)['main_file'],
-                                               limite, data.get('decisiones'))
+                                               limite, data.get('decisiones'), previo)
+
+
+@app.get('/api/projects/{name}/validar/doi')
+async def validar_doi_guardado(name: str):
+    """El último informe de validación guardado (sobrevive a cerrar el
+    navegador o cambiar de proyecto)."""
+    ruta = project_manager.store(name).home / "validacion-doi.json"
+    if not ruta.is_file():
+        raise FileNotFoundError('Este proyecto todavía no tiene una validación guardada')
+    return json.loads(ruta.read_text())
 
 
 @app.post('/api/projects/{name}/validar/corregido')

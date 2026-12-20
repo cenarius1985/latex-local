@@ -187,13 +187,20 @@ export default function Referencias(props: { nombre: string }) {
 
   useEffect(() => {
     let cancelado = false;
-    // Las entradas existentes se toman al abrir (RF: las del .bib del proyecto)
-    // y la validación determinística corre de inmediato: no necesita el modelo
-    // de IA (el árbitro solo participa después, y solo en casos de borde).
+    // Las entradas existentes se toman al abrir (las del .bib del proyecto); el
+    // último informe guardado aparece de inmediato y la validación
+    // determinística corre sola, reanudando: sin modelo de IA (el árbitro solo
+    // participa después, y solo en casos de borde).
     (async () => {
-      const datos = await cargar();
-      if (cancelado || !datos?.bibs.length) return;
-      await validarDoi();
+      const [datos, previo] = await Promise.all([
+        cargar(),
+        api<{ resumen: Record<string, number>; entradas: EntradaValidacion[]; borde: InformeValidacion["borde"]; total: number; validadas: number }>(
+          `/api/validar/${proyectoCod}`, { method: 'GET' }
+        ).catch(() => null),
+      ]);
+      if (cancelado) return;
+      if (previo?.entradas?.length) setValidacion(previo as InformeValidacion);
+      if (datos?.bibs.length) await validarDoi();
     })();
     return () => {
       cancelado = true;

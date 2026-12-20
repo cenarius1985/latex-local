@@ -25,6 +25,21 @@ function uuid(valor: unknown): string | null {
     : null;
 }
 
+export async function GET(request: Request, contexto: Contexto) {
+  // El último informe guardado en el proyecto: la página lo muestra al abrir y
+  // la siguiente corrida reanuda desde ahí (PRD 00-24, R-19).
+  try {
+    await exigirSesion();
+    const { proyecto: nombre } = await contexto.params;
+    const respuesta = await engineFetch(`/api/projects/${encodeURIComponent(decodeURIComponent(nombre))}/validar/doi`);
+    const datos = await respuesta.json();
+    if (!respuesta.ok) return NextResponse.json(datos, { status: respuesta.status });
+    return NextResponse.json(datos);
+  } catch (error) {
+    return errorEngine(error);
+  }
+}
+
 export async function POST(request: Request, contexto: Contexto) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
