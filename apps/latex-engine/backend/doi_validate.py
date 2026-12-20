@@ -108,7 +108,7 @@ async def validar_proyecto(store, main_file, limite=60, decisiones=None):
         raise ValidationError("Los .bib del proyecto no tienen entradas que validar.")
 
     transporte = httpx.AsyncHTTPTransport(retries=1)
-    async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8), transport=transport) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8), transport=transporte) as client:
         reporte = []
         dups = {}
         pendientes_borde = []
@@ -147,7 +147,9 @@ async def validar_proyecto(store, main_file, limite=60, decisiones=None):
                 reporte.append(fila)
                 continue
             try:
-                bibtex_autoridad = await fetch_bibtex(doi)
+                # fetch_bibtex devuelve {bibtex, source, source_url, ...}: el
+                # comparador y el informe usan el TEXTO BibTeX del registro.
+                bibtex_autoridad = (await asyncio.to_thread(fetch_bibtex, doi))["bibtex"]
             except LookupError as error:
                 fila["estado"] = "BROKEN" if error.status in (404, 400) else "ERROR"
                 fila["motivo"] = str(error)

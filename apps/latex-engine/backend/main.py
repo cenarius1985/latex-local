@@ -294,9 +294,11 @@ async def validar_doi(name: str, data: dict):
     limite = data.get('limite', 60)
     if not isinstance(limite, int) or not 1 <= limite <= 300:
         limite = 60
-    return await asyncio.to_thread(doi_validate.validar_proyecto, store,
-                                   project_manager.get_config(name)['main_file'],
-                                   limite, data.get('decisiones'))
+    # validar_proyecto es async (usa httpx AsyncClient): se espera en el bucle,
+    # no en un hilo (un to_thread devolvería la corrutina sin ejecutarla).
+    return await doi_validate.validar_proyecto(store,
+                                               project_manager.get_config(name)['main_file'],
+                                               limite, data.get('decisiones'))
 
 
 @app.post('/api/projects/{name}/validar/corregido')

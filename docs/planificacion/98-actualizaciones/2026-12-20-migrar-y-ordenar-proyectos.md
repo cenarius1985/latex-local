@@ -44,6 +44,10 @@ El template alterna `body.dark` con su icono luna/sol, pero el editor y las hoja
 
 El proyecto **`paper-mri-us-en-ordenado`** quedó creado en tu instalación con la copia ordenada y verificada (41 páginas). Revísalo y compáralo con el original desde Historial; si prefieres solo el original, archívalo con el botón 🗃 — el original no se toca.
 
+## Reparación del validador DOI (reportada por el usuario)
+
+Al abrir Referencias en el proyecto ordenado, el usuario vio 0 referencias y un par de TypeError al validar. Diagnóstico sobre el motor real: la inspección sí veía las 249 entradas de `referencias.bib`; el validador tenía **cuatro defectos latentes en cadena** (la función nunca se había corrido de punta a punta): la ruta lo envolvía con `asyncio.to_thread` siendo async (devolvía la corrutina sin ejecutarla — los TypeError reportados), un `transport=transport` que no existe (la variable se llama `transporte`), un `await` sobre `fetch_bibtex` que es síncrona (va en hilo), y el dict `{bibtex, source, ...}` pasado donde se espera el texto BibTeX. Corregidos los cuatro, la página ahora toma las entradas existentes al abrir (sección «Tu bibliografía» con las 249 claves y su estado), **valida de inmediato con el proceso determinístico sin modelo de IA** (el árbitro solo queda para casos de borde, y sin consultarlo no rompe nada) y el informe real dio OK 58 · ERROR 21 (tope del semáforo de búsquedas simultáneas; se reintentan) · MISMATCH 1 · SIN_VALIDAR 169.
+
 ## Próximos pasos
 
 1. Tu revisión de `paper-mri-us-en-ordenado` y la aprobación final del [PRD 24](../00-arquitectura/24-prd-cargar-y-ordenar-proyectos-existentes.md) (queda 🔍 en revisión).

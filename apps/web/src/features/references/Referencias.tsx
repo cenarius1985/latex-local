@@ -23,6 +23,9 @@ interface Modelo {
   catalog: Referencia[];
   bibs: Array<{ path: string; count: number; revision: string }>;
   style: string;
+  /** Claves de todas las entradas del proyecto (las que existen aunque el
+      catálogo esté vacío): la página las muestra al abrir. */
+  keys: string[];
 }
 
 interface ResultadoDoi {
@@ -175,13 +178,26 @@ export default function Referencias(props: { nombre: string }) {
       const datos = await api<Modelo>(`/api/motor/projects/${proyectoCod}/references`);
       setModelo(datos);
       if (datos.bibs.length) setDestino((prev) => prev || datos.bibs[0].path);
+      return datos;
     } catch (error) {
       setAviso({ texto: error instanceof Error ? error.message : 'No se pudieron cargar las referencias', tipo: 'error' });
+      return null;
     }
   }
 
   useEffect(() => {
-    cargar();
+    let cancelado = false;
+    // Las entradas existentes se toman al abrir (RF: las del .bib del proyecto)
+    // y la validación determinística corre de inmediato: no necesita el modelo
+    // de IA (el árbitro solo participa después, y solo en casos de borde).
+    (async () => {
+      const datos = await cargar();
+      if (cancelado || !datos?.bibs.length) return;
+      await validarDoi();
+    })();
+    return () => {
+      cancelado = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nombre]);
 
@@ -280,7 +296,9 @@ export default function Referencias(props: { nombre: string }) {
         <div>
           <h1 className="text-3xl font-bold text-navy-700 dark:text-white">Referencias de {nombre}</h1>
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            {modelo ? `${modelo.catalog.length} referencias en el catálogo local · ${faltantes} faltan en tu bibliografía.` : 'Cargando…'}
+            {modelo
+              ? `${modelo.catalog.length} referencias en el catálogo local · ${faltantes} faltan en tu bibliografía · ${modelo.bibs.reduce((n, b) => n + b.count, 0)} entradas en ${modelo.bibs.map((b) => b.path).join(', ') || '—'}.`
+              : 'Cargando…'}
           </p>
         </div>
         <Link href={`/proyectos/${proyectoCod}/editor`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white">
@@ -303,6 +321,37 @@ export default function Referencias(props: { nombre: string }) {
             Crear referencias.bib
           </button>
         </div>
+      ) : null}
+
+      {/* Las entradas que el proyecto ya tiene: se ven al abrir, sin esperar el catálogo. */}
+      {modelo && modelo.bibs.length > 0 ? (
+        <details className="mb-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
+          <summary className="cursor-pointer text-sm font-bold text-navy-700 dark:text-white">
+            Tu bibliografía: {modelo.bibs.reduce((n, b) => n + b.count, 0)} entradas en {modelo.bibs.map((b) => b.path).join(', ')}
+          </summary>
+          <ul className="mt-3 flex max-h-64 flex-wrap gap-1.5 overflow-y-auto text-xs">
+            {modelo.keys.map((k) => {
+              const estado = validacion?.entradas.find((e) => e.clave === k)?.estado;
+              const color =
+                estado === 'OK'
+                  ? 'bg-brand-50 text-brand-600 dark:bg-navy-800 dark:text-brand-100'
+                  : estado === 'MISMATCH' || estado === 'BROKEN'
+                    ? 'bg-error-100 text-error-600 dark:bg-navy-800 dark:text-red-300'
+                    : estado === 'WARN'
+                      ? 'bg-orange-100 text-orange-600 dark:bg-navy-800 dark:text-orange-300'
+                      : 'bg-gray-100 text-gray-600 dark:bg-navy-800 dark:text-white/60';
+              return (
+                <li key={k} className={`rounded-lg px-2 py-0.5 font-mono ${color}`} title={estado ? `Validación: ${estado}` : 'Sin validar todavía'}>
+                  {k}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2 text-xs text-gray-500 dark:text-white/50">
+            La validación determinística corre sola al abrir esta página (sin modelo de IA); los casos de borde dudosos
+            quedan pendientes del árbitro solo si lo consultas.
+          </p>
+        </details>
       ) : null}
 
       {/* Validación DOI→BibTeX (incorpora validacion-doi2bib, por API) */}
