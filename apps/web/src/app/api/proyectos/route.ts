@@ -98,8 +98,11 @@ export async function POST(request: Request) {
       motorRegistro = String(config.engine ?? motorRegistro);
       if (copia.informe) informeDeAccion = { informe: copia.informe };
     } else if (accion === 'registrar') {
-      // Un proyecto creado por importación ZIP directa al motor.
+      // Un proyecto creado por importación ZIP directa al motor o por una
+      // migración hecha vía el motor: se registra con su principal y motor.
       resultado = { nombre: String(cuerpo.nombre ?? '') };
+      if (cuerpo.archivo_principal) principal = String(cuerpo.archivo_principal);
+      if (cuerpo.motor) motorRegistro = String(cuerpo.motor);;
     } else {
       return NextResponse.json({ detail: 'Acción desconocida' }, { status: 400 });
     }

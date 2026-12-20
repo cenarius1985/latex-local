@@ -228,6 +228,11 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
     try {
       const nombre = nombreCarga.trim() || 'proyecto-ordenado';
       const respuesta = await api<{ name: string; informe: InformeCarga }>(`/api/motor/cargar/${encodeURIComponent(analisis.token)}/ordenar`, { method: 'POST', body: JSON.stringify({ main_file: principal, nombre, engine: motor, incluir_sin_uso: incluirSinUso, perfil: perfilTabla }) });
+      // La migración nace en el motor: se registra para asistente/tablero/git.
+      await api('/api/proyectos', { method: 'POST', body: JSON.stringify({
+        accion: 'registrar', nombre: respuesta.name,
+        archivo_principal: respuesta.informe.archivo_principal, motor: respuesta.informe.motor,
+      }) }).catch(() => undefined);
       setNombreResultado(respuesta.name);
       setResultado(respuesta.informe ?? {});
       setPaso('resultado');

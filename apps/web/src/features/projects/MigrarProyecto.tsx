@@ -59,6 +59,12 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
     try {
       const respuesta = await api<{ name: string; informe: InformeMigracion }>(`/api/motor/projects/${encodeURIComponent(nombre)}/ordenar`, { method: 'POST', body: JSON.stringify({ incluir_sin_uso: incluirSinUso, perfil: perfilTabla }) });
       setEntregado(respuesta);
+      // El ordenado nace en el motor: se registra en la base para que el
+      // asistente, el tablero y el Git lo encuentren.
+      await api('/api/proyectos', { method: 'POST', body: JSON.stringify({
+        accion: 'registrar', nombre: respuesta.name,
+        archivo_principal: respuesta.informe.archivo_principal, motor: respuesta.informe.motor,
+      }) }).catch(() => undefined);
     } catch (error_) {
       const fallo_ = error_ as Error & { informe?: InformeMigracion };
       if (fallo_.informe) {
