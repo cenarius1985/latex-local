@@ -37,6 +37,9 @@ jobs:
           context: .
           file: infra/docker/latex-engine.Dockerfile
           push: false
+          # Con el driver contenedor de buildx la imagen no queda en el daemon
+          # local: sin `load: true`, el docker run de abajo no la encuentra.
+          load: true
           tags: latex-local/engine:ci
           cache-from: type=gha
           cache-to: type=gha,mode=min
