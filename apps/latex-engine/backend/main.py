@@ -634,6 +634,25 @@ async def delete_project(name: str):
     return {'ok': True}
 
 
+@app.get('/api/projects/archivados')
+async def list_archived():
+    """Los proyectos archivados: la aplicación los lista para poder
+    restaurarlos (archivar no borra nada)."""
+    return await asyncio.to_thread(project_manager.listar_archivados)
+
+
+@app.post('/api/projects/archivados/restaurar')
+async def restore_archived(data: dict):
+    nombre = await asyncio.to_thread(project_manager.desarchivar, str(data.get('carpeta') or ''))
+    return {'name': nombre}
+
+
+@app.post('/api/projects/{name}/renombrar')
+async def rename_project(name: str, data: dict):
+    nuevo = await asyncio.to_thread(project_manager.renombrar_proyecto, name, str(data.get('nuevo') or ''))
+    return {'name': nuevo}
+
+
 @app.get('/api/projects/{name}/config')
 async def config(name: str):
     root = project_manager._effective_dir(name)

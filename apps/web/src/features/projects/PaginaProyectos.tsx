@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { MdAdd, MdOutlineDescription } from 'react-icons/md';
 import { api } from '@/lib/client/api';
-import { avisoError, confirmarAccion } from '@/lib/client/avisos';
+import { avisoError, avisoExito, confirmarAccion, pedirTexto } from '@/lib/client/avisos';
 import { textoSinMiniatura, urlMiniatura } from '@/lib/client/proyectos';
 import CargarProyecto from './CargarProyecto';
 import MigrarProyecto from './MigrarProyecto';
@@ -90,6 +90,31 @@ export default function PaginaProyectos() {
     }
   }
 
+  async function renombrar(nombre: string) {
+    const nuevo = await pedirTexto(
+      'Cambiar nombre del proyecto',
+      `Nombre nuevo para «${nombre}». El historial y las conversaciones se conservan.`,
+      nombre,
+      'Renombrar',
+      (valor) => {
+        if (valor === nombre) return 'Ese es el nombre actual.';
+        if (!/^[\p{L}\p{N}_ -]+$/u.test(valor)) return 'Usa letras, números, espacios, guiones o guiones bajos (sin puntos ni barras).';
+        return '';
+      }
+    );
+    if (!nuevo) return;
+    setOcupado(true);
+    try {
+      await api('/api/proyectos/' + encodeURIComponent(nombre), { method: 'PATCH', body: JSON.stringify({ nuevo }) });
+      avisoExito('Proyecto renombrado', `«${nombre}» ahora se llama «${nuevo}».`);
+      await cargar();
+    } catch (error_) {
+      avisoError('No se pudo renombrar', error_ instanceof Error ? error_.message : 'Error inesperado');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   return (
     <div className="mt-3">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -155,6 +180,14 @@ export default function PaginaProyectos() {
                   className="rounded-xl border border-gray-300 px-3 py-2.5 text-sm text-gray-600 transition hover:bg-gray-100 dark:border-white/20 dark:text-white/70 dark:hover:bg-white/10"
                 >
                   ⇄
+                </button>
+                <button
+                  onClick={() => renombrar(p.nombre)}
+                  disabled={ocupado}
+                  title="Cambiar nombre del proyecto"
+                  className="rounded-xl border border-gray-300 px-3 py-2.5 text-sm text-gray-600 transition hover:bg-gray-100 dark:border-white/20 dark:text-white/70 dark:hover:bg-white/10"
+                >
+                  ✏️
                 </button>
                 <button
                   onClick={() => archivar(p.nombre)}

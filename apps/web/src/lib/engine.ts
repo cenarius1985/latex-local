@@ -79,6 +79,14 @@ export const engine = {
   ordenarProyecto: (nombre: string, incluir: string[], nuevoNombre = '', perfil?: object) =>
     peticion<{ name: string; informe: InformeMigracion }>(`/api/projects/${encodeURIComponent(nombre)}/ordenar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ incluir_sin_uso: incluir, nombre: nuevoNombre || undefined, perfil: perfil ?? undefined }) }),
   archivarProyecto: (nombre: string) => peticion<{ ok: boolean }>(`/api/projects/${nombre}`, { method: 'DELETE' }),
+  /** Un proyecto archivado conserva su carpeta en .archived/ con el nombre
+      original (el motor le quita el sufijo -XXXXXXXX del archivado). */
+  listarArchivados: () =>
+    peticion<Array<{ carpeta: string; nombre: string; linked: boolean; archivo_principal: string; motor: string; pdf: number | null }>>('/api/projects/archivados'),
+  desarchivar: (carpeta: string) =>
+    peticion<{ name: string }>('/api/projects/archivados/restaurar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ carpeta }) }),
+  renombrarProyecto: (nombre: string, nuevo: string) =>
+    peticion<{ name: string }>(`/api/projects/${encodeURIComponent(nombre)}/renombrar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nuevo }) }),
   configuracion: (nombre: string) => peticion<Record<string, unknown>>(`/api/projects/${nombre}/config`),
   guardarConfiguracion: (nombre: string, datos: Record<string, unknown>) =>
     peticion<{ ok: boolean }>(`/api/projects/${nombre}/config`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) }),

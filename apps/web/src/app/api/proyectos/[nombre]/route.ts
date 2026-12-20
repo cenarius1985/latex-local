@@ -22,3 +22,42 @@ export async function DELETE(request: Request, contexto: { params: Promise<{ nom
     return errorEngine(error);
   }
 }
+
+/* Renombrar un proyecto: el motor mueve la carpeta dentro del registro (el
+   historial viaja con ella; en una carpeta vinculada solo cambia la tarjeta)
+   y aquí se actualiza el registro de la base. Las demás tablas (tablero, IA,
+   git) apuntan al proyecto por id, así que su historia sigue intacta. */
+export async function PATCH(request: Request, contexto: { params: Promise<{ nombre: string }> }) {
+  if (!(await csrfValido(request))) {
+    return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
+  }
+  try {
+    await exigirSesion();
+    const { nombre } = await contexto.params;
+    const cuerpo = await request.json();
+    const nuevo = String(cuerpo.nuevo ?? '');
+    const viejo = decodeURIComponent(nombre);
+    // Un proyecto archivado conserva su fila (con su carpeta): si se pide su
+    // nombre, la actualización chocaría con el UNIQUE de carpeta. Se avisa
+    // antes de mover nada, con la salida clara para el usuario.
+    if (nuevo && nuevo !== viejo) {
+      const ocupado = await db`
+        SELECT 1 FROM proyectos WHERE carpeta = ${nuevo} LIMIT 1
+      `;
+      if (ocupado.length) {
+        return NextResponse.json(
+          { detail: 'Ese nombre lo usa un proyecto archivado: restáuralo primero desde Archivados o elige otro.' },
+          { status: 409 }
+        );
+      }
+    }
+    const renombrado = await engine.renombrarProyecto(viejo, nuevo);
+    await db`
+      UPDATE proyectos SET nombre = ${renombrado.name}, carpeta = ${renombrado.name}, actualizado_en = now()
+      WHERE carpeta = ${viejo} AND archivado_en IS NULL
+    `;
+    return NextResponse.json({ ok: true, nombre: renombrado.name });
+  } catch (error) {
+    return errorEngine(error);
+  }
+}

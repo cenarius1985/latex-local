@@ -1,5 +1,6 @@
-from safety import SafeStore, atomic_write, TEXT_EXTENSIONS, GENERATED
+from safety import ConflictError, SafeStore, atomic_write, TEXT_EXTENSIONS, GENERATED
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -187,6 +188,80 @@ class ProjectManager:
         folder.mkdir(exist_ok=True)
         import uuid
         shutil.move(str(self._project_dir(name)), str(folder / (name + '-' + uuid.uuid4().hex[:8])))
+
+    def renombrar_proyecto(self, viejo, nuevo):
+        """Renombra la carpeta del proyecto dentro del registro. El historial
+        (.latex-local/ dentro de la carpeta) viaja con ella; en un proyecto
+        vinculado solo se renombra el acceso (la tarjeta): la carpeta original
+        del usuario no se toca."""
+        origen = self._project_dir(viejo)
+        if not origen.is_dir():
+            raise FileNotFoundError(f'Proyecto no encontrado: {viejo}')
+        limpio = ''.join(c for c in nuevo if c.isalnum() or c in '_ -').strip()
+        if not limpio:
+            raise ValueError('Nombre de proyecto inválido')
+        if limpio == viejo:
+            return limpio
+        destino = self._project_dir(limpio)
+        if destino.exists():
+            raise ConflictError('Ya existe un proyecto con ese nombre')
+        shutil.move(str(origen), str(destino))
+        return limpio
+
+    @staticmethod
+    def _nombre_original_de_archivo(carpeta):
+        """El nombre que tenía el proyecto antes de archivarlo: el archivado
+        añade un sufijo -XXXXXXXX (8 hex) para no chocar con otro archivado."""
+        return re.sub(r'-[0-9a-f]{8}$', '', carpeta) or carpeta
+
+    def listar_archivados(self):
+        """Los proyectos archivados: las carpetas que el archivado conservó en
+        .archived/ (los documentos nunca se borran). Cada entrada trae su nombre
+        original, su configuración y la fecha del PDF que tenía compilado."""
+        carpeta = self.root / '.archived'
+        if not carpeta.is_dir():
+            return []
+        resultado = []
+        for d in sorted(carpeta.iterdir()):
+            if not d.is_dir() or d.name.startswith('.'):
+                continue
+            try:
+                config = json.loads((d / 'config.json').read_text())
+            except (OSError, ValueError):
+                config = {}
+            principal = str(config.get('main_file') or 'main.tex')
+            pdf = None
+            if '..' not in Path(principal).parts:
+                try:
+                    compilado = (d / principal).with_suffix('.pdf')
+                    pdf = int(compilado.stat().st_mtime) if compilado.is_file() else None
+                except OSError:
+                    pdf = None
+            resultado.append(dict(
+                carpeta=d.name,
+                nombre=self._nombre_original_de_archivo(d.name),
+                linked=bool(config.get('linked_path')),
+                archivo_principal=principal,
+                motor=config.get('engine') or 'pdflatex',
+                pdf=pdf,
+            ))
+        return resultado
+
+    def desarchivar(self, carpeta):
+        """Devuelve un proyecto archivado al registro con su nombre original.
+        Falla si ya existe otro proyecto con ese nombre: primero se renombra
+        al que ocupa el lugar."""
+        if not carpeta or carpeta in {'.', '..'} or '/' in carpeta or '\\' in carpeta or carpeta.startswith('.'):
+            raise ValueError('Carpeta archivada inválida')
+        origen = self.root / '.archived' / carpeta
+        if not origen.is_dir():
+            raise FileNotFoundError('No hay un proyecto archivado con ese nombre')
+        original = self._nombre_original_de_archivo(carpeta)
+        destino = self._project_dir(original)
+        if destino.exists():
+            raise ConflictError('Ya existe un proyecto con el nombre «' + original + '»: renómbralo primero')
+        shutil.move(str(origen), str(destino))
+        return original
 
     def get_config(self, name):
         path = self._project_dir(name) / 'config.json'

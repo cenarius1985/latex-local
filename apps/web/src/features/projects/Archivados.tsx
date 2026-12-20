@@ -1,0 +1,130 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { MdOutlineDescription } from 'react-icons/md';
+import { api } from '@/lib/client/api';
+import { avisoError, avisoExito, confirmarAccion } from '@/lib/client/avisos';
+
+interface Archivado {
+  carpeta: string;
+  nombre: string;
+  linked: boolean;
+  archivo_principal: string;
+  motor: string;
+  pdf: number | null;
+  archivado_en: string | null;
+}
+
+function fecha(iso: string | null): string {
+  if (!iso) return 'fecha desconocida';
+  const fecha_ = new Date(iso);
+  return Number.isNaN(fecha_.getTime())
+    ? 'fecha desconocida'
+    : fecha_.toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+/* Archivar conserva la carpeta del proyecto en .archived/ (los documentos
+   nunca se borran) y esta página es la ruta para recuperarlos: cada tarjeta
+   restaura el proyecto con su nombre original y su historial intacto. Si ya
+   existe otro proyecto con ese nombre, el motor lo explica y no mueve nada. */
+export default function Archivados() {
+  const [archivados, setArchivados] = useState<Archivado[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  async function cargar() {
+    try {
+      const respuesta = await api<{ archivados: Archivado[] }>('/api/proyectos/archivados');
+      setArchivados(respuesta.archivados);
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : 'No se pudieron cargar los archivados');
+    }
+  }
+
+  useEffect(() => {
+    cargar();
+  }, []);
+
+  async function restaurar(a: Archivado) {
+    const seguir = await confirmarAccion(
+      `¿Restaurar «${a.nombre}»?`,
+      'La carpeta vuelve al registro de proyectos con su historial. Si ya existe otro proyecto con ese nombre, no se mueve nada y te aviso.',
+      'Restaurar',
+      false
+    );
+    if (!seguir) return;
+    setOcupado(true);
+    try {
+      await api('/api/proyectos/archivados', {
+        method: 'POST',
+        body: JSON.stringify({ carpeta: a.carpeta, enlazada: a.linked, archivo_principal: a.archivo_principal, motor: a.motor }),
+      });
+      avisoExito('Proyecto restaurado', `«${a.nombre}» volvió a Mis proyectos.`);
+      await cargar();
+    } catch (error_) {
+      avisoError('No se pudo restaurar', error_ instanceof Error ? error_.message : 'Error inesperado');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="mt-3">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold text-navy-700 dark:text-white">Proyectos archivados</h1>
+        <Link
+          href="/proyectos"
+          className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-medium text-navy-700 transition hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
+        >
+          ← Mis proyectos
+        </Link>
+      </div>
+
+      <p className="mb-6 text-sm text-gray-600 dark:text-gray-400">
+        Archivar no borra nada: la carpeta queda conservada en el registro
+        (<code>.archived/</code>) con su historial. Desde aquí puedes devolver cualquier proyecto a «Mis proyectos».
+      </p>
+
+      {error ? <p className="mb-4 rounded-lg bg-error-100 px-4 py-3 text-sm text-error-600" role="alert">{error}</p> : null}
+
+      {archivados.length === 0 && !error ? (
+        <div className="rounded-2xl border border-dashed border-gray-300 p-16 text-center dark:border-white/20">
+          <p className="mb-2 text-lg font-medium text-navy-700 dark:text-white">No hay proyectos archivados</p>
+          <p className="text-sm text-gray-600 dark:text-gray-400">Cuando archives uno con 🗃 aparecerá aquí para poder recuperarlo.</p>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {archivados.map((a) => (
+          <div
+            key={a.carpeta}
+            className="flex flex-col rounded-2xl bg-white p-5 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none"
+          >
+            <div className="mb-3 flex items-start gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-500 dark:bg-white/10 dark:text-white/60">
+                <MdOutlineDescription className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="truncate text-lg font-bold text-navy-700 dark:text-white" title={a.nombre}>{a.nombre}</h3>
+                <p className="text-xs text-gray-600 dark:text-gray-400">
+                  archivado el {fecha(a.archivado_en)}
+                </p>
+                <p className="text-xs text-gray-600 dark:text-gray-400">
+                  {a.linked ? 'carpeta vinculada' : 'proyecto local'} · {a.archivo_principal} · {a.motor}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => restaurar(a)}
+              disabled={ocupado}
+              className="mt-auto rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
+            >
+              Restaurar
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -83,3 +83,5 @@ Registro continuo de lecciones. Cada entrada es una sola idea, con su título co
 
 49. **Una función async nunca va dentro de `asyncio.to_thread`**: el hilo la llama, obtiene la corrutina y la devuelve sin ejecutarla («'coroutine' object is not iterable» en el navegador). La ruta se espera directo en el bucle; el to_thread es para funciones síncronas de red o disco.
 50. **El código incorporado «por incorporar» se prueba de punta a punta en el primer uso real**: el validador DOI traía cuatro defectos latentes (async mal envuelto, nombre de variable equivocado, await sobre función síncrona y un dict donde se esperaba texto) que solo afloraron cuando el usuario lo corrió sobre su proyecto ordenado; la prueba con entradas sintéticas de un solo DOI no los cubría.
+
+51. **Un registro archivado sigue ocupando su nombre**: la fila con `archivado_en` conserva el UNIQUE de `carpeta`, así que renombrar un proyecto al nombre de un archivado rompía con 500; el chequeo preventivo (409 con «restáuralo primero») antes de mover nada evita el error y le da al usuario la salida clara.

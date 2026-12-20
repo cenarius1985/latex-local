@@ -6,6 +6,7 @@ import SidebarHorizon, { type Ruta } from '@/components/sidebar';
 import Navbar from '@/components/navbar';
 import Footer from '@/components/footer/Footer';
 import {
+  PiArchiveFill,
   PiBookOpenText,
   PiBooksFill,
   PiClockCounterClockwise,
@@ -38,6 +39,7 @@ export default function AreaProtegida({ children }: { children: ReactNode }) {
 
   const rutas: Ruta[] = [
     { name: 'Proyectos', layout: '', path: '/proyectos', icon: <PiBooksFill className="h-6 w-6" /> },
+    { name: 'Archivados', layout: '', path: '/proyectos/archivados', icon: <PiArchiveFill className="h-6 w-6" /> },
     { name: 'Plantillas', layout: '', path: '/plantillas', icon: <PiLayoutFill className="h-6 w-6" /> },
     { name: 'Ajustes', layout: '', path: '/ajustes', icon: <PiGearSixFill className="h-6 w-6" /> },
   ];
