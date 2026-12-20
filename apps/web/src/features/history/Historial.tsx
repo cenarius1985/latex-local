@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { compare } from '@latex-local/latex-logic';
 import { api } from '@/lib/client/api';
+import { avisoError, avisoExito, confirmarAccion } from '@/lib/client/avisos';
 
 interface Version {
   id: string;
@@ -32,6 +33,8 @@ export default function Historial(props: { nombre: string }) {
   const [diferencia, setDiferencia] = useState<Array<{ type: string; text: string }> | null>(null);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [creando, setCreando] = useState(false);
+  const [descargando, setDescargando] = useState(false);
 
   async function cargarSnapshots() {
     try {
@@ -80,8 +83,43 @@ export default function Historial(props: { nombre: string }) {
     }
   }
 
+  /* Respaldo completo pedido a mano: el motor crea siempre un ZIP nuevo y lo verifica. */
+  async function crearRespaldo() {
+    setCreando(true);
+    try {
+      const respaldo = await api<{ files: number }>(`/api/motor/projects/${proyectoCod}/snapshots`, { method: 'POST' });
+      await cargarSnapshots();
+      avisoExito('Respaldo creado', `${respaldo.files} ${respaldo.files === 1 ? 'archivo' : 'archivos'} en un ZIP verificado.`);
+    } catch (error) {
+      avisoError('No se pudo crear el respaldo', error instanceof Error ? error.message : 'Error inesperado');
+    } finally {
+      setCreando(false);
+    }
+  }
+
+  /* El proyecto entero en un ZIP: el motor arma un respaldo de exportación y lo devuelve. */
+  async function descargarProyecto() {
+    setDescargando(true);
+    try {
+      const respuesta = await fetch(`/api/motor/projects/${proyectoCod}/export`);
+      if (!respuesta.ok) throw new Error(String((await respuesta.json()).detail ?? `Error ${respuesta.status}`));
+      const url = URL.createObjectURL(await respuesta.blob());
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = `${nombre}.zip`;
+      enlace.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await cargarSnapshots();
+    } catch (error) {
+      avisoError('No se pudo descargar el proyecto', error instanceof Error ? error.message : 'Error inesperado');
+    } finally {
+      setDescargando(false);
+    }
+  }
+
   async function restaurar(version: string) {
-    if (!confirm('¿Restaurar esta versión? La actual queda guardada en el historial antes de sobrescribirla.')) return;
+    // La versión actual queda en el historial antes de sobrescribirla: nada se pierde.
+    if (!(await confirmarAccion('Restaurar esta versión', 'La actual queda guardada en el historial antes de sobrescribirla.', 'Restaurar', false))) return;
     try {
       const estado = await api<{ revision: string }>(`/api/motor/projects/${proyectoCod}/file-state?file=${encodeURIComponent(archivo)}`);
       const csrf = document.cookie.split('; ').find((c) => c.startsWith('latex_csrf='))?.split('=')[1].split('.')[0] ?? '';
@@ -186,9 +224,27 @@ export default function Historial(props: { nombre: string }) {
           </div>
 
           <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
-            <h4 className="mb-2 text-sm font-bold text-navy-700 dark:text-white">Respaldos ZIP completos</h4>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm font-bold text-navy-700 dark:text-white">Respaldos ZIP completos</h4>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={crearRespaldo}
+                  disabled={creando}
+                  className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                >
+                  {creando ? 'Creando…' : '＋ Crear respaldo completo'}
+                </button>
+                <button
+                  onClick={descargarProyecto}
+                  disabled={descargando}
+                  className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-navy-700 disabled:opacity-50 dark:border-white/20 dark:text-white"
+                >
+                  {descargando ? 'Preparando…' : 'Descargar proyecto ZIP'}
+                </button>
+              </div>
+            </div>
             {snapshots.length === 0 ? (
-              <p className="text-xs text-gray-500">Aún no hay respaldos. Compila o abre el proyecto para generarlos.</p>
+              <p className="text-xs text-gray-500">Aún no hay respaldos. Se crean al abrir el proyecto y en cada operación que reordena sus archivos; también puedes crear uno ahora.</p>
             ) : (
               <ul className="space-y-1">
                 {snapshots.map((s) => (
