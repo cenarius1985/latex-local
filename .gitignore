@@ -35,3 +35,6 @@ node_modules/
 
 # Salida de construcción de la web
 .next/
+
+# Artefacto incremental del typecheck
+apps/web/tsconfig.tsbuildinfo
