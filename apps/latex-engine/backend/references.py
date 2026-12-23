@@ -166,29 +166,95 @@ def _resolver(store,nombre,carpetas):
     """La primera carpeta donde existe el archivo nombrado; si no está en ninguna, la
     primera (la del principal), que es la que se informa como inexistente."""
     candidatos=[(carpeta/nombre).as_posix() for carpeta in carpetas]
-    for candidato in candidatos[1:]:
+    for candidato in candidatos:
         try:
             if store.path(candidato).is_file():return candidato
         except ValueError:continue
     return candidatos[0]
 
 
+# Lectura estática de rutas, sin ejecutar TeX ni expandir comandos arbitrarios.
+_SOURCE_TOKEN = re.compile(
+    r'\\ifdefined\s*\\(?P<test>[A-Za-z@]+)'
+    r'|\\(?P<control>if[A-Za-z@]*|else|fi)\b'
+    r'|\\(?P<def>def|newcommand|renewcommand|providecommand)\*?\s*'
+    r'(?:\{\\(?P<braced>[A-Za-z@]+)\}|\\(?P<plain>[A-Za-z@]+))\s*\{(?P<value>[^{}]*)\}'
+    r'|\\(?:input|include)\s*\{(?P<file>[^{}]+)\}'
+    r'|\\(?:bibliography|addbibresource)\s*(?:\[[^]]*\]\s*)?\{(?P<bib>[^{}]+)\}'
+)
+
+
+def _expand_path(value, macros):
+    # Las definiciones pueden referirse a otra ruta. Limitar también el tamaño
+    # antes de cada sustitución para que una definición circular no crezca.
+    for _ in range(32):
+        if len(value) > 4096:
+            return None
+        match = re.search(r'\\([A-Za-z@]+)', value)
+        if not match:
+            return value
+        if match[1] not in macros:
+            return None
+        value = value[:match.start()] + macros[match[1]] + value[match.end():]
+    return None
+
+
 def source_graph(store, main, search_paths=()):
-    carpetas=[Path(main).parent]+[Path(ruta) for ruta in search_paths]
-    sources={}
+    carpetas = [Path(main).parent] + [Path(ruta) for ruta in search_paths]
+    sources, macros = {}, {}
+
     def visit(rel):
-        path=store.path(rel); rel=path.relative_to(store.root).as_posix()
-        if rel in sources:return
-        text=comments(path.read_text());sources[rel]=text
-        for match in re.finditer(r'\\(?:input|include)\s*\{([^}]+)\}',text):
-            child=Path(match[1])
-            if not child.suffix:child=child.with_suffix('.tex')
-            # TeX busca junto al archivo que lo nombra, después en la carpeta del principal
-            # y luego en las rutas de búsqueda del proyecto. Lo que sale del proyecto se ignora.
-            try:
-                hijo=_resolver(store,child,[Path(rel).parent]+carpetas)
-                if store.path(hijo).is_file():visit(hijo)
-            except ValueError:continue
+        path = store.path(rel)
+        rel = path.relative_to(store.root).as_posix()
+        if rel in sources:
+            return
+        sources[rel] = ''  # cortar ciclos de inclusión
+        text = comments(path.read_text())
+        parts, stack, active, pos = [], [], True, 0
+        for token in _SOURCE_TOKEN.finditer(text):
+            segment = text[pos:token.start()]
+            parts.append(segment if active else '\n' * segment.count('\n'))
+            pos = token.end()
+            cmd = token['control']
+            if token['test'] or (cmd and cmd.startswith('if')):
+                # Si no conocemos la condición, conservar ambas ramas como antes.
+                condition = token['test'] in macros if token['test'] else None
+                stack.append((active, condition))
+                active = active and condition is not False
+            elif cmd == 'else' and stack:
+                parent, condition = stack[-1]
+                active = parent and condition is not True
+            elif cmd == 'fi' and stack:
+                active = stack.pop()[0]
+            if not active:
+                parts.append('\n' * token[0].count('\n'))
+                continue
+            value = token[0]
+            if token['def']:
+                key = token['braced'] or token['plain']
+                if token['def'] != 'providecommand' or key not in macros:
+                    macros[key] = token['value']
+            elif token['bib']:
+                expanded = _expand_path(token['bib'], macros)
+                if expanded:
+                    value = value[:token.start('bib') - token.start()] + expanded + '}'
+            elif token['file']:
+                name = _expand_path(token['file'].strip(), macros)
+                if name:
+                    child = Path(name)
+                    if not child.suffix:
+                        child = child.with_suffix('.tex')
+                    try:
+                        hijo = _resolver(store, child, [Path(rel).parent] + carpetas)
+                        if store.path(hijo).is_file():
+                            visit(hijo)
+                    except ValueError:
+                        pass  # nunca seguir rutas fuera del proyecto
+            parts.append(value)
+        if active:
+            parts.append(text[pos:])
+        sources[rel] = ''.join(parts)
+
     visit(main)
     return sources
 
@@ -291,7 +357,7 @@ def _tras_el_paquete(contenido, paquete, linea):
     return contenido[:donde.end()] + salto + linea + contenido[donde.end():]
 
 
-def ensure_bibliography(store, main, nombre=STANDARD_BIB):
+def ensure_bibliography(store, main, nombre=STANDARD_BIB, search_paths=()):
     """Declara la bibliografía del proyecto cuando el documento principal no
     declara ninguna: crea `nombre.bib` a su lado y escribe la declaración, con
     respaldo y la revisión leída. Con biblatex declara \\addbibresource (y
@@ -299,7 +365,7 @@ def ensure_bibliography(store, main, nombre=STANDARD_BIB):
     plain, salvo que el documento ya tenga uno. Un documento que ya declara una
     bibliografía se devuelve sin cambios."""
     principal = store.path(main).relative_to(store.root).as_posix()
-    sources = source_graph(store, main)
+    sources = source_graph(store, main, search_paths)
     conjunto = '\n'.join(sources.values())
     biblatex = _usa_biblatex(conjunto)
     declarado = any(DECLARATION.search(t) for t in sources.values())

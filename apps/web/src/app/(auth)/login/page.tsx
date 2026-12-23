@@ -2,7 +2,7 @@
 
 import { FormEvent, Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import AuthLayout from '@/components/auth/AuthLayout';
 import InputField from '@/components/fields/InputField';
 import { api } from '@/lib/client/api';
@@ -10,7 +10,6 @@ import { api } from '@/lib/client/api';
 function Formulario() {
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const router = useRouter();
   const parametros = useSearchParams();
 
   async function enviar(evento: FormEvent<HTMLFormElement>) {
@@ -24,11 +23,10 @@ function Formulario() {
         body: JSON.stringify({ correo: datos.get('correo'), clave: datos.get('clave') }),
       });
       // Con la clave inicial sin cambiar no hay nada que hacer hasta cambiarla (RF-E1-47).
-      const destino = respuesta.cambia_clave
-        ? '/cambiar-clave'
-        : parametros.get('siguiente') ?? '/proyectos';
-      router.replace(destino.startsWith('/') ? destino : '/proyectos');
-      router.refresh();
+      const siguiente = parametros.get('siguiente') ?? '/proyectos';
+      const volver = /^\/reuniones\?id=[0-9a-f-]{36}$/i.test(siguiente) ? '?siguiente=' + encodeURIComponent(siguiente) : '';
+      const destino = respuesta.cambia_clave ? '/cambiar-clave' + volver : siguiente;
+      window.location.replace(/^\/(?!\/)/.test(destino) && !destino.includes('\\') ? destino : '/proyectos');
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : 'No se pudo iniciar sesión');
       setOcupado(false);

@@ -12,3 +12,6 @@ docs
 examples
 *.md
 docker-compose.override.example.yml
+.env
+**/.env
+.env.*

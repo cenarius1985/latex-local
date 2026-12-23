@@ -245,3 +245,43 @@ def test_cp_e1_29_biblatex_estilo_propio_y_documento_sin_cierre(tmp_path):
         with pytest.raises(ConflictError):ensure(con_cambio,'main.tex')
     final=con_cambio.read('main.tex')['content']
     assert 'cambiado' in final and '\\bibliography{' not in final
+
+
+@pytest.mark.parametrize('flag, expected', [('', 'local'), (r'\def\Alternative{1}', 'other')])
+def test_bibliography_in_conditional_input(tmp_path, flag, expected):
+    from references import ensure_bibliography
+    main = flag + r"""
+\ifdefined\Alternative
+  \newcommand{\Folder}{other}
+\else
+  \newcommand{\Folder}{local}
+\fi
+\input{\Folder/last}
+"""
+    (tmp_path / 'main.tex').write_text(main)
+    for lang in ('local', 'other'):
+        (tmp_path / lang).mkdir()
+        (tmp_path / lang / 'last.tex').write_text(r'\bibliography{\Folder/refs}')
+        (tmp_path / lang / 'refs.bib').write_text(OLD)
+    store = SafeStore(tmp_path)
+    info = inspect(store, 'main.tex')
+    assert [(b['path'], b['count']) for b in info['bibs']] == [(expected + '/refs.bib', 1)]
+    assert info['keys'] == ['Old']
+    assert not ensure_bibliography(store, 'main.tex')['changed']
+    assert (tmp_path / 'main.tex').read_text() == main
+    assert not (tmp_path / 'referencias.bib').exists()
+
+
+def test_cyclic_and_unsafe_paths_do_not_escape(tmp_path):
+    root = tmp_path / 'project'
+    root.mkdir()
+    (tmp_path / 'outside.tex').write_text(r'\bibliography{private}')
+    (root / 'main.tex').write_text(r"""
+\def\Loop{\Loop}
+\input{\Loop}
+\def\Up{..}
+\input{\Up/outside}
+\input{main}
+\bibliography{refs}
+""")
+    assert [b['path'] for b in inspect(SafeStore(root), 'main.tex')['bibs']] == ['refs.bib']

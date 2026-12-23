@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, subirArchivo, subirArchivoA } from '@/lib/client/api';
-import { descartado } from '@/lib/client/cargar';
+import { descartado, rutaDentroDeCarpeta } from '@/lib/client/cargar';
 import { avisoError } from '@/lib/client/avisos';
 import SelectorPerfil from './SelectorPerfil';
 import { PERFIL_DEFECTO, PerfilConvencion } from '@/lib/perfiles';
@@ -128,7 +128,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
   async function cargarCarpeta(lista: FileList) {
     const archivos = Array.from(lista).filter((f) => {
       const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
-      return !descartado(rel) && rel.includes('/');
+      return !descartado(rel) && Boolean(rutaDentroDeCarpeta(rel));
     });
     if (archivos.length === 0) {
       setError('Esa carpeta no trae archivos que se puedan cargar (ocultos y generados se dejan fuera).');
@@ -141,7 +141,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
       const { token } = await api<{ token: string }>('/api/motor/cargar/iniciar', { method: 'POST', body: '{}' });
       for (let i = 0; i < archivos.length; i += 1) {
         const f = archivos[i];
-        const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+        const rel = rutaDentroDeCarpeta((f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name);
         setProgreso(`Subiendo ${i + 1} de ${archivos.length}: ${rel}`);
         await subirArchivoA(`/api/motor/cargar/${encodeURIComponent(token)}/archivo`, f, rel);
       }

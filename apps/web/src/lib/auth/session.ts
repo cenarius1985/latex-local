@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { db } from '@/lib/db';
 import { sha256hex, tokenAleatorio, firmarToken, verificarTokenFirmado } from '@/lib/crypto';
+import { asignado } from './proyecto';
 
 /* Sesiones: el token son 32 bytes aleatorios; la base guarda su resumen
    SHA-256, de modo que un volcado de la base no permite suplantar a nadie.
@@ -10,6 +11,8 @@ export const COOKIE_CSRF = 'latex_csrf';
 const DURACION_DIAS = 30;
 
 export interface SesionUsuario {
+  invitado: boolean;
+  limitado: boolean;
   sesion_id: string;
   usuario_id: string;
   correo: string;
@@ -22,16 +25,20 @@ export interface SesionUsuario {
 
 function segura(): boolean {
   const url = process.env.LATEX_URL ?? '';
-  return url.startsWith('https://');
+  return url.startsWith('https://') || !!process.env.LATEX_LAN_URL?.startsWith('https://');
 }
 
-export async function crearSesion(usuarioId: string, agente: string): Promise<string> {
+export async function crearSesion(usuarioId: string, agente: string, hashEsperado?: string): Promise<string> {
   const token = tokenAleatorio(32);
   const id = sha256hex(token);
-  await db`
+  const creada = await db`
     INSERT INTO sesiones (id, usuario_id, expira_en, agente)
-    VALUES (${id}, ${usuarioId}, now() + make_interval(days => ${DURACION_DIAS}), ${agente.slice(0, 200)})
+    SELECT ${id}, id, now() + make_interval(days => ${DURACION_DIAS}), ${agente.slice(0, 200)}
+    FROM usuarios WHERE id = ${usuarioId} AND desactivado_en IS NULL AND (provisional_hasta IS NULL OR provisional_hasta>now())
+      AND (${hashEsperado ?? null}::text IS NULL OR clave_hash = ${hashEsperado ?? null})
+    FOR UPDATE RETURNING id
   `;
+  if (!creada.length) return '';
   const deposito = await cookies();
   deposito.set(COOKIE_SESION, token, {
     httpOnly: true,
@@ -49,13 +56,15 @@ export async function sesionActual(): Promise<SesionUsuario | null> {
   if (!token) return null;
   const id = sha256hex(token);
   const filas = await db`
-    SELECT s.id, s.ultimo_uso_en, s.expira_en, u.id AS usuario_id, u.correo, u.nombre, u.rol_instalacion, u.debe_cambiar_clave
+    SELECT u.invitado, s.id, s.ultimo_uso_en, s.expira_en, u.id AS usuario_id, u.correo, u.nombre, u.rol_instalacion, u.debe_cambiar_clave
     FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id
-    WHERE s.id = ${id} AND s.expira_en > now() AND u.desactivado_en IS NULL
+    WHERE s.id = ${id} AND s.expira_en > now() AND u.desactivado_en IS NULL AND (u.provisional_hasta IS NULL OR u.provisional_hasta>now())
+
     LIMIT 1
   `;
   const fila = filas[0];
   if (!fila) return null;
+  const rol: 'dueno' | 'miembro' = fila.rol_instalacion === 'dueno' ? 'dueno' : 'miembro';
   // Renovación al usarse, con límite de escritura (una vez por día por sesión).
   const ultimo = new Date(fila.ultimo_uso_en);
   if (Date.now() - ultimo.getTime() > 24 * 60 * 60 * 1000) {
@@ -66,19 +75,25 @@ export async function sesionActual(): Promise<SesionUsuario | null> {
     `;
   }
   return {
+    invitado: Boolean(fila.invitado),
+    limitado: Boolean(fila.invitado),
     sesion_id: String(fila.id),
     usuario_id: String(fila.usuario_id),
     correo: String(fila.correo),
     nombre: String(fila.nombre),
-    rol_instalacion: fila.rol_instalacion === 'dueno' ? 'dueno' : 'miembro',
+    rol_instalacion: rol,
     debe_cambiar_clave: Boolean(fila.debe_cambiar_clave),
   };
 }
 
-export async function exigirSesion(): Promise<SesionUsuario> {
+export async function exigirSesion(alcance: 'global' | 'lista' | { proyecto: string } = 'global'): Promise<SesionUsuario> {
   const sesion = await sesionActual();
   if (!sesion) throw new Error('NO_SESION');
   if (sesion.debe_cambiar_clave) throw new Error('DEBE_CAMBIAR_CLAVE');
+  if (sesion.limitado && alcance === 'global') throw new Error('SIN_PERMISO');
+  if (sesion.limitado && typeof alcance === 'object' && !(await asignado(sesion.usuario_id, alcance.proyecto))) {
+    throw new Error('SIN_PERMISO');
+  }
   return sesion;
 }
 

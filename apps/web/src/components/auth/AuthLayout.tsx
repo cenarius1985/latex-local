@@ -30,11 +30,10 @@ export default function AuthLayout({
               </p>
             </div>
             <h2 className="mb-4 font-poppins text-4xl font-bold leading-tight text-white">
-              Tus documentos LaTeX, en tu computador y en tu carpeta.
+              Tus documentos LaTeX, en un solo espacio.
             </h2>
             <p className="text-lg text-white/70">
               Editor con PDF al lado, historial de versiones, respaldos verificados y herramientas bibliográficas.
-              Todo funciona sin internet y sin dejar tus archivos en servidores ajenos.
             </p>
           </div>
           <div className="mb-16 mt-16 flex h-full w-full items-center justify-center px-2 md:mx-0 md:px-0 lg:mb-10 lg:items-center lg:justify-start">

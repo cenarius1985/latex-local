@@ -1,15 +1,16 @@
 'use client';
 
 import React from 'react';
+import Campana from './Campana';
 import { FiAlignJustify } from 'react-icons/fi';
 import { RiMoonFill, RiSunFill } from 'react-icons/ri';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/client/api';
 
 /* Barra superior de Horizon UI. Adaptada de components/navbar/index.tsx de
-   Datacef/DATA-TRACK (9cfff89): sin buscador global ni notificaciones aún. */
-const Navbar = (props: { onOpenSidenav: () => void; brandText: string; abierto?: boolean }) => {
-  const { onOpenSidenav, brandText, abierto } = props;
+   Datacef/DATA-TRACK (9cfff89). */
+const Navbar = (props: { onOpenSidenav: () => void; brandText: string; abierto?: boolean; compact?: boolean }) => {
+  const { onOpenSidenav, brandText, abierto, compact = false } = props;
   const [darkmode, setDarkmode] = React.useState(false);
   const [nombre, setNombre] = React.useState('');
   const router = useRouter();
@@ -28,11 +29,12 @@ const Navbar = (props: { onOpenSidenav: () => void; brandText: string; abierto?:
   }
 
   return (
-    <nav className="sticky top-4 z-40 flex flex-row flex-wrap items-center justify-between rounded-xl bg-white/10 p-2 backdrop-blur-xl dark:bg-[#0b14374d]">
+    <nav className={`sticky z-40 flex flex-row flex-wrap items-center justify-between rounded-xl bg-white/10 backdrop-blur-xl dark:bg-[#0b14374d] ${compact ? 'top-0 p-1' : 'top-4 p-2'}`}>
       <div className="ml-[6px]">
-        <p className="shrink pt-6 text-[33px] font-bold capitalize text-navy-700 dark:text-white">{brandText}</p>
+        <p className={`shrink font-bold capitalize text-navy-700 dark:text-white ${compact ? 'text-lg' : 'pt-6 text-[33px]'}`}>{brandText}</p>
       </div>
-      <div className="relative mt-[3px] flex h-[61px] w-full flex-grow items-center justify-around gap-2 rounded-full bg-white px-2 py-2 shadow-xl shadow-shadow-500 dark:!bg-navy-800 dark:shadow-none md:w-auto md:flex-grow-0 md:gap-1 xl:gap-2">
+      <div className={`relative flex w-full flex-grow items-center justify-around gap-2 rounded-full bg-white px-2 shadow-xl shadow-shadow-500 dark:!bg-navy-800 dark:shadow-none md:w-auto md:flex-grow-0 md:gap-1 xl:gap-2 ${compact ? 'h-10 py-1' : 'mt-[3px] h-[61px] py-2'}`}>
+        <Campana />
         <span
           title={darkmode ? 'Modo claro' : 'Modo oscuro'}
           className="flex cursor-pointer rounded-full p-2 text-xl text-gray-600 transition hover:bg-gray-100 dark:text-white dark:hover:bg-white/10"

@@ -33,7 +33,7 @@ const SISTEMA_RESOLVER =
   'Si el error no está en el fragmento o no puedes corregirlo con certeza, ' +
   'responde exactamente NO_PUDE. Nunca inventas contenido que no esté en el fragmento.';
 
-function promptRedaccion(accion: string, seleccion: string, contexto: string, continua: boolean): string {
+function promptRedaccion(accion: string, seleccion: string, contexto: string, continua: boolean, instruccionPersonal: string): string {
   const con = contexto ? `Contexto circundante (NO lo incluyas en tu respuesta):\n${contexto}\n\n` : '';
   if (continua) {
     return (
@@ -59,9 +59,12 @@ function promptRedaccion(accion: string, seleccion: string, contexto: string, co
   return (
     con +
     `Fragmento seleccionado (en LaTeX):\n"""${seleccion}"""\n\n` +
-    `Tarea: ${instrucciones[accion] ?? instrucciones.mejorar}\n` +
+    `Tarea: ${instruccionPersonal || instrucciones[accion] || instrucciones.mejorar}\n` +
     'Responde EXCLUSIVAMENTE con el fragmento resultante, sin explicaciones y sin cercos de código. ' +
-    'Si el fragmento contiene comandos LaTeX, consérvalos funcionando.'
+    'El fragmento puede empezar o terminar en medio de una línea, un comando o un entorno. ' +
+    'Respeta exactamente esos límites: no completes comandos cortados ni añadas cierres de llaves, entornos o documentos que estén fuera de la selección. ' +
+    'Conserva nombres propios, autores, cifras, identificadores, referencias y comandos LaTeX salvo que la tarea pida modificarlos expresamente. ' +
+    'Conserva el idioma original salvo que la tarea pida traducir. Si no puedes modificar el fragmento sin romper su estructura, devuélvelo intacto.'
   );
 }
 
@@ -110,7 +113,8 @@ export async function POST(request: Request, contexto: Contexto) {
         String(cuerpo.instruccion ?? 'mejorar'),
         seleccion,
         String(cuerpo.contexto ?? ''),
-        Boolean(cuerpo.continua)
+        Boolean(cuerpo.continua),
+        String(cuerpo.prompt ?? '').trim()
       );
     }
 

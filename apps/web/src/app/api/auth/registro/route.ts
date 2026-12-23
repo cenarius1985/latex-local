@@ -20,37 +20,41 @@ export async function POST(request: Request) {
   const errorClave = validarClave(clave);
   if (errorClave) return NextResponse.json({ detail: errorClave }, { status: 400 });
 
-  const existentes = await db`SELECT count(*)::int AS total FROM usuarios`;
-  const primero = existentes[0].total === 0;
-  if (!primero) {
-    if (!invitacion) {
-      return NextResponse.json({ detail: 'Esta instalación ya tiene un dueño. Necesitas un código de invitación para registrarte.' }, { status: 403 });
-    }
-    const codigo = await db`
-      UPDATE invitaciones SET usado_en = now()
-      WHERE codigo_hash = ${sha256hex(invitacion)} AND usado_en IS NULL AND expira_en > now()
-      RETURNING codigo_hash
-    `;
-    if (codigo.length === 0) {
-      return NextResponse.json({ detail: 'El código de invitación no existe, ya se usó o expiró.' }, { status: 403 });
-    }
+  if ((await db`SELECT 1 FROM usuarios LIMIT 1`).length &&
+    !(await db`SELECT 1 FROM invitaciones WHERE codigo_hash=${sha256hex(invitacion)}
+      AND usado_en IS NULL AND expira_en>now() AND (correo IS NULL OR correo=${correo})`).length) {
+    return NextResponse.json({detail:'Revisa el código de invitación, su vigencia y el correo invitado.'},{status:403});
   }
-
-  const repetido = await db`SELECT id FROM usuarios WHERE correo = ${correo} LIMIT 1`;
-  if (repetido.length > 0) return NextResponse.json({ detail: 'Ya existe una cuenta con ese correo.' }, { status: 409 });
-
-  const claveHash = await hashClave(clave);
-  const [usuario] = await db`
-    INSERT INTO usuarios (correo, nombre, clave_hash, rol_instalacion)
-    VALUES (${correo}, ${nombre}, ${claveHash}, ${primero ? 'dueno' : 'miembro'})
-    RETURNING id
-  `;
+  const codigo = sha256hex(invitacion);
   const recuperacion = generarRecuperacion();
-  await db`
-    INSERT INTO claves_recuperacion (usuario_id, hash) VALUES (${String(usuario.id)}, ${sha256hex(recuperacion)})
-  `;
-  await db`DELETE FROM invitaciones WHERE usado_en IS NOT NULL AND usado_en < now() - make_interval(days => 7)`;
-  await crearSesion(String(usuario.id), request.headers.get('user-agent') ?? '');
+  const claveHash = await hashClave(clave);
+  const resultado = await db.begin(async tx => {
+    // Serializar el primer registro y consumir el código solo al crear la cuenta.
+    await tx`LOCK TABLE usuarios IN SHARE ROW EXCLUSIVE MODE`;
+    const primero = !(await tx`SELECT 1 FROM usuarios LIMIT 1`).length;
+    let proyecto: string | null = null;
+    if (!primero) {
+      const [fila] = await tx`SELECT proyecto_id FROM invitaciones i
+        WHERE codigo_hash=${codigo} AND usado_en IS NULL AND expira_en>now()
+          AND (correo IS NULL OR correo=${correo})
+          AND (proyecto_id IS NULL OR EXISTS (SELECT 1 FROM proyectos WHERE id=i.proyecto_id AND archivado_en IS NULL))
+        FOR UPDATE`;
+      if (!fila) return {status:403,detail:'Revisa el código de invitación, su vigencia y el correo invitado.'};
+      proyecto = fila.proyecto_id;
+    }
+    const [u] = await tx`INSERT INTO usuarios(correo,nombre,clave_hash,rol_instalacion,invitado)
+      VALUES(${correo},${nombre},${claveHash},${primero ? 'dueno' : 'miembro'},${!!proyecto})
+      ON CONFLICT DO NOTHING RETURNING id`;
+    if (!u) return {status:409,detail:'Ya existe una cuenta con ese correo.'};
+    if (proyecto) await tx`INSERT INTO proyecto_miembros(proyecto_id,usuario_id) VALUES(${proyecto},${u.id})`;
+    if (!primero) await tx`UPDATE invitaciones SET usado_en=now(),usado_por=${u.id} WHERE codigo_hash=${codigo}`;
+    await tx`INSERT INTO claves_recuperacion(usuario_id,hash) VALUES(${u.id},${sha256hex(recuperacion)})`;
+    await tx`DELETE FROM invitaciones WHERE expira_en < now() - interval '7 days'`;
+    return {id:String(u.id),primero};
+  });
+  if (!resultado.id) return NextResponse.json({detail:resultado.detail},{status:resultado.status});
+  const primero = resultado.primero;
+  await crearSesion(resultado.id, request.headers.get('user-agent') ?? '');
   await asegurarCsrf();
   return NextResponse.json({
     ok: true,

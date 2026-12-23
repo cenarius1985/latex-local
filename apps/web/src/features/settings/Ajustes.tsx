@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, csrfToken } from '@/lib/client/api';
+import ClavesApi from './ClavesApi';
 import ProveedoresIa from '@/features/settings/ProveedoresIa';
 import PerfilesMigracion from '@/features/settings/PerfilesMigracion';
 
@@ -193,6 +194,7 @@ export default function Ajustes() {
       {aviso ? <p className="mb-4 rounded-lg bg-red-100 px-4 py-3 text-sm text-red-700">{aviso}</p> : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {sesion?.rol === 'dueno' && seccion('Claves API para MCP', 1, <ClavesApi />, 'lg:col-span-2')}
         {seccion(
           'Cuenta',
           1,
@@ -203,9 +205,12 @@ export default function Ajustes() {
                 {sesion.rol === 'dueno' ? 'dueño de la instalación' : 'miembro'}
               </p>
               <div className="flex flex-wrap gap-2">
+                {sesion.rol === 'dueno' && <>
+                <p className="w-full text-sm">Para compartir un solo proyecto usa Invitar a colaborar en Mis proyectos. El código general permite acceder a todos los proyectos.</p>
                 <button onClick={crearInvitacion} className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">
-                  Crear código de invitación
+                  Crear código general
                 </button>
+                </>}
                 <Link
                   href="/cambiar-clave"
                   className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"

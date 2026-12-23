@@ -23,6 +23,7 @@ export function validarCambioDeClave(actual: string, nueva: string, confirmacion
    sesión. Lo usan todas las rutas, también las que traducen sus propios errores. */
 export function errorDeSesion(error: unknown): { mensaje: string; estado: number } | null {
   const motivo = error instanceof Error ? error.message : '';
+  if (motivo === 'SIN_PERMISO') return { mensaje: 'Acceso restringido', estado: 403 };
   if (motivo === 'NO_SESION') return { mensaje: 'Sin sesión activa', estado: 401 };
   if (motivo === 'DEBE_CAMBIAR_CLAVE') return { mensaje: MENSAJE_DEBE_CAMBIAR_CLAVE, estado: 403 };
   return null;

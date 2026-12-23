@@ -1,8 +1,10 @@
 'use client';
 
+import { useEquipo, Avatares, Revisiones } from './Revisiones';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import CodeMirror from '@uiw/react-codemirror';
+import Markdown, { type ControlMarkdown } from './Markdown';
 import { EditorView, keymap } from '@codemirror/view';
 import { EditorState, type Extension } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
@@ -20,6 +22,7 @@ import BuscadorProyecto from './BuscadorProyecto';
 import VisorPdf from './VisorPdf';
 import DialogoAcentos from './DialogoAcentos';
 import PanelAsistente, { type Diagnostico as DiagPanel, type ProveedorLite } from './PanelAsistente';
+import { ACCIONES_REDACCION, cambioLimitesLatex, reemplazoRedaccion } from './redaccion';
 import { api, csrfToken } from '@/lib/client/api';
 import { avisoError, avisoErrorGuardado, avisoGuardado, avisoNadaQueGuardar } from '@/lib/client/avisos';
 import { abiertosARecargar, archivoInicial, type Mencion } from '@/lib/client/archivos';
@@ -146,7 +149,7 @@ function fuente(contexto: CompletionContext) {
   };
 }
 
-export default function Editor(props: { nombre: string }) {
+export default function Editor(props: { nombre: string; limitado?: boolean; revision?: boolean }) {
   const nocturno = useModoNocturno();
   const { nombre } = props;
   const proyectoCod = encodeURIComponent(nombre);
@@ -177,9 +180,16 @@ export default function Editor(props: { nombre: string }) {
   const [proveedoresIa, setProveedoresIa] = useState<ProveedorLite[]>([]);
   const [proveedorIa, setProveedorIa] = useState('');
   const [modeloIa, setModeloIa] = useState('');
-  const [propuesta, setPropuesta] = useState<{ titulo: string; antes: string; despues: string; alAplicar: () => void } | null>(null);
-  const [seleccion, setSeleccion] = useState<{ desde: number; hasta: number; texto: string; x: number; y: number } | null>(null);
-  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [propuesta, setPropuesta] = useState<{ titulo: string; antes: string; despues: string; alAplicar: () => void; avisoEstructura?: boolean } | null>(null);
+  const [seleccion, setSeleccion] = useState<{ ruta: string; desde: number; hasta: number; texto: string; x: number; y: number } | null>(null);
+  const [peticionRedaccion, setPeticionRedaccion] = useState<{
+    accion: string; etiqueta: string; ruta: string; original: string; desde: number; hasta: number; texto: string; contexto: string; prompt: string;
+  } | null>(null);
+  const [errorRedaccion, setErrorRedaccion] = useState<string | null>(null);
+  const [redactando, setRedactando] = useState(false);
+  const temporizadores = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const markdown = useRef<ControlMarkdown | null>(null);
+  const saltoMd = useRef<{ ruta: string; linea: number } | null>(null);
   const vistas = useRef<Record<string, EditorView>>({});
   const commitAutoEnMarcha = useRef(false);
   const compilandoRef = useRef(false);
@@ -286,7 +296,7 @@ export default function Editor(props: { nombre: string }) {
       setDocs((prev) => aplicarGuardado(prev, ruta, contenido, resultado.revision));
       if (politica === 'por_cambios') commitAutomatico('guardado');
       // Vista previa en vivo: guardado correcto → PDF se actualiza solo.
-      programarAutoPdf();
+      if (!/\.md$/i.test(ruta)) programarAutoPdf();
     }
     return resultado;
   }
@@ -308,14 +318,12 @@ export default function Editor(props: { nombre: string }) {
       if (!doc) return prev;
       return { ...prev, [ruta]: { ...doc, contenido: valor, sucio: true } };
     });
-    if (temporizador.current) clearTimeout(temporizador.current);
-    temporizador.current = setTimeout(() => {
-      setDocs((prev) => {
-        const doc = prev[ruta];
-        if (doc?.sucio) guardarAutomatico(ruta, doc.contenido, doc.revision);
-        return prev;
-      });
-    }, 1200);
+    clearTimeout(temporizadores.current.get(ruta));
+    temporizadores.current.set(ruta, setTimeout(() => {
+      temporizadores.current.delete(ruta);
+      const doc = docsRef.current[ruta];
+      if (doc?.sucio) void guardarAutomatico(ruta, doc.contenido, doc.revision);
+    }, 1200));
   }
 
   /* Guardar (botón o Ctrl+S): responde siempre con un aviso, tanto si acaba
@@ -334,13 +342,14 @@ export default function Editor(props: { nombre: string }) {
       if (doc.sucio) {
         // Cada cambio reprograma el guardado automático: se cancela porque
         // este texto es justo el que se está enviando.
-        if (temporizador.current) clearTimeout(temporizador.current);
+        clearTimeout(temporizadores.current.get(ruta));
+        temporizadores.current.delete(ruta);
         const resultado = await guardar(ruta, doc.contenido, doc.revision);
         if (resultado.estado === 'error') avisoErrorGuardado(resultado.mensaje);
         // En un conflicto no hay aviso: el diálogo de comparación ya lo explica.
         if (resultado.estado !== 'guardado') return;
       }
-      avisoGuardado(ruta, doc.sucio, () => vistas.current[ruta]?.focus());
+      avisoGuardado(ruta, doc.sucio, () => markdown.current ? markdown.current.foco() : vistas.current[ruta]?.focus());
     } finally {
       avisoManualEnCurso.current = false;
     }
@@ -379,7 +388,7 @@ export default function Editor(props: { nombre: string }) {
     async function verificar() {
       if (!actual || compilando) return;
       const doc = docsRef.current[actual];
-      if (!doc) return;
+      if (!doc || doc.sucio) return;
       try {
         const estado = await api<{ revision: string }>(
           `/api/motor/projects/${proyectoCod}/file-state?file=${encodeURIComponent(actual)}`
@@ -388,7 +397,8 @@ export default function Editor(props: { nombre: string }) {
           const contenido = await api<{ content: string; revision: string }>(
             `/api/motor/projects/${proyectoCod}/files/${actual.split('/').map(encodeURIComponent).join('/')}`
           );
-          setDocs((prev) => ({ ...prev, [actual]: { contenido: contenido.content, revision: contenido.revision, sucio: false } }));
+          if (docsRef.current[actual] !== doc) return;
+          setDocs((prev) => prev[actual] === doc ? ({ ...prev, [actual]: { contenido: contenido.content, revision: contenido.revision, sucio: false } }) : prev);
           notificar('El archivo cambió en disco: se recargó desde la versión guardada.', 'ok');
         }
       } catch {
@@ -553,18 +563,24 @@ export default function Editor(props: { nombre: string }) {
   // Proveedores autorizados para documentos: sin ellos, los botones de IA
   // se deshabilitan con explicación (RF-AE-09).
   useEffect(() => {
-    api<{ proveedores: Array<{ id: string; nombre: string; autorizado_para_documentos: boolean }> }>('/api/ia/proveedores')
+    if (props.limitado) return;
+    api<{ proveedores: Array<{ id: string; nombre: string; autorizado_para_documentos: boolean; configurado: boolean }> }>('/api/ia/proveedores')
       .then((datos) => {
         const autorizados = datos.proveedores
-          .filter((p) => p.autorizado_para_documentos)
+          .filter((p) => p.autorizado_para_documentos && p.configurado)
           .map((p) => ({ id: p.id, nombre: p.nombre }));
         setProveedoresIa(autorizados);
-        if (autorizados.length) setProveedorIa(autorizados[0].id);
+        setProveedorIa('');
       })
       .catch(() => setProveedoresIa([]));
-  }, [nombre]);
+  }, [nombre, props.limitado]);
 
   async function onIr(file: string, line: number): Promise<void> {
+    if (/\.md$/i.test(file)) {
+      if (actual === file && markdown.current) markdown.current.ir(line);
+      else { saltoMd.current = { ruta: file, linea: line }; await abrir(file); }
+      return;
+    }
     await abrir(file);
     setTimeout(() => {
       const vista = vistas.current[file];
@@ -588,7 +604,7 @@ export default function Editor(props: { nombre: string }) {
     // Errores tipo «File ended while scanning» no traen archivo ni línea en el
     // log de TeX: se resuelven sobre el archivo abierto (entero si es corto).
     const archivo = d.file || actual || archivos.find((a) => a.type !== 'dir')?.path;
-    if (!archivo || enCurso) return;
+    if (!archivo || enCurso || redactando) return;
     setPanelAbierto(true);
     setEnCurso(d.message);
     setAviso(null);
@@ -631,7 +647,10 @@ export default function Editor(props: { nombre: string }) {
         despues: respuesta.propuesta,
         alAplicar: () => {
           const doc = docsRef.current[archivo];
-          if (!doc) return;
+          if (!doc || doc.contenido !== contenido) {
+            notificar('El archivo cambió desde que se pidió la corrección. Genera una nueva propuesta.', 'error');
+            return;
+          }
           const lineas = doc.contenido.split('\n');
           const nuevas = respuesta.propuesta.split('\n');
           const corregido = [...lineas.slice(0, desde - 1), ...nuevas, ...lineas.slice(hasta)].join('\n');
@@ -665,9 +684,12 @@ export default function Editor(props: { nombre: string }) {
     contexto: string,
     continua: boolean,
     titulo: string,
-    rango?: { desde: number; hasta: number }
+    destino: { ruta: string; original: string; desde: number; hasta: number },
+    prompt = ''
   ): Promise<void> {
     setAviso(null);
+    setErrorRedaccion(null);
+    setRedactando(true);
     try {
       const respuesta = await api<{ propuesta: string; por_respaldo?: boolean; proveedor_usado?: string }>(
         `/api/ia/${proyectoCod}/acciones`,
@@ -678,46 +700,63 @@ export default function Editor(props: { nombre: string }) {
           proveedor_id: proveedorIa || undefined,
           modelo: modeloIa || undefined,
           instruccion: accion,
+          prompt,
           seleccion: seleccionTexto,
           contexto,
           continua,
         }),
       });
+      setPeticionRedaccion(null);
       setPropuesta({
         titulo: tituloPropuesta(titulo, respuesta),
         antes: seleccionTexto,
         despues: respuesta.propuesta,
+        avisoEstructura: !continua && cambioLimitesLatex(seleccionTexto, respuesta.propuesta),
         alAplicar: () => {
-          const vista = vistas.current[actual];
-          if (!vista) return;
-          if (continua) {
-            const pos = vista.state.selection.main.head;
-            vista.dispatch({ changes: { from: pos, insert: '\n' + respuesta.propuesta } });
-          } else {
-            // Se reemplaza el rango CAPTURADO al lanzar la acción, no la
-            // selección actual: mientras la IA piensa el usuario pudo mover el
-            // cursor, y reemplazar la selección viva corrompe líneas vecinas.
-            const desde = rango?.desde ?? vista.state.selection.main.from;
-            const hasta = rango?.hasta ?? vista.state.selection.main.to;
-            vista.dispatch({ changes: { from: Math.min(desde, hasta), to: Math.max(desde, hasta), insert: respuesta.propuesta } });
+          const doc = docsRef.current[destino.ruta];
+          const vista = vistas.current[destino.ruta];
+          const vigente = vista?.dom.isConnected ? vista.state.doc.toString() : doc?.contenido;
+          const reemplazo = continua ? '\n' + respuesta.propuesta : respuesta.propuesta;
+          const nuevo = vigente === undefined ? null : reemplazoRedaccion(destino.original, vigente, destino.desde, destino.hasta, reemplazo);
+          if (!doc || nuevo === null) {
+            notificar('El archivo cambió mientras la IA respondía. Selecciona el texto actualizado y pide otra propuesta.', 'error');
+            return;
           }
-          vista.focus();
+          if (vista?.dom.isConnected) {
+            vista.dispatch({ changes: { from: destino.desde, to: destino.hasta, insert: reemplazo } });
+            vista.focus();
+          } else {
+            setDocs((prev) => ({ ...prev, [destino.ruta]: { ...prev[destino.ruta], contenido: nuevo, sucio: true } }));
+            guardarAutomatico(destino.ruta, nuevo, doc.revision);
+          }
         },
       });
     } catch (error) {
-      notificar(error instanceof Error ? error.message : 'La redacción asistida falló', 'error');
+      const mensaje = error instanceof Error ? error.message : 'La redacción asistida falló';
+      setErrorRedaccion(mensaje);
+      if (!peticionRedaccion) notificar(mensaje, 'error');
+    } finally {
+      setRedactando(false);
     }
   }
 
-  function redactarSobreSeleccion(accion: string): void {
-    if (!seleccion || !seleccion.texto.trim()) return;
+  function redactarSobreSeleccion(accion: typeof ACCIONES_REDACCION[number]): void {
+    if (!seleccion || seleccion.ruta !== actual || !seleccion.texto.trim() || redactando) return;
     const vista = vistas.current[actual];
     if (!vista) return;
     const total = vista.state.doc.length;
     const contexto = vista.state.sliceDoc(Math.max(0, seleccion.desde - 700), Math.min(total, seleccion.hasta + 700));
-    llamarRedaccion(accion, seleccion.texto, contexto, false, `Propuesta de redacción (${accion})`, {
+    setErrorRedaccion(null);
+    setPeticionRedaccion({
+      accion: accion.id,
+      etiqueta: accion.etiqueta,
+      ruta: actual,
+      original: vista.state.doc.toString(),
       desde: seleccion.desde,
       hasta: seleccion.hasta,
+      texto: seleccion.texto,
+      contexto,
+      prompt: accion.instruccion,
     });
   }
 
@@ -733,7 +772,8 @@ export default function Editor(props: { nombre: string }) {
     const desdeParrafo = inicioParrafo < 0 ? 0 : inicioParrafo + 2;
     const parrafo = texto.slice(desdeParrafo);
     const contexto = vista.state.sliceDoc(Math.max(0, desdeParrafo - 700), Math.min(vista.state.doc.length, pos + 300));
-    llamarRedaccion('continuar', parrafo, contexto, true, 'Propuesta de continuación');
+    if (redactando) return;
+    llamarRedaccion('continuar', parrafo, contexto, true, 'Propuesta de continuación', { ruta: actual, original: vista.state.doc.toString(), desde: pos, hasta: pos });
   }
 
   /** Tras mover o borrar algo desde el árbol, lo que estaba abierto con esa ruta se cierra
@@ -941,6 +981,11 @@ export default function Editor(props: { nombre: string }) {
   // la ventana o se abra el menú lateral.
   const columnaArbol = (paneles: number) =>
     `minmax(${ANCHO_ARBOL_MIN}px, min(${arbol}px, calc(100% - ${paneles * (ANCHO_PANEL_MIN + ANCHO_DIVISOR)}px)))`;
+  const equipo = useEquipo(nombre, !!props.revision, actual, vista, () => {
+    if (markdown.current) return markdown.current.linea();
+    const state = vistas.current[actual]?.state;
+    return state ? state.doc.lineAt(state.selection.main.head).number : 0;
+  });
   const columnas =
     vista === 'pdf'
       ? 'minmax(0, 1fr)'
@@ -950,16 +995,18 @@ export default function Editor(props: { nombre: string }) {
 
   return (
     <>
-      <div className={`flex h-full flex-col pt-3 ${arrastrando ? 'select-none' : ''}`} onClick={sinctexDirecto}>
-        <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
+      <div className={`flex h-full flex-col pt-1 ${arrastrando ? 'select-none' : ''}`} onClick={sinctexDirecto}>
+        <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-navy-700 dark:text-white">{nombre}</h1>
+            <h1 className="text-xl font-bold text-navy-700 dark:text-white">{nombre}</h1>
             {config ? (
               <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-600">
                 {config.main_file} · {config.engine} · {config.mode === 'final' ? 'final' : 'borrador'}
               </span>
             ) : null}
           </div>
+          {props.revision && <Revisiones equipo={equipo} nombre={nombre}
+            sucio={Object.values(docs).some(d => d.sucio)} />}
           <div className="flex flex-wrap items-center gap-2">
             <div role="group" aria-label="Vista" className="flex rounded-xl border border-gray-300 p-0.5 dark:border-white/20">
               {VISTAS.map(([id, texto]) => (
@@ -987,6 +1034,7 @@ export default function Editor(props: { nombre: string }) {
             <Link href={`/proyectos/${proyectoCod}/historial`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
               Historial
             </Link>
+            {!props.limitado && <>
             <Link href={`/proyectos/${proyectoCod}/git`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
               Git
             </Link>
@@ -1015,6 +1063,7 @@ export default function Editor(props: { nombre: string }) {
             >
               ★ Plantilla
             </button>
+            </>}
             <label
               title="Vista previa en vivo: al dejar de escribir, el PDF se recompila solo en segundo plano"
               className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium transition ${
@@ -1067,7 +1116,7 @@ export default function Editor(props: { nombre: string }) {
             </button>
             <button
               onClick={() => compilar()}
-              disabled={compilando}
+              disabled={compilando || equipo.role === 'lector'}
               className="rounded-xl bg-brand-500 px-5 py-2 text-sm font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
             >
               {compilando ? 'Compilando…' : 'Compilar'}
@@ -1086,6 +1135,7 @@ export default function Editor(props: { nombre: string }) {
             className={`${vista === 'pdf' ? 'hidden' : ''} h-[68vh] min-w-0 rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-auto`}
           >
             <ArbolArchivos
+              presencia={ruta => <Avatares personas={equipo.online.filter(p => p.archivo === ruta && p.id !== equipo.user)} mini />}
               proyecto={nombre}
               archivos={archivos}
               actual={actual}
@@ -1133,8 +1183,15 @@ export default function Editor(props: { nombre: string }) {
                 </button>
               ))}
             </div>
-            {docActual ? (
+            {docActual && /\.md$/i.test(actual) ? (
+              <Markdown proyecto={nombre} refrescar={cargarArchivos} key={actual} valor={docActual.contenido} control={markdown}
+                salto={saltoMd} ruta={actual}
+                lector={equipo.role === 'lector' || (!!props.revision && !equipo.role)}
+                cambiar={valor => alCambiar(actual, valor)} />
+            ) : docActual ? (
               <CodeMirror
+                readOnly={equipo.role === 'lector'}
+                key={actual}
                 value={docActual.contenido}
                 height="calc(100% - 2.5rem)"
                 extensions={[...extensiones, EditorView.updateListener.of((v) => {
@@ -1143,6 +1200,7 @@ export default function Editor(props: { nombre: string }) {
                     if (!sel.empty) {
                       const coords = v.view.coordsAtPos(sel.head);
                       setSeleccion({
+                        ruta: actual,
                         desde: sel.from,
                         hasta: sel.to,
                         texto: v.state.sliceDoc(sel.from, sel.to),
@@ -1271,7 +1329,7 @@ export default function Editor(props: { nombre: string }) {
         abierto={panelAbierto}
         onCerrar={() => setPanelAbierto(false)}
         problemas={diagnosticos}
-        enCurso={enCurso}
+        enCurso={redactando ? 'Generando propuesta…' : enCurso}
         proveedores={proveedoresIa}
         proveedorId={proveedorIa}
         onProveedor={setProveedorIa}
@@ -1285,27 +1343,56 @@ export default function Editor(props: { nombre: string }) {
       />
 
       {/* Barra flotante sobre la selección: acciones de redacción. */}
-      {seleccion && seleccion.texto.trim().length > 3 ? (
+      {seleccion && seleccion.ruta === actual && seleccion.texto.trim().length > 3 && !peticionRedaccion && !propuesta && !redactando ? (
         <div
           className="fixed z-50 flex gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-xl shadow-shadow-500 dark:border-white/10 dark:!bg-navy-700"
           style={{ left: Math.min(seleccion.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 480), top: Math.max(60, seleccion.y - 48) }}
         >
-          {[
-            ['mejorar', 'Mejorar'],
-            ['gramatica', 'Gramática'],
-            ['ampliar', 'Ampliar'],
-            ['resumir', 'Resumir'],
-            ['ingles', 'Inglés'],
-          ].map(([accion, etiqueta]) => (
+          {ACCIONES_REDACCION.map((accion) => (
             <button
-              key={accion}
+              key={accion.id}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => redactarSobreSeleccion(accion)}
               className="rounded-lg px-2 py-1 text-xs font-medium text-navy-700 hover:bg-brand-50 dark:text-white hover:dark:bg-white/10"
             >
-              {etiqueta}
+              {accion.etiqueta}
             </button>
           ))}
+        </div>
+      ) : null}
+
+      {peticionRedaccion ? (
+        <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/40 p-4">
+          <form className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl dark:!bg-navy-700"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (redactando || !peticionRedaccion.prompt.trim() || !proveedoresIa.length) return;
+              void llamarRedaccion(peticionRedaccion.accion, peticionRedaccion.texto, peticionRedaccion.contexto, false, `Propuesta de redacción · ${peticionRedaccion.etiqueta}`, peticionRedaccion, peticionRedaccion.prompt);
+            }}>
+            <h3 className="mb-1 text-xl font-bold text-navy-700 dark:text-white">{peticionRedaccion.etiqueta} con IA</h3>
+            <p className="mb-3 text-sm text-gray-600 dark:text-white/70">{peticionRedaccion.ruta} · {peticionRedaccion.texto.length} caracteres seleccionados</p>
+            <pre className="mb-3 max-h-28 overflow-auto whitespace-pre-wrap rounded-lg bg-gray-100 p-2 text-xs dark:bg-navy-800 dark:text-white/80">{peticionRedaccion.texto}</pre>
+            <label className="text-sm font-medium text-navy-700 dark:text-white" htmlFor="prompt-redaccion">¿Qué quieres que haga el modelo?</label>
+            <textarea id="prompt-redaccion" autoFocus value={peticionRedaccion.prompt} onChange={(e) => setPeticionRedaccion({ ...peticionRedaccion, prompt: e.target.value })}
+              disabled={redactando} placeholder="Ej. Traduce al español manteniendo los comandos LaTeX o mejora la precisión científica…"
+              className="mt-1 h-28 w-full rounded-lg border bg-white p-3 text-sm dark:bg-navy-800 dark:text-white" />
+            <label className="mt-3 block text-sm font-medium text-navy-700 dark:text-white" htmlFor="proveedor-redaccion">Proveedor</label>
+            <select id="proveedor-redaccion" value={proveedorIa} onChange={(e) => setProveedorIa(e.target.value)} disabled={redactando}
+              className="mt-1 w-full rounded-lg border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white">
+              <option value="">Automático: principal → respaldo</option>
+              {proveedoresIa.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </select>
+            <label className="mt-3 block text-sm font-medium text-navy-700 dark:text-white" htmlFor="modelo-redaccion">Modelo (opcional)</label>
+            <input id="modelo-redaccion" value={modeloIa} onChange={(e) => setModeloIa(e.target.value)} disabled={redactando}
+              placeholder="Modelo predeterminado del proveedor" className="mt-1 w-full rounded-lg border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white" />
+            {!proveedoresIa.length ? <p className="mt-2 text-sm text-red-600">Autoriza un proveedor para documentos en Ajustes › Asistente de IA.</p> : null}
+            {errorRedaccion ? <p role="alert" className="mt-2 text-sm text-red-600">{errorRedaccion}</p> : null}
+            {redactando ? <p role="status" className="mt-3 animate-pulse text-sm text-brand-500">El modelo está preparando la propuesta. Los modelos locales pueden tardar…</p> : null}
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" disabled={redactando} onClick={() => setPeticionRedaccion(null)} className="rounded-xl border px-4 py-2 text-sm text-navy-700 dark:text-white disabled:opacity-50">Cancelar</button>
+              <button type="submit" disabled={redactando || !peticionRedaccion.prompt.trim() || !proveedoresIa.length} className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{redactando ? 'Generando…' : 'Generar propuesta'}</button>
+            </div>
+          </form>
         </div>
       ) : null}
 
@@ -1317,6 +1404,7 @@ export default function Editor(props: { nombre: string }) {
             <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
               Revisa la propuesta antes de aplicarla. Aplicar guarda con respaldo y recompila el PDF.
             </p>
+            {propuesta.avisoEstructura ? <p role="alert" className="mb-3 rounded-lg bg-amber-100 p-2 text-sm text-amber-900">La propuesta cambia el equilibrio de llaves o entornos LaTeX en los límites de la selección. Comprueba que no cierre comandos o entornos que continúan fuera del fragmento.</p> : null}
             <div className="mb-4 grid grid-cols-2 gap-3">
               <div>
                 <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">Antes</p>
@@ -1332,7 +1420,7 @@ export default function Editor(props: { nombre: string }) {
                 onClick={() => setPropuesta(null)}
                 className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white"
               >
-                Descartar
+                Rechazar
               </button>
               <button
                 onClick={() => {
@@ -1342,7 +1430,7 @@ export default function Editor(props: { nombre: string }) {
                 }}
                 className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white"
               >
-                Aplicar
+                Aprobar y aplicar
               </button>
             </div>
           </div>

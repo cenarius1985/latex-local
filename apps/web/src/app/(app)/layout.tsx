@@ -10,5 +10,5 @@ export default async function LayoutProtegido({ children }: { children: ReactNod
   const sesion = await sesionActual();
   if (!sesion) redirect('/login');
   if (sesion.debe_cambiar_clave) redirect('/cambiar-clave');
-  return <AreaProtegida>{children}</AreaProtegida>;
+  return <AreaProtegida limitado={sesion.limitado}>{children}</AreaProtegida>;
 }

@@ -48,7 +48,7 @@ export default function PanelAsistente(props: {
         className="h-9 w-full rounded-lg border bg-white p-2 text-xs dark:bg-navy-800 dark:text-white"
         title="Modelo árbitro/asistente"
       >
-        {props.proveedores.length === 0 ? <option value="">Sin proveedores autorizados</option> : null}
+        <option value="">{props.proveedores.length === 0 ? 'Sin proveedores autorizados' : 'Automático: principal → respaldo'}</option>
         {props.proveedores.map((p) => (
           <option key={p.id} value={p.id}>{p.nombre}</option>
         ))}
@@ -142,7 +142,7 @@ export default function PanelAsistente(props: {
           {selectorModelo}
           <p className="text-xs text-gray-600 dark:text-white/70">
             Selecciona un párrafo en el editor y usa la barra flotante para mejorar, corregir gramática, ampliar,
-            resumir o traducir al inglés. Cada propuesta se muestra antes/después y se aplica solo con tu
+            resumir, traducir o escribir una instrucción propia. Cada propuesta se muestra antes/después y se aplica solo con tu
             confirmación. Sin selección, puedes continuar el párrafo desde donde esté el cursor:
           </p>
           <button

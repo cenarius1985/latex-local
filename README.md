@@ -143,6 +143,29 @@ python -m pip install -r apps/latex-engine/requirements.txt
 - Remotos por HTTPS (GitHub, GitLab, Bitbucket…) y un **Gitea local** opcional para trabajar en red sin salir de tu computador. Clona proyectos desde una URL.
 - **Equipo**: invitaciones por correo y dos roles (líder y miembro) para colaborar en un proyecto.
 
+### Equipo local y reuniones
+
+Instala una vez en el servidor Docker con `python coordinador.py 1` y cambia la contraseña inicial desde el servidor. Los demás equipos solo necesitan navegador. PostgreSQL, los borradores y las reuniones se mantienen en esa instalación. Neon y Supabase siguen siendo opcionales para la sincronización existente.
+
+1. Elige un nombre que resuelvan los demás equipos en tu DNS local o mediante mDNS. Sustituye `editor.local` en los ejemplos. El coordinador no crea registros DNS. Con DHCP usa un nombre que se actualice al cambiar la dirección.
+2. Para una red de confianza ejecuta `python coordinador.py 6 http://editor.local:8766`. La web original sigue en el puerto 8765 de localhost. Si el teléfono no resuelve el nombre, consulta la IPv4 actual con `python coordinador.py 5`. La dirección alternativa solo se habilita en HTTP. En servidores con varias redes verifica que la IP corresponda a la red del móvil. El perfil LAN de Caddy escucha por IPv4 en el puerto elegido, verifica el nombre y solo atiende direcciones privadas. Limita el puerto a tu subred en el firewall del servidor, especialmente si Docker usa NAT. Puedes fijar una interfaz con `LATEX_LAN_BIND` en el entorno. HTTP transmite las credenciales sin cifrar.
+3. Para HTTPS ejecuta `python coordinador.py 6 https://editor.local:8766`. Obtén el certificado público con `docker compose --profile lan cp lan:/data/caddy/pki/authorities/local/root.crt ./latex-local-ca.crt`. Distribuye solo ese certificado mediante el administrador de la red y verifica su huella antes de confiar en él. La clave privada queda dentro del volumen `lan-tls`. También puedes usar tu proxy con TLS y configurar `LATEX_URL` con el dominio. No publiques la base ni el motor.
+4. Para desactivar la publicación ejecuta `python coordinador.py 6 local`. Si cambias de servidor vuelve a configurar el nombre antes de compartir enlaces.
+
+En **Proyectos**, usa **Registrar para el equipo** cuando una carpeta existente aún no esté en la base. **Invitar a colaborar** asigna el proyecto si la cuenta existe. Para una cuenta nueva comparte por privado el enlace y el código de un uso válido por siete días. La persona debe registrarse con el correo indicado. El código general de Ajustes mantiene el acceso de instalación y los usuarios anteriores conservan sus permisos.
+
+En **Reuniones** elige el proyecto y las fechas. Los participantes reciben avisos en la campana al entrar en el servidor. Pueden marcar su disponibilidad y ver coincidencias. El organizador o el dueño confirma o cancela. **Compartir enlace** permite enviar la convocatoria manualmente. Por defecto las reuniones funcionan sin correo ni Internet.
+
+**Contraseña provisional.** Desde Mis proyectos también puedes elegir una clave provisional en lugar de un código. Comparte esa clave en privado. Vence en siete días y debe cambiarse al entrar. Una segunda asignación no reemplaza la clave vigente.
+
+**Correo opcional.** Configura una URL HTTPS accesible por el equipo. Para habilitar SMTP establece `LATEX_SMTP_ACTIVO=1`, `LATEX_SMTP_HOST`, `LATEX_SMTP_USER` (remitente), `LATEX_SMTP_PASS` y `LATEX_SMTP_PORT` en el .env del servidor. El puerto 465 usa TLS directo y el 587 requiere STARTTLS. Para una autoridad privada puedes indicar `LATEX_SMTP_CA_BASE64`. Aplica los cambios con `python coordinador.py 1`. Las convocatorias se encolan automáticamente para los demás miembros del proyecto. Para altas individuales elige **Enviar por correo**.
+
+**Acceso de terminal.** El dueño crea una clave revocable en Ajustes → Claves API para MCP. Consulta la [skill local](skills/latex-local-proyecto/SKILL.md) para conectar el cliente al servidor. Usa HTTPS para administrar o usar claves desde otros equipos. La configuración de Coolify se mantiene separada.
+
+Consulta el [registro de migración por commit](docs/migracion-coolify-local.md) para ver el alcance y las pruebas.
+
+**Markdown** permite editar archivos e imágenes del proyecto. **Proyectos** incluye búsqueda, categorías personales, selección múltiple, paginación y vistas previa, lista y detalles. La [revisión editorial](docs/revision-editorial.md) detalla la presencia, los borradores y la aprobación con compilación.
+
 ### 🗂 Tablero de tareas
 
 - Un tablero tipo Trello por proyecto: listas, tarjetas con prioridad, vencimiento y descripción, tarjetas archivadas, etiquetas y búsqueda. Arrastrar y soltar.
@@ -150,7 +173,7 @@ python -m pip install -r apps/latex-engine/requirements.txt
 ### 🧠 Asistente de IA
 
 - Proveedores **principal** y de **respaldo**: Anthropic, OpenAI, Google o cualquier endpoint compatible con OpenAI (Ollama, LM Studio, vLLM…). Si el principal falla, responde el respaldo.
-- Conversaciones por proyecto y un panel de asistente dentro del editor para revisar y mejorar el texto que seleccionas.
+- Conversaciones por proyecto con acceso autorizado a sus fuentes LaTeX. Los documentos largos se recorren por bloques de párrafos y se sintetiza su contexto antes de responder. En el editor, selecciona texto, escribe una instrucción de redacción o traducción y revisa la propuesta antes de aprobarla o rechazarla.
 - Todo se configura en **Ajustes › Asistente de IA**, con las llaves cifradas en la base local. Con un perfil opcional de Compose se levanta Ollama con modelos que nunca salen de tu equipo.
 
 ### 📚 Referencias y BibTeX

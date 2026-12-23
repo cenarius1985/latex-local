@@ -1,3 +1,4 @@
+import { correoActivo } from '../../../../../../packages/correo/smtp';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
@@ -14,21 +15,27 @@ interface ProyectoMotor {
 
 export async function GET() {
   try {
-    await exigirSesion();
+    const s = await exigirSesion('lista');
     const proyectos = await engine.listarProyectos();
     const registrados = await db`
-      SELECT carpeta, auto_commit, archivado_en FROM proyectos
+      SELECT carpeta, auto_commit FROM proyectos p WHERE NOT ${s.limitado}
+        OR (archivado_en IS NULL AND EXISTS (SELECT 1 FROM proyecto_miembros m
+          WHERE m.proyecto_id = p.id AND m.usuario_id = ${s.usuario_id}))
     `;
     const tabla = new Map(registrados.map((r) => [r.carpeta, r]));
     return NextResponse.json({
-      proyectos: proyectos.map((p: ProyectoMotor) => ({
+      gestionar: !s.limitado,
+      smtp: correoActivo(),
+      invitar: s.rol_instalacion === 'dueno',
+      proyectos: proyectos.filter((p: ProyectoMotor) => !s.limitado || tabla.has(p.name)).map((p: ProyectoMotor) => ({
+        registrado: tabla.has(p.name),
         nombre: p.name,
         enlazada: p.linked,
         disponible: p.available,
-        carpeta: p.linked_path,
+        carpeta: s.limitado ? '' : p.linked_path,
         archivo_principal: p.config.main_file,
         motor: p.config.engine,
-        auto_commit: (tabla.get(p.name)?.auto_commit as string) ?? 'apagado',
+        auto_commit: s.limitado ? 'apagado' : (tabla.get(p.name)?.auto_commit as string) ?? 'apagado',
         // Fecha del PDF compilado: la vista de proyectos la usa para pedir la miniatura.
         pdf: p.pdf ?? null,
       })),
@@ -54,6 +61,18 @@ export async function POST(request: Request) {
     // los que quedan en el registro de la base.
     let principal = 'main.tex';
     let motorRegistro = 'pdflatex';
+    if (accion === 'registrar') {
+      if (sesion.rol_instalacion !== 'dueno') return NextResponse.json({detail:'Solo el dueño puede registrar carpetas.'},{status:403});
+      const carpeta = (await engine.listarProyectos()).find(p => p.name === cuerpo.nombre && p.available);
+      if (!carpeta) return NextResponse.json({detail:'La carpeta no está disponible.'},{status:404});
+      await db.begin(async tx => {
+        await tx`select set_config('app.usuario_id', ${sesion.usuario_id}, true)`;
+        await tx`INSERT INTO proyectos (nombre,carpeta,enlazada,archivo_principal,motor)
+          VALUES(${carpeta.name},${carpeta.name},${carpeta.linked},${carpeta.config.main_file},${carpeta.config.engine})
+          ON CONFLICT(carpeta) DO NOTHING`;
+      });
+      return NextResponse.json({ok:true});
+    }
     if (accion === 'crear') {
       const creado = await engine.crearProyecto(String(cuerpo.nombre ?? ''), String(cuerpo.plantilla ?? 'basic'));
       resultado = { nombre: creado.name };

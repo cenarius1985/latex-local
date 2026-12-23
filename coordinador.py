@@ -9,12 +9,17 @@ Uso:
     python coordinador.py 2            # reiniciar servicios
     python coordinador.py 3            # restablecer credenciales del dueño
     python coordinador.py 4            # eliminar volúmenes (borra datos)
+    python coordinador.py 6 http://servidor.local:8766  # compartir en la LAN
+    python coordinador.py 6 local      # dejar de compartir
     python coordinador.py 5            # estado y diagnóstico
     python coordinador.py 1 --si       # sin preguntas (salvo la de BORRAR)
 """
 
 from __future__ import annotations
 
+import re
+import socket
+import ipaddress
 import getpass
 import os
 import platform
@@ -448,7 +453,8 @@ def instalacion_completa(asume_si: bool) -> bool:
     ok("Imágenes construidas: web, latex-engine, worker.")
 
     titulo("Paso 4 de 7 — Arranque de contenedores")
-    levanta = compose(["up", "-d"], capturar=False, timeout=600)
+    perfil = ["--profile", "lan"] if valor_env("LATEX_LAN_URL", "") else []
+    levanta = compose([*perfil, "up", "-d"], capturar=False, timeout=600)
     if levanta.returncode != 0:
         fallo("`docker compose up -d` falló. Revisa el mensaje de arriba.")
         return False
@@ -723,6 +729,24 @@ def eliminar_volumenes() -> bool:
 
 # ------------------------------------------------------------- operación 5 ---
 
+def url_ipv4_equipo() -> str:
+    """Alternativa para móviles sin mDNS. Consulta la ruta sin enviar datos."""
+    if not valor_env("LATEX_LAN_URL", "").startswith("http://"):
+        return ""
+    ip = valor_env("LATEX_LAN_BIND", "0.0.0.0")
+    try:
+        if ip == "0.0.0.0":
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as salida:
+                salida.connect(("192.0.2.1", 9))
+                ip = salida.getsockname()[0]
+        if any(ipaddress.IPv4Address(ip) in ipaddress.ip_network(red)
+               for red in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
+            return f"http://{ip}:{valor_env('LATEX_LAN_PORT','8766')}/proyectos"
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
 def estado() -> bool:
     titulo("Estado de LaTeX Local")
     if not docker_instalado():
@@ -733,6 +757,8 @@ def estado() -> bool:
         return False
     compose(["ps"], capturar=False, timeout=30)
     titulo("Sondas")
+    if alternativa := url_ipv4_equipo():
+        print(f"      Acceso por IP actual del servidor: {alternativa}")
     print(f"      URL web:      {url_web()}  {'[OK] responde' if web_responde() else '[X] sin respuesta'}")
     print(f"      Base de datos: {'[OK] lista' if db_lista() else '[X] sin respuesta'}")
     print(f"      Motor LaTeX:   {'[OK] responde' if motor_latex_ok() else '[X] sin respuesta'}")
@@ -767,9 +793,64 @@ MENU = """
 │  3) Restablecer credenciales del dueño (super admin)         │
 │  4) Eliminar volúmenes  ¡borra datos reales!                 │
 │  5) Estado y diagnóstico                                     │
+│  6) Configurar el acceso del equipo por red local            │
 │  0) Salir                                                    │
 └──────────────────────────────────────────────────────────────┘
 """
+
+
+def direccion_equipo(url: str) -> tuple[str, int]:
+    """Una URL explícita sin ruta, claves, comodines ni directivas de Caddy."""
+    m = re.fullmatch(r"(https?)://([a-zA-Z0-9.-]{1,253}):([1-9][0-9]{0,4})", url.strip())
+    if not m or not 1024 <= int(m[3]) <= 65535:
+        raise ValueError("Usa http://servidor.local:8766 o https://servidor.local:8766.")
+    host = m[2].lower()
+    if host in ("localhost", "0.0.0.0") or host.startswith("127.") or any(
+        not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", parte) for parte in host.split(".")
+    ):
+        raise ValueError("Indica el nombre de red del servidor.")
+    return f"{m[1]}://{host}:{m[3]}", int(m[3])
+
+
+def configurar_equipo(destino: str) -> bool:
+    if not RUTA_ENV.is_file():
+        fallo("Primero instala con la opción 1 y cambia la clave inicial.")
+        return False
+    apagar = destino.strip().lower() == "local"
+    try:
+        url, puerto = ("", 8766) if apagar else direccion_equipo(destino)
+    except ValueError as exc:
+        fallo(str(exc))
+        return False
+    if not apagar:
+        if valor_env("LATEX_BIND", "127.0.0.1") != "127.0.0.1" or str(puerto) == valor_env("LATEX_PORT","8765"):
+            fallo("Reserva la web en 127.0.0.1 y usa otro puerto para la LAN.")
+            return False
+        prueba = compose(["exec", "-T", "db", "psql", "-U", valor_env("POSTGRES_USER","latex"),
+                          "-d", valor_env("POSTGRES_DB","latex_local"), "-Atc",
+                          "SELECT count(*) FROM usuarios WHERE rol_instalacion='dueno' AND desactivado_en IS NULL AND NOT debe_cambiar_clave HAVING NOT EXISTS (SELECT 1 FROM usuarios WHERE debe_cambiar_clave AND NOT invitado AND desactivado_en IS NULL)"], timeout=30)
+        if prueba.returncode or not prueba.stdout.strip().isdigit() or int(prueba.stdout.strip()) < 1:
+            fallo("Verifica la instalación y cambia las claves iniciales antes de compartir.")
+            return False
+        if url.startswith("http:"):
+            aviso("HTTP sin cifrado. Usa solo redes de confianza y restringe el puerto en el firewall.")
+    if valor_env("LATEX_LAN_URL", ""):
+        if compose(["--profile","lan","stop","lan"], timeout=60).returncode:
+            return False
+    contenido = RUTA_ENV.read_text(encoding="utf-8")
+    for k, v in (("LATEX_LAN_URL",url),("LATEX_LAN_PORT",str(puerto)),
+                 ("LATEX_LAN_HTTP_PORT", str(puerto) if url.startswith("http:") else "80")):
+        contenido = _sustituir_valor(contenido,k,v)
+    RUTA_ENV.write_text(contenido,encoding="utf-8",newline="\n")
+    args = ["--profile","lan","up","-d","--no-deps","web","worker"]
+    if not apagar:
+        args.append("lan")
+    if compose(args, capturar=False, timeout=300).returncode or not esperar_web():
+        return False
+    ok(f"Dirección del equipo: {url}" if url else "Acceso LAN detenido.")
+    if alternativa := url_ipv4_equipo():
+        ok(f"Si tu móvil no resuelve el nombre, prueba {alternativa}")
+    return True
 
 
 def main(argv: list[str]) -> int:
@@ -801,10 +882,14 @@ def main(argv: list[str]) -> int:
                 codigo = 0 if restablecer_credenciales(asume_si) else 1
             elif eleccion in ("4", "borrar"):
                 codigo = 0 if eliminar_volumenes() else 1
+            elif eleccion == "6":
+                sugerencia = "http://" + socket.gethostname().split(".")[0].lower() + ".local:8766"
+                destino = argumentos[1] if len(argumentos)>1 else preguntar(f"URL LAN, por ejemplo {sugerencia}, o local para desactivar")
+                codigo = 0 if configurar_equipo(destino) else 1
             elif eleccion in ("5", "estado"):
                 codigo = 0 if estado() else 1
             else:
-                fallo(f"Opción desconocida: {eleccion!r}. Usa 1-5 o 0.")
+                fallo(f"Opción desconocida: {eleccion!r}. Usa 1-6 o 0.")
                 codigo = 2
             if directo:
                 return codigo

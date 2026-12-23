@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 
-from compiler import diagnostics, _diagnosticos_final  # noqa: E402
+from compiler import diagnostics, _diagnosticos_final, _avisos_sin_eps_innecesario  # noqa: E402
 
 
 def test_error_con_archivo_y_linea():
@@ -56,3 +56,19 @@ def test_exito_no_lee_main_log_viejo():
         assert not [d for d in resultado if d['severity'] == 'error']
         diag = _diagnosticos_final('salida limpia sin errores', log_path)  # no se usa en éxito
     assert diag[0]['severity'] == 'error'  # _diagnosticos_final siempre garantiza uno
+
+
+def test_epstopdf_solo_es_problema_si_hay_eps():
+    aviso = dict(message='Package epstopdf Warning: Shell escape feature is not enabled.',
+                 severity='warning')
+    otro = dict(message='LaTeX Warning: cita sin resolver', severity='warning')
+
+    class Proyecto:
+        def __init__(self, nombres):
+            self.nombres = nombres
+
+        def files(self):
+            return (Path(nombre) for nombre in self.nombres)
+
+    assert _avisos_sin_eps_innecesario([aviso, otro], Proyecto(['figura.pdf'])) == [otro]
+    assert _avisos_sin_eps_innecesario([aviso, otro], Proyecto(['figura.eps'])) == [aviso, otro]

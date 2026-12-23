@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     }
   }
   const filas = await db`
-    SELECT id, clave_hash, desactivado_en, debe_cambiar_clave FROM usuarios WHERE correo = ${correo} LIMIT 1
+    SELECT id, clave_hash, desactivado_en, debe_cambiar_clave FROM usuarios WHERE correo = ${correo} AND (provisional_hasta IS NULL OR provisional_hasta>now()) LIMIT 1
   `;
   const usuario = filas[0];
   const ok = usuario && !usuario.desactivado_en && (await verificarClave(String(usuario.clave_hash), clave));
@@ -36,7 +36,9 @@ export async function POST(request: Request) {
   }
   await limpiarFallos(cuenta);
   await limpiarFallos(origen);
-  await crearSesion(String(usuario.id), request.headers.get('user-agent') ?? '');
+  if (!(await crearSesion(String(usuario.id), request.headers.get('user-agent') ?? '', String(usuario.clave_hash)))) {
+    return NextResponse.json({detail:'La cuenta cambió. Vuelve a iniciar sesión.'},{status:401});
+  }
   await asegurarCsrf();
   // Con la clave inicial sin cambiar, el cliente va directo al cambio de clave (RF-E1-47).
   return NextResponse.json({ ok: true, cambia_clave: Boolean(usuario.debe_cambiar_clave) });

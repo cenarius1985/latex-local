@@ -1,5 +1,8 @@
 from safety import ConflictError, SafeStore, atomic_write, TEXT_EXTENSIONS, GENERATED
+from contextvars import ContextVar
 import json
+
+draft_context = ContextVar('draft_context', default=None)
 import re
 import shutil
 from pathlib import Path
@@ -121,6 +124,11 @@ class ProjectManager:
         stub = self._project_dir(name)
         if not stub.is_dir():
             raise FileNotFoundError(f'Proyecto no encontrado: {name}')
+        draft = draft_context.get()
+        if draft:
+            if draft[0] != name or not draft[1].is_dir():
+                raise ValueError('Borrador no disponible')
+            return draft[1]
         linked = self.get_config(name).get('linked_path', '')
         if linked:
             p = Path(linked).resolve()

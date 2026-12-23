@@ -29,6 +29,7 @@ services:
       - "8765"
     environment:
       LATEX_PROJECTS_DIR: /data/projects
+      LATEX_AISLAR_TEX: ${LATEX_AISLAR_TEX:-1}
       LATEX_CONFIG_FILE: /data/projects/workspace.json
       LATEX_ENGINE_TOKEN: ${LATEX_ENGINE_TOKEN:?Define LATEX_ENGINE_TOKEN en .env}
       TZ: ${TZ:-UTC}
@@ -55,10 +56,17 @@ services:
     ports:
       - "${LATEX_BIND:-127.0.0.1}:${LATEX_PORT:-8765}:3000"
     environment:
+      LATEX_SMTP_ACTIVO: ${LATEX_SMTP_ACTIVO:-0}
+      SMTP_HOST: ${LATEX_SMTP_HOST:-}
+      SMTP_PORT: ${LATEX_SMTP_PORT:-465}
+      SMTP_USER: ${LATEX_SMTP_USER:-}
+      SMTP_PASS: ${LATEX_SMTP_PASS:-}
+      SMTP_CA_BASE64: ${LATEX_SMTP_CA_BASE64:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-latex}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-latex_local}
       ENGINE_URL: http://latex-engine:8765
       LATEX_ENGINE_TOKEN: ${LATEX_ENGINE_TOKEN}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?Define APP_ENCRYPTION_KEY en .env}
+      LATEX_LAN_URL: ${LATEX_LAN_URL:-}
       LATEX_URL: ${LATEX_URL:-http://localhost:8765}
       LATEX_DATA_DIR: /data
       TZ: ${TZ:-UTC}
@@ -82,9 +90,17 @@ services:
     image: latex-local/web:${VERSION:-2.0.0}
     command: ["node", "node_modules/tsx/dist/cli.mjs", "apps/worker/src/index.ts"]
     environment:
+      LATEX_SMTP_ACTIVO: ${LATEX_SMTP_ACTIVO:-0}
+      SMTP_HOST: ${LATEX_SMTP_HOST:-}
+      SMTP_PORT: ${LATEX_SMTP_PORT:-465}
+      SMTP_USER: ${LATEX_SMTP_USER:-}
+      SMTP_PASS: ${LATEX_SMTP_PASS:-}
+      SMTP_CA_BASE64: ${LATEX_SMTP_CA_BASE64:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-latex}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-latex_local}
       LATEX_DATA_DIR: /data
       LATEX_PROJECTS_DIR: /data/projects
+      LATEX_URL: ${LATEX_URL:-http://localhost:8765}
+      LATEX_LAN_URL: ${LATEX_LAN_URL:-}
       TZ: ${TZ:-UTC}
     volumes:
       - ${LATEX_DATA_DIR:-./data}:/data
@@ -92,6 +108,21 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  lan:
+    profiles: ["lan"]
+    image: caddy:2-alpine
+    ports:
+      - "${LATEX_LAN_BIND:-0.0.0.0}:${LATEX_LAN_PORT:-8766}:${LATEX_LAN_PORT:-8766}/tcp"
+    environment:
+      LATEX_LAN_URL: ${LATEX_LAN_URL:-http://localhost:8766}
+      LATEX_LAN_HTTP_PORT: ${LATEX_LAN_HTTP_PORT:-80}
+    volumes:
+      - ./infra/Caddyfile.lan:/etc/caddy/Caddyfile:ro
+      - lan-tls:/data
+    depends_on:
+      - web
     restart: unless-stopped
 
   gitea:
@@ -118,5 +149,6 @@ services:
 
 volumes:
   db-data:
+  lan-tls:
   gitea-data:
   ollama-models:

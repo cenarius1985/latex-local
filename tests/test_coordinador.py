@@ -49,6 +49,30 @@ def _compose_doble(duenos_activos="0", rol="dueno", sin_tabla=False):
     return compose, escrituras
 
 
+class RedLocal(unittest.TestCase):
+    def test_ip_alternativa_solo_en_http_privado(self):
+        env = {"LATEX_LAN_URL":"http://editor.local:9876", "LATEX_LAN_BIND":"192.168.2.8", "LATEX_LAN_PORT":"9876"}
+        with mock.patch.object(coordinador, "leer_env", return_value=env):
+            self.assertEqual(coordinador.url_ipv4_equipo(), "http://192.168.2.8:9876/proyectos")
+            env["LATEX_LAN_BIND"] = "203.0.113.5"
+            self.assertFalse(coordinador.url_ipv4_equipo())
+            env.update(LATEX_LAN_BIND="10.0.0.7", LATEX_LAN_URL="https://editor.local:9876")
+            self.assertFalse(coordinador.url_ipv4_equipo())
+
+
+    def test_nombre_portatil_y_tls(self):
+        for esquema in ("http", "https"):
+            self.assertEqual(coordinador.direccion_equipo(esquema + "://Editor.Local:8766"),
+                             (esquema + "://editor.local:8766", 8766))
+
+    def test_rechaza_destinos_no_compartibles(self):
+        for url in ("http://localhost:8766", "http://127.0.0.1:8766", "https://*:8766",
+                    "http://u:p@editor:8766", "https://editor:8766/ruta",
+                    "https://editor:65536", "http://editor:80", "http://editor:8766\nfoo"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                coordinador.direccion_equipo(url)
+
+
 class ConCarpetaTemporal(unittest.TestCase):
     """El módulo queda apuntando a una carpeta temporal: ahí están el .env y la raíz."""
 

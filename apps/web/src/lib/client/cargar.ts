@@ -21,3 +21,10 @@ export function descartado(ruta: string): boolean {
     GENERADOS.includes(sufijo)
   );
 }
+
+/** webkitRelativePath incluye la carpeta elegida; dentro del proyecto sus
+    archivos deben comenzar en la raíz, igual que un ZIP con carpeta contenedora. */
+export function rutaDentroDeCarpeta(ruta: string): string {
+  const separador = ruta.indexOf('/');
+  return separador < 0 ? '' : ruta.slice(separador + 1);
+}

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { MENSAJE_DEBE_CAMBIAR_CLAVE } from '@/lib/auth/cambiar-clave';
 import { sesionActual, csrfValido } from '@/lib/auth/session';
+import { cabecerasBorrador } from '@/lib/auth/revision';
+import { rutaPermitida } from '@/lib/auth/proyecto';
 import { engineFetch } from '@/lib/engine';
 
 /* Puente al motor: la sesión de la web autoriza, el token de servicio
@@ -21,10 +23,18 @@ async function puente(request: NextRequest, contexto: Contexto, metodo: string) 
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
   const { ruta } = await contexto.params;
+  if (sesion.limitado && !rutaPermitida(ruta, metodo)) {
+    return NextResponse.json({ detail: 'Recurso no disponible.' }, { status: 403 });
+  }
   const destino = '/api/' + ruta.map(encodeURIComponent).join('/');
   const busqueda = request.nextUrl.search;
   const cuerpo = metodo === 'GET' || metodo === 'HEAD' ? undefined : await request.arrayBuffer();
-  const cabeceras: Record<string, string> = {};
+  let cabeceras: Record<string, string>;
+  try {
+    cabeceras = await cabecerasBorrador(sesion, ruta[1], metodo);
+  } catch {
+    return NextResponse.json({ detail: 'Sin permiso para esta operación.' }, { status: 403 });
+  }
   const tipo = request.headers.get('content-type');
   if (tipo) cabeceras['Content-Type'] = tipo;
   const respuesta = await engineFetch(destino + busqueda, {

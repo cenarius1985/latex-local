@@ -1,7 +1,6 @@
 'use client';
 
 import { HiX } from 'react-icons/hi';
-import { PiMathOperationsFill } from 'react-icons/pi';
 import Links from './components/Links';
 
 /* Barra lateral de Horizon UI. Adaptada de components/sidebar/index.tsx de
@@ -36,7 +35,7 @@ function SidebarHorizon(props: {
 
       <div className={`mx-[56px] mt-[50px] flex items-center gap-2.5`}>
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-lg shadow-brand-500/30">
-          <PiMathOperationsFill className="h-5 w-5" />
+          <span className="font-serif text-2xl leading-none" aria-label="LaTeX">∫</span>
         </span>
         <div className="mt-0.5 font-poppins text-[26px] font-bold uppercase leading-none text-navy-700 dark:text-white">
           LaTeX <span className="text-brand-500">Local</span>

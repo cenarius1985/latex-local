@@ -1,0 +1,40 @@
+.latex-markdown { height:calc(100% - 2.5rem); min-height:160px; color:#1b254b }
+.latex-markdown .EasyMDEContainer { height:100%; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
+.latex-markdown .editor-toolbar { grid-column:1/-1; background:#f5f6ff; padding:4px; border-color:#d9dff3 }
+.latex-markdown .editor-toolbar button { color:#363c73; font-size:14px }
+.latex-markdown .editor-toolbar button.active,.latex-markdown .editor-toolbar button:hover { background:#e2e3ff; color:#422afb }
+.latex-markdown .EasyMDEContainer .CodeMirror { grid-column:1/-1; height:100%; min-height:0!important; font:14px/1.6 monospace; border-color:#d9dff3 }
+.latex-markdown .EasyMDEContainer .CodeMirror-scroll { min-height:0!important }
+.latex-markdown .EasyMDEContainer .CodeMirror-sided { grid-column:1; width:100%!important }
+.latex-markdown .EasyMDEContainer .editor-preview-side { grid-column:2; grid-row:2; position:relative; top:auto; width:100%; height:100%!important; min-height:0!important }
+.latex-markdown .CodeMirror .cm-header { font-size:1.12em; line-height:1.45 }
+.latex-markdown .CodeMirror .cm-header-1 { font-size:1.4em }
+.latex-markdown .editor-preview { background:white; color:#1b254b; padding:18px; font:16px/1.65 sans-serif; overflow-wrap:anywhere }
+.latex-markdown .editor-preview :is(h1,h2,h3,h4,h5,h6) { font-weight:bold; margin:1em 0 .5em }
+.latex-markdown .editor-preview h1 { font-size:1.8em }
+.latex-markdown .editor-preview h2 { font-size:1.45em }
+.latex-markdown .editor-preview h3 { font-size:1.2em }
+.latex-markdown .editor-preview :is(ul,ol) { padding-left:1.6em; list-style:revert }
+.latex-markdown .editor-preview p { margin:.7em 0 }
+.latex-markdown .editor-preview a { color:#5242e5; text-decoration:underline }
+.latex-markdown .editor-preview blockquote { border-left:3px solid #8b83ed; padding-left:12px }
+.latex-markdown .editor-preview pre { overflow:auto; background:#eef0f8; padding:12px }
+.latex-markdown .editor-preview input { pointer-events:none; display:none }
+.latex-markdown .editor-preview input[type=checkbox][disabled] { display:inline-block }
+.dark .latex-markdown :is(.editor-toolbar,.CodeMirror,.editor-preview,.CodeMirror-gutters) { background:#151f44; color:#edf1ff; border-color:#384673 }
+.dark .latex-markdown .editor-toolbar button:not(.active):not(:hover) { color:#d6dfff }
+.dark .latex-markdown .CodeMirror-cursor { border-color:white }
+.dark .latex-markdown :is(.cm-header,.cm-link,.cm-string,.editor-preview a) { color:#b8b5ff }
+.dark .latex-markdown .editor-preview pre { background:#101939 }
+
+.latex-markdown .editor-preview img { max-width:100%; height:auto }
+.latex-markdown .editor-preview img.imagen-izquierda { display:block; margin:1em auto 1em 0 }
+.latex-markdown .editor-preview img.imagen-centro { display:block; margin:1em auto }
+.latex-markdown .editor-preview img.imagen-derecha { display:block; margin:1em 0 1em auto }
+.md-figura { margin:auto; width:min(740px,95vw); max-height:90dvh; overflow:auto; border:0; border-radius:20px; padding:22px; background:white; color:#1b254b; font-size:14px }
+.md-figura::backdrop { background:rgb(10 20 54 / .48) }
+.md-figura input:is([type=text],[type=search]) { display:block; width:100%; border:1px solid #cbd4ea; border-radius:10px; margin-top:5px; background:transparent; padding:9px 12px; color:inherit }
+.md-figura .md-cargar { display:flex; flex-direction:column; align-items:center; gap:4px; padding:16px 8px; border-radius:12px; border:1px dashed #9992ed; cursor:pointer; color:#4733cf; background:#f4f4ff }
+.md-figura .md-cargar:focus-within { outline:2px solid #422afb }
+.dark .md-figura { color:white; background:#1b254b }
+.dark .md-figura .md-cargar { color:#d6dfff; background:#151f44 }

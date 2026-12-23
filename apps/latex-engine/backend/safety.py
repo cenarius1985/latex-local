@@ -130,6 +130,39 @@ class SafeStore:
             atomic_write(path, data)
             return dict(ok=True, revision=saved['sha256'], changed=True, backup=saved['id'])
 
+    def apply_review_locked(self, changes, reason, finish):
+        """Dentro de locked(), con el manifiesto comprobado por el revisor."""
+        originals = {}
+        for rel, data in changes.items():
+            path = self.path(rel)
+            old = path.read_bytes() if path.exists() else None
+            if old is not None:
+                self._record(rel, old, 'antes de ' + reason)
+            if data is not None:
+                self._record(rel, data, reason)
+            originals[rel] = old
+
+        def apply(rel, data):
+            path = self.path(rel)
+            if data is None:
+                path.unlink(missing_ok=True)
+                fsync_dir(path.parent)
+            else:
+                atomic_write(path, data)
+                if digest(path.read_bytes()) != digest(data):
+                    raise OSError('No se pudo verificar la integración.')
+
+        written = []
+        try:
+            for rel, data in changes.items():
+                written.append(rel)
+                apply(rel, data)
+            finish()
+        except Exception:
+            for rel in reversed(written):
+                apply(rel, originals[rel])
+            raise
+
     def delete(self, rel, expected=None):
         path = self.path(rel)
         with self.locked():
@@ -265,6 +298,48 @@ class SafeStore:
                 self._record(old.relative_to(self.root).as_posix(), data, 'renombrado a ' + new.relative_to(self.root).as_posix())
                 self._record(new.relative_to(self.root).as_posix(), data, 'renombrado desde ' + old.relative_to(self.root).as_posix())
             return dict(ok=True, files=len(items), changed=True)
+
+    def promote_wrapper(self, wrapper, revision, configure):
+        """Promote a single imported directory after verifying a full backup."""
+        if not wrapper or Path(wrapper).name != wrapper or wrapper.startswith('.'):
+            raise ValueError('Carpeta inválida')
+        folder = self.root / wrapper
+        if folder.is_symlink() or not folder.is_dir():
+            raise ConflictError('No existe la carpeta duplicada')
+        backup = self.snapshot('antes de quitar carpeta duplicada', True)
+        with self.locked():
+            with zipfile.ZipFile(backup['path']) as archive:
+                manifest = json.loads(archive.read('RESPALDO_MANIFIESTO.json'))['manifest']
+            current = {p.relative_to(self.root).as_posix(): digest(p.read_bytes()) for p in self.files()}
+            if (current != {k: v['sha256'] for k, v in manifest.items()}
+                    or not revision or current.get(wrapper + '/main.tex') != revision
+                    or any(not k.startswith(wrapper + '/') for k in current)):
+                raise ConflictError('El contenido o la revisión cambió')
+            children = list(folder.iterdir())
+            if (folder.is_symlink() or any(p.is_symlink() or p.name.startswith('.')
+                                           or p.name == 'config.json' or os.path.lexists(self.root / p.name)
+                                           for p in children)):
+                raise ConflictError('Destino ocupado o entrada protegida')
+            moved = []
+            try:
+                for p in children:
+                    os.rename(p, self.root / p.name)
+                    moved.append(p)
+                folder.rmdir()
+                fsync_dir(self.root)
+                for old, sha in current.items():
+                    new = old.split('/', 1)[1]
+                    data = self.path(new).read_bytes()
+                    if digest(data) != sha:
+                        raise ConflictError('Falló la verificación del contenido')
+                    self._record(new, data, 'traslado desde ' + old)
+                configure()
+            except Exception:
+                folder.mkdir(exist_ok=True)
+                for p in reversed(moved):
+                    os.rename(self.root / p.name, p)
+                raise
+            return dict(backup=backup['id'], files=len(current), main_file='main.tex')
 
     def snapshot(self, reason='manual', force=False):
         with self.locked():

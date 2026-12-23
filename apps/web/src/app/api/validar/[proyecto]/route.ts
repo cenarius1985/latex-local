@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cabecerasBorrador } from '@/lib/auth/revision';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
 import { asistir, esErrorAsistente, type MensajeChat } from '@/lib/ia';
@@ -29,9 +30,9 @@ export async function GET(request: Request, contexto: Contexto) {
   // El último informe guardado en el proyecto: la página lo muestra al abrir y
   // la siguiente corrida reanuda desde ahí (PRD 00-24, R-19).
   try {
-    await exigirSesion();
-    const { proyecto: nombre } = await contexto.params;
-    const respuesta = await engineFetch(`/api/projects/${encodeURIComponent(decodeURIComponent(nombre))}/validar/doi`);
+    const { proyecto } = await contexto.params;
+    const sesion = await exigirSesion({ proyecto });
+    const respuesta = await engineFetch(`/api/projects/${encodeURIComponent(proyecto)}/validar/doi`, { headers: await cabecerasBorrador(sesion, proyecto, 'GET') });
     const datos = await respuesta.json();
     if (!respuesta.ok) return NextResponse.json(datos, { status: respuesta.status });
     return NextResponse.json(datos);
@@ -45,16 +46,18 @@ export async function POST(request: Request, contexto: Contexto) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
   try {
-    await exigirSesion();
-    const { proyecto: nombre } = await contexto.params;
-    const proyecto = decodeURIComponent(nombre);
+    const { proyecto } = await contexto.params;
+    const sesion = await exigirSesion({ proyecto });
     const cuerpo = await request.json();
     const accion = String(cuerpo.accion ?? 'validar');
 
+    if (sesion.limitado && (accion === 'arbitro' || Object.keys(cuerpo.decisiones ?? {}).length)) {
+      return NextResponse.json({ detail: 'La adjudicación requiere permisos del propietario.' }, { status: 403 });
+    }
     if (accion === 'validar') {
       const respuesta = await engineFetch(`/api/projects/${encodeURIComponent(proyecto)}/validar/doi`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...await cabecerasBorrador(sesion, proyecto, 'POST') },
         body: JSON.stringify({ limite: cuerpo.limite, decisiones: cuerpo.decisiones ?? {} }),
       });
       const datos = await respuesta.json();
@@ -123,7 +126,7 @@ export async function POST(request: Request, contexto: Contexto) {
     if (accion === 'corregido') {
       const respuesta = await engineFetch(`/api/projects/${encodeURIComponent(proyecto)}/validar/corregido`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...await cabecerasBorrador(sesion, proyecto, 'POST') },
         body: JSON.stringify({ corregido_bib: String(cuerpo.corregido_bib ?? '') }),
       });
       const datos = await respuesta.json();

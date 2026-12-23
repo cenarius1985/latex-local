@@ -6,6 +6,8 @@ import SidebarHorizon, { type Ruta } from '@/components/sidebar';
 import Navbar from '@/components/navbar';
 import Footer from '@/components/footer/Footer';
 import {
+  PiMarkdownLogo,
+  PiCalendarBlank,
   PiArchiveFill,
   PiBookOpenText,
   PiBooksFill,
@@ -22,7 +24,7 @@ import {
 /* Marco del área protegida: sidebar plegable, navbar flotante y pie. El sidebar
    se abre y se cierra con el botón del navbar; cerrado, el contenido ocupa todo
    el ancho. Dentro de un proyecto, el sidebar lista además los módulos del proyecto. */
-export default function AreaProtegida({ children }: { children: ReactNode }) {
+export default function AreaProtegida({ children, limitado }: { limitado: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const segmentos = (usePathname() ?? '').split('/').filter(Boolean);
   // /proyectos/<id>/<módulo>: el identificador viaja tal cual viene en la ruta.
@@ -36,7 +38,7 @@ export default function AreaProtegida({ children }: { children: ReactNode }) {
       nombreProyecto = segmentos[1];
     }
   }
-  const enEditor = enProyecto && segmentos[2] === 'editor';
+  const enEditor = segmentos[0] === 'markdown' || (enProyecto && segmentos[2] === 'editor');
 
   const rutas: Ruta[] = [
     { name: 'Proyectos', layout: '', path: '/proyectos', icon: <PiBooksFill className="h-6 w-6" /> },
@@ -56,33 +58,40 @@ export default function AreaProtegida({ children }: { children: ReactNode }) {
       ]
     : [];
 
+  if (limitado) {
+    rutas.splice(1);
+    rutasProyecto.splice(5);
+    rutasProyecto.splice(2, 2);
+    if (!['reuniones', 'markdown'].includes(segmentos[0]) && (segmentos[0] !== 'proyectos' || (segmentos.length > 1 && !['editor', 'referencias', 'historial'].includes(segmentos[2])))) {
+      return <a href="/proyectos">Volver a mis proyectos</a>;
+    }
+  }
+  const contexto = enProyecto ? '?proyecto=' + encodeURIComponent(nombreProyecto) : '';
+  rutas.splice(1, 0,
+    { name: 'Markdown', layout: '', path: '/markdown' + contexto, icon: <PiMarkdownLogo className="h-6 w-6" /> },
+    { name: 'Reuniones', layout: '', path: '/reuniones' + contexto, icon: <PiCalendarBlank className="h-6 w-6" /> }
+  );
   return (
     <div className="flex h-full w-full">
       <SidebarHorizon open={open} setOpen={setOpen} routes={rutas} rutasProyecto={rutasProyecto} nombreProyecto={nombreProyecto} />
       <main className="h-full w-full font-dm dark:bg-navy-900">
-        {/* pt-4 deja el hueco donde se detiene el navbar (sticky top-4): sin él,
-            el navegador corre el navbar 16 px hacia abajo y tapa el contenido. */}
         <div
-          className={`mx-3.5 flex min-h-screen flex-col pe-3 ps-3 pt-4 md:me-0 md:pe-3 xl:transition-[margin] xl:duration-200 ${
+          className={`mx-3.5 flex min-h-screen flex-col pe-3 ps-3 md:me-0 md:pe-3 xl:transition-[margin] xl:duration-200 ${enEditor ? 'pt-1' : 'pt-4'} ${
             open ? 'xl:ms-[300px]' : 'xl:ms-0'
           } ${enEditor ? 'xl:h-screen xl:overflow-hidden' : ''}`}
         >
-          <Navbar onOpenSidenav={() => setOpen(!open)} abierto={open} brandText="LaTeX Local" />
-          {/* El mínimo de la zona descuenta navbar y pie (174 px): así el pie
-              queda al fondo en páginas cortas sin provocar desplazamiento. En el
-              editor, la zona mide exactamente el hueco entre navbar y pie: los
-              paneles llenan esa altura aunque la barra de acciones ocupe dos
-              líneas, y lo que sobra (el registro de la compilación) se ve
-              desplazando la zona. El canal de la barra de desplazamiento se
-              reserva siempre: así los paneles no cambian de ancho cuando aparece. */}
+          <Navbar onOpenSidenav={() => setOpen(!open)} abierto={open} brandText="LaTeX Local" compact={enEditor} />
+          {/* En el editor, los paneles ocupan el espacio disponible bajo la barra
+              compacta. El registro de compilación se ve desplazando esta zona;
+              el canal del desplazamiento se reserva para evitar saltos de ancho. */}
           <div
-            className={`mx-auto mb-auto w-full pt-3 ${
+            className={`mx-auto mb-auto w-full ${enEditor ? 'pt-1' : 'pt-3'} ${
               enEditor ? 'xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:[scrollbar-gutter:stable]' : 'h-full min-h-[calc(100vh-174px)]'
             }`}
           >
             {children}
           </div>
-          <Footer />
+          {enEditor ? null : <Footer />}
         </div>
       </main>
     </div>

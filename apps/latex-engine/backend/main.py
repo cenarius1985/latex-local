@@ -17,7 +17,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from compiler import compile_latex, compile_latex_stream
-from projects import ProjectManager
+from projects import ProjectManager, draft_context
+import reviews
 from safety import atomic_write, ConflictError, TEXT_EXTENSIONS
 from references import inspect as inspect_references, add as add_reference, ensure_bibliography
 from doi_lookup import lookup as lookup_doi, LookupError as DoiLookupError
@@ -90,7 +91,35 @@ async def local_requests(request: Request, call_next):
         origin = request.headers.get('origin')
         if origin and origin != f'{request.url.scheme}://{request.headers.get("host")}':
             return JSONResponse({'detail': 'Solo se permiten solicitudes desde el editor local'}, status_code=403)
-    response = await call_next(request)
+    draft_user = request.headers.get('x-draft-user')
+    if draft_user and not ENGINE_TOKEN:
+        return JSONResponse({'detail': 'Se requiere el motor autenticado.'}, status_code=403)
+    if draft_user:
+        try:
+            project = reviews.checked_id(request.headers['x-draft-project'])
+            name = request.url.path.split('/')[3]
+            async with reviews.locks[project]:
+                space = reviews.Reviews(project_manager, name, project)
+                store = await asyncio.to_thread(space.draft, draft_user)
+                # Las consultas de DOI y la compilación pueden durar minutos. Solo
+                # escriben en el borrador ya seleccionado, nunca en la versión oficial.
+                context = draft_context.set((name, store.root))
+                if request.method != 'GET' and not request.url.path.endswith(('/validar/doi', '/compile', '/compile/stream')):
+                    try:
+                        response = await call_next(request)
+                        response.headers['X-Content-Type-Options'] = 'nosniff'
+                        response.headers['Cache-Control'] = 'no-store'
+                        return response
+                    finally:
+                        draft_context.reset(context)
+            try:
+                response = await call_next(request)
+            finally:
+                draft_context.reset(context)
+        except (KeyError, ValueError, OSError, ConflictError):
+            return JSONResponse({'detail': 'No se pudo abrir el borrador privado.'}, status_code=409)
+    else:
+        response = await call_next(request)
     response.headers['X-Content-Type-Options'] = 'nosniff'
     if request.url.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-store'
@@ -130,6 +159,38 @@ async def javascript():
 @app.get('/style.css')
 async def stylesheet():
     return FileResponse(APP_DIR / 'frontend/style.css', media_type='text/css', headers={'Cache-Control': 'no-store'})
+
+
+@app.post('/internal/pending-reviews')
+async def pending_reviews(data: dict):
+    if not ENGINE_TOKEN:
+        raise HTTPException(403, 'Requiere el servicio autenticado')
+    return await asyncio.to_thread(reviews.pending_reviews, project_manager.root,
+                                   data['projects'], reviews.checked_id(data['user']))
+
+
+@app.post('/internal/reviews/{name}')
+async def review_action(name: str, data: dict):
+    if not ENGINE_TOKEN:
+        raise HTTPException(403, 'Requiere el servicio autenticado')
+    project = reviews.checked_id(data['project'])
+    async with reviews.locks[project]:
+        space = reviews.Reviews(project_manager, name, project)
+        if data['action'] == 'image':
+            return Response(await space.action(data), media_type='application/octet-stream')
+        if data['action'] == 'pdf':
+            item = space.find(data['id'], data['user'], data['role'] in ('dueno', 'revisor'))
+            preview = item.get('preview', {})
+            if preview.get('reviewer') != data['user'] or not preview.get('token'):
+                raise HTTPException(403, 'Vista previa no disponible')
+            return FileResponse(space.root / 'pdfs' / (preview['token'] + '.pdf'), media_type='application/pdf')
+        if data['action'] == 'approve':
+            lock = compile_locks.setdefault((name, None), asyncio.Lock())
+            if lock.locked():
+                raise ConflictError('La versión oficial se está compilando. Vuelve a intentar al terminar.')
+            async with lock:
+                return await space.action(data)
+        return await space.action(data)
 
 
 @app.get('/api/health')
@@ -674,7 +735,8 @@ async def put_config(name: str, data: dict):
 @app.post('/api/projects/{name}/session')
 async def session(name: str):
     snapshot = await asyncio.to_thread(project_manager.store(name).snapshot, 'al abrir el proyecto')
-    active.add(name)
+    if not draft_context.get():
+        active.add(name)
     return dict(snapshot=snapshot, root=str(project_manager._effective_dir(name)),
                 backup_path=str(project_manager.store(name).home), history_policy='Sin borrado automático de versiones')
 
@@ -845,7 +907,8 @@ async def incorporate_reference(name: str, data: dict):
 async def start_bibliography(name: str):
     """Crea referencias.bib y la declara en el documento principal si no hay bibliografía."""
     store = project_manager.store(name)
-    result = await asyncio.to_thread(ensure_bibliography, store, project_manager.get_config(name)['main_file'])
+    result = await asyncio.to_thread(ensure_bibliography, store, project_manager.get_config(name)['main_file'],
+                                     search_paths=project_manager.search_paths(name))
     for touched in result.get('archivos', []):
         await broadcast(name, dict(type='file_changed', path=touched['path'], revision=touched['revision']))
     return result
@@ -921,10 +984,30 @@ async def snapshot_file(name: str, version: str):
     return FileResponse(path, filename=f'{name}-{version}')
 
 
+@app.post('/api/projects/{name}/flatten')
+async def flatten(name: str, data: dict):
+    lock = compile_locks.setdefault((name, draft_context.get()), asyncio.Lock())
+    if lock.locked():
+        raise HTTPException(409, 'Compilación en curso')
+    async with lock:
+        cfg = project_manager.get_config(name)
+        if cfg.get('linked_path') or cfg['main_file'] != name + '/main.tex':
+            raise ConflictError('Solo se admite una importación con carpeta duplicada')
+        paths = [p.removeprefix(name + '/') if p != name else '.' for p in cfg.get('search_paths', [])]
+
+        def configure():
+            if project_manager.get_config(name) != cfg:
+                raise ConflictError('Cambió la configuración')
+            project_manager.save_config(name, dict(main_file='main.tex', search_paths=paths))
+
+        return await asyncio.to_thread(project_manager.store(name).promote_wrapper,
+                                       name, data.get('revision'), configure)
+
+
 @app.post('/api/projects/{name}/compile')
 async def compile_project(name: str, data: dict):
     cfg = project_manager.get_config(name)
-    lock = compile_locks.setdefault(name, asyncio.Lock())
+    lock = compile_locks.setdefault((name, draft_context.get()), asyncio.Lock())
     if lock.locked():
         raise HTTPException(409, 'Este proyecto ya se está compilando')
     async with lock:
@@ -943,7 +1026,7 @@ async def compile_project(name: str, data: dict):
 async def compile_project_stream(name: str, data: dict):
     """Compilación con salida en vivo: eventos `start`, `line` y `result` por SSE."""
     cfg = project_manager.get_config(name)
-    lock = compile_locks.setdefault(name, asyncio.Lock())
+    lock = compile_locks.setdefault((name, draft_context.get()), asyncio.Lock())
     if lock.locked():
         raise HTTPException(409, 'Este proyecto ya se está compilando')
     engine = data.get('engine', cfg['engine'])

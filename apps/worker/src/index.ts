@@ -7,6 +7,8 @@ import { execFile } from 'node:child_process';
 import { mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
+import { correoActivo } from '../../../packages/correo/smtp';
+import { iniciarCorreos } from './reuniones';
 import { iniciarSync } from './sincronizar';
 
 const sql = postgres(process.env.DATABASE_URL!, { max: 2 });
@@ -108,6 +110,7 @@ async function main(): Promise<void> {
   await sql`SELECT 1`; // falla rápido si la base no está lista
   await ciclo();
   iniciarSync();
+  if (correoActivo()) iniciarCorreos(sql);
   setInterval(ciclo, 10 * 60 * 1000); // cada 10 minutos: política por_minutos y respaldo diario
 }
 

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import AuthLayout from '@/components/auth/AuthLayout';
 import InputField from '@/components/fields/InputField';
 import { api } from '@/lib/client/api';
+import Swal from 'sweetalert2';
 import { avisoExito } from '@/lib/client/avisos';
 
 /* Con `obligatorio` (la clave inicial no se ha cambiado) el aviso explica por
@@ -20,7 +21,7 @@ export default function FormularioCambioDeClave({ obligatorio, correo }: { oblig
     const datos = new FormData(evento.currentTarget);
     setOcupado(true);
     try {
-      await api('/api/auth/cambiar-clave', {
+      const resultado = await api<{ salir: boolean }>('/api/auth/cambiar-clave', {
         method: 'POST',
         body: JSON.stringify({
           actual: datos.get('actual'),
@@ -28,6 +29,26 @@ export default function FormularioCambioDeClave({ obligatorio, correo }: { oblig
           confirmacion: datos.get('confirmacion'),
         }),
       });
+      if (resultado.salir) {
+        let intervalo: ReturnType<typeof setInterval> | undefined;
+        await Swal.fire({
+          icon: 'success', title: 'Clave actualizada',
+          html: 'Vuelve a ingresar con tu nueva clave en <b>3</b> segundos.',
+          timer: 3000, timerProgressBar: true, showConfirmButton: false,
+          allowOutsideClick: false, allowEscapeKey: false,
+          didOpen: () => {
+            const cuenta = Swal.getHtmlContainer()?.querySelector('b');
+            intervalo = setInterval(() => {
+              if (cuenta) cuenta.textContent = String(Math.max(1, Math.ceil((Swal.getTimerLeft() ?? 0) / 1000)));
+            }, 100);
+          },
+          willClose: () => clearInterval(intervalo),
+        });
+        const volver = new URLSearchParams(window.location.search).get('siguiente') ?? '';
+        window.location.replace(/^\/reuniones\?id=[0-9a-f-]{36}$/i.test(volver)
+          ? '/login?siguiente=' + encodeURIComponent(volver) : '/login');
+        return;
+      }
       avisoExito('Clave cambiada', 'Las demás sesiones de esta cuenta quedaron cerradas.');
       router.replace('/proyectos');
       router.refresh();
@@ -48,7 +69,7 @@ export default function FormularioCambioDeClave({ obligatorio, correo }: { oblig
       titulo={obligatorio ? 'Cambia tu clave inicial' : 'Cambiar clave'}
       subtitulo={
         obligatorio
-          ? `Esta cuenta (${correo}) todavía usa la clave inicial de la instalación. Elige una clave propia para empezar a usar LaTeX Local.`
+          ? `Ingresa la clave provisional de ${correo} y elige una clave propia para continuar.`
           : `Elige una clave nueva para ${correo}. Al cambiarla, las demás sesiones de esta cuenta se cierran.`
       }
     >

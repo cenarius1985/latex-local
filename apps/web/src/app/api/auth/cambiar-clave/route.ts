@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { csrfValido, sesionActual } from '@/lib/auth/session';
+import { COOKIE_SESION, csrfValido, sesionActual } from '@/lib/auth/session';
 import { hashClave, verificarClave } from '@/lib/auth/passwords';
 import { estaBloqueado, limpiarFallos, minutosRestantes, registrarFallo } from '@/lib/auth/lockout';
 import { validarCambioDeClave } from '@/lib/auth/cambiar-clave';
@@ -38,14 +38,22 @@ export async function POST(request: Request) {
   }
   await limpiarFallos(cuenta);
   const claveHash = await hashClave(nueva);
-  await db.begin(async (tx) => {
-    await tx`
-      UPDATE usuarios
-      SET clave_hash = ${claveHash}, debe_cambiar_clave = false, actualizado_en = now()
-      WHERE id = ${sesion.usuario_id}
+  const salir = sesion.invitado && sesion.debe_cambiar_clave;
+  const cambio = await db.begin(async (tx) => {
+    const filas = await tx`
+      UPDATE usuarios SET clave_hash = ${claveHash}, debe_cambiar_clave = false,
+        provisional_hasta = NULL, actualizado_en = now()
+      WHERE id = ${sesion.usuario_id} AND clave_hash = ${usuario.clave_hash}
+        AND (provisional_hasta IS NULL OR provisional_hasta > now())
+        AND EXISTS (SELECT 1 FROM sesiones WHERE id = ${sesion.sesion_id})
+      RETURNING id
     `;
-    // La sesión desde la que se cambia sigue abierta; las demás, no.
-    await tx`DELETE FROM sesiones WHERE usuario_id = ${sesion.usuario_id} AND id <> ${sesion.sesion_id}`;
+    if (!filas.length) return false;
+    await tx`DELETE FROM sesiones WHERE usuario_id = ${sesion.usuario_id} AND (${salir} OR id <> ${sesion.sesion_id})`;
+    return true;
   });
-  return NextResponse.json({ ok: true });
+  if (!cambio) return NextResponse.json({ detail: 'La sesión o la clave provisional ya no es válida.' }, { status: 409 });
+  const respuesta = NextResponse.json({ ok: true, salir });
+  if (salir) respuesta.cookies.delete(COOKIE_SESION);
+  return respuesta;
 }

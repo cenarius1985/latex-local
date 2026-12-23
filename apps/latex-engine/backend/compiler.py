@@ -1,4 +1,5 @@
 import asyncio
+import sys
 import os
 import shutil
 import time
@@ -108,6 +109,17 @@ def _avisos_bibliografia(registro, blg_path):
     return avisos
 
 
+def _avisos_sin_eps_innecesario(avisos, store):
+    """No presentar la falta de shell escape como problema si no hay archivos EPS.
+
+    TeX Live carga epstopdf-base incluso con figuras PNG/PDF. El motor mantiene
+    -no-shell-escape; si el proyecto contiene EPS, el aviso sí es pertinente.
+    """
+    if any(path.suffix.lower() == '.eps' for path in store.files()):
+        return avisos
+    return [d for d in avisos if d['message'] != 'Package epstopdf Warning: Shell escape feature is not enabled.']
+
+
 def _es_error(d):
     # El paradero («Emergency stop», «Fatal error occurred») acompaña al error de verdad,
     # que es el que explica; con dos pasadas el terminal lo repetía hasta cuatro veces.
@@ -168,6 +180,11 @@ def _latexmk_plan(project_dir: Path, main_file: str, engine, mode, search_paths=
     # leer: se corrige la configuración o se sube la figura que faltaba y sigue sin compilar.
     command = [latexmk, options[engine], '-g', '-norc', '-interaction=nonstopmode', '-halt-on-error',
                '-file-line-error', '-synctex=1', '-no-shell-escape', f'-outdir={build}', main.name]
+    if os.getenv('LATEX_AISLAR_TEX') == '1':
+        env = {k: v for k, v in env.items() if k in {
+            'PATH', 'LANG', 'LC_ALL', 'TZ', 'TEXINPUTS', 'BIBINPUTS', 'BSTINPUTS', 'max_print_line'}}
+        command = [sys.executable, str(Path(__file__).resolve().with_name('aislar_tex.py')),
+                   str(store.root), str(build), *command]
     return store, main, build, command, env, output, built_pdf
 
 
@@ -188,6 +205,7 @@ def _finalize_compile(store, main_file, output, built_pdf, mode, revisions, succ
         # que BibTeX todavía no había resuelto, referencias por renumerar) ya no cuentan.
         avisos = _sin_repetir(diagnostics(registro if registro is not None else log))
         avisos += _avisos_bibliografia(registro, log_path.with_suffix('.blg'))
+        avisos = _avisos_sin_eps_innecesario(avisos, store)
     else:
         avisos = _diagnosticos_final(log, log_path)
     return CompileResult(success, log, str(output) if output.exists() else None, duration,

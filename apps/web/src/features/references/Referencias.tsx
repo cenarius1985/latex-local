@@ -81,7 +81,7 @@ interface InformeValidacion {
 
 /* Módulo de referencias: catálogo local, búsqueda de DOI, incorporación al
    .bib con control de revisión y organización de la bibliografía. */
-export default function Referencias(props: { nombre: string }) {
+export default function Referencias(props: { nombre: string; limitado?: boolean }) {
   const { nombre } = props;
   const proyectoCod = encodeURIComponent(nombre);
   const [modelo, setModelo] = useState<Modelo | null>(null);
@@ -103,13 +103,14 @@ export default function Referencias(props: { nombre: string }) {
   const [modeloArbitro, setModeloArbitro] = useState('');
 
   useEffect(() => {
+    if (props.limitado) return;
     api<{ proveedores: Array<{ id: string; nombre: string; configurado: boolean }> }>('/api/ia/proveedores')
       .then((datos) => {
         // Vacío = automático: proveedor principal y, si falla, el de respaldo.
         setProveedores(datos.proveedores.filter((p) => p.configurado));
       })
       .catch(() => setProveedores([]));
-  }, []);
+  }, [props.limitado]);
 
   async function validarDoi(decisionesPrevias?: Record<string, string>) {
     setValidando(true);
@@ -407,7 +408,7 @@ export default function Referencias(props: { nombre: string }) {
                 <p className="mb-2 text-sm font-bold text-navy-700 dark:text-white">
                   {validacion.borde.length} caso(s) de borde: el modelo decide si es el mismo trabajo
                 </p>
-                <div className="mb-2 flex flex-wrap items-center gap-2">
+                {!props.limitado && <div className="mb-2 flex flex-wrap items-center gap-2">
                   <select
                     value={proveedorArbitro}
                     onChange={(e) => setProveedorArbitro(e.target.value)}
@@ -433,7 +434,7 @@ export default function Referencias(props: { nombre: string }) {
                   >
                     {arbitrando ? 'Consultando…' : 'Adjudicar con IA'}
                   </button>
-                </div>
+                </div>}
                 <ul className="space-y-1 text-xs">
                   {validacion.borde.map((c) => (
                     <li key={c.clave} className="text-navy-700 dark:text-white/80">

@@ -17,7 +17,7 @@ export const SidebarLinks = (props: { routes: Ruta[] }) => {
   const pathname = usePathname();
   const { routes } = props;
   const activeRoute = useCallback(
-    (routeName: string) => Boolean(pathname?.startsWith(routeName)),
+    (routeName: string) => pathname === routeName,
     [pathname]
   );
   return (
@@ -29,7 +29,7 @@ export const SidebarLinks = (props: { routes: Ruta[] }) => {
               <li className="my-[3px] flex cursor-pointer items-center px-8">
                 <span
                   className={`${
-                    activeRoute(route.layout + '/' + route.path)
+                    activeRoute(route.layout + route.path.split('?')[0])
                       ? 'font-bold text-brand-500 dark:text-white'
                       : 'font-medium text-gray-600 dark:text-white/70'
                   }`}
@@ -38,7 +38,7 @@ export const SidebarLinks = (props: { routes: Ruta[] }) => {
                 </span>
                 <p
                   className={`leading-1 ml-4 flex ${
-                    activeRoute(route.layout + '/' + route.path)
+                    activeRoute(route.layout + route.path.split('?')[0])
                       ? 'font-bold text-navy-700 dark:text-white'
                       : 'font-medium text-gray-600 dark:text-white/70'
                   }`}
@@ -46,7 +46,7 @@ export const SidebarLinks = (props: { routes: Ruta[] }) => {
                   {route.name}
                 </p>
               </li>
-              {activeRoute(route.layout + '/' + route.path) ? (
+              {activeRoute(route.layout + route.path.split('?')[0]) ? (
                 <div className="absolute right-0 top-px h-9 w-1 rounded-lg bg-brand-500 dark:bg-brand-400" />
               ) : null}
             </div>

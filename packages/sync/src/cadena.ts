@@ -25,7 +25,7 @@ export function normalizarCadena(cadena: string): { url: URL; error: string | nu
     if (!url.hostname || !url.pathname.slice(1)) {
       return { url, error: 'La cadena necesita host y base de datos.' };
     }
-    if (!url.password && !url.username) {
+    if (!url.password || !url.username) {
       return { url, error: 'La cadena necesita usuario y contraseña.' };
     }
     if (!url.searchParams.has('sslmode')) url.searchParams.set('sslmode', 'require');

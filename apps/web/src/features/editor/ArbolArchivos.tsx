@@ -38,6 +38,7 @@ import {
 export type { Entrada } from '@/lib/client/archivos';
 
 export interface Props {
+  presencia?: (ruta: string) => React.ReactNode;
   proyecto: string;
   archivos: Entrada[];
   actual: string;
@@ -174,7 +175,7 @@ export default function ArbolArchivos(props: Props) {
   async function nuevoArchivo(destino: string) {
     const ruta = await pedirTexto(
       'Nuevo archivo',
-      `Nombre con su extensión; uno .tex se abre aquí para editarlo.${destino ? ` Dentro de ${destino}.` : ''}`,
+      `Escribe el nombre con su extensión, por ejemplo notas.md o texto.tex.${destino ? ` Dentro de ${destino}.` : ''}`,
       destino ? dentroDe(destino) : 'capitulos/',
       'Crear',
       (valor) => validarRutaProyecto(valor) || (extensionAdmitida(valor) ? '' : 'Ese formato no se admite en el proyecto.')
@@ -439,6 +440,7 @@ export default function ArbolArchivos(props: Props) {
           <span className={`truncate text-sm ${activo ? 'font-semibold text-brand-500' : 'text-navy-700 dark:text-white/90'}`}>
             {filtrando ? marca(nodo.name) : nodo.name}
           </span>
+          {props.presencia?.(nodo.path)}
           {nodo.path === mainFile ? (
             <span className="shrink-0 rounded bg-brand-500 px-1 text-[10px] font-semibold uppercase text-white" title="Archivo principal: es el que se compila">
               principal

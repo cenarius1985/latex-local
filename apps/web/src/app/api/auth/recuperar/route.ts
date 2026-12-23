@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     await tx`UPDATE claves_recuperacion SET usada_en = now() WHERE usuario_id = ${usuarioId} AND hash = ${sha256hex(recuperacion)}`;
     await tx`
       UPDATE usuarios
-      SET clave_hash = ${await hashClave(nueva)}, debe_cambiar_clave = false, actualizado_en = now()
+      SET clave_hash = ${await hashClave(nueva)}, debe_cambiar_clave = false, provisional_hasta = NULL, actualizado_en = now()
       WHERE id = ${usuarioId}
     `;
   });

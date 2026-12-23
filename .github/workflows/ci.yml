@@ -33,18 +33,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
       - name: Construir la imagen
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: infra/docker/latex-engine.Dockerfile
-          push: false
-          # Con el driver contenedor de buildx la imagen no queda en el daemon
-          # local: sin `load: true`, el docker run de abajo no la encuentra.
-          load: true
-          tags: latex-local/engine:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=min
+        # El driver local deja la imagen lista para docker run sin exportar
+        # otra copia como tarball; TeX Live agota el disco del runner al cargarla.
+        run: docker build --file infra/docker/latex-engine.Dockerfile --tag latex-local/engine:ci .
       - name: La aplicación importa dentro del contenedor
         run: docker run --rm -v /tmp/proyectos:/data/projects latex-local/engine:ci python3 -c "from backend.main import app; print('import ok')"
