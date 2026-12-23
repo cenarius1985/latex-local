@@ -172,3 +172,13 @@ export default function EspacioMarkdown({ proyecto, proyectos, revision, lector 
     </div>
   </div>;
 }
+
+export function SinProyectosMarkdown() {
+  const { tr } = useIdioma();
+  return (
+    <section className="p-6 text-navy-700 dark:text-white">
+      <h1 className="text-2xl font-bold">Markdown</h1>
+      <p>{tr("No tienes proyectos activos.")} <a className="underline" href="/proyectos">{tr("Ver proyectos")}</a></p>
+    </section>
+  );
+}

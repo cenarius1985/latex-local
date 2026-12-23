@@ -38,7 +38,7 @@ export default function Campana() {
   }, []);
   const total = data?.avisos.length ?? 0;
   return <div ref={root} onKeyDown={e => { if (e.key === 'Escape') { setOpen(false); button.current?.focus(); } }}>
-    <button ref={button} aria-expanded={open} aria-label={'Notificaciones, ' + total + ' pendientes'} title={tr("Notificaciones")}
+    <button ref={button} aria-expanded={open} aria-label={tr('Notificaciones, {0} pendientes', total)} title={tr("Notificaciones")}
       className="relative flex rounded-full p-2 text-lg text-gray-600 hover:bg-gray-100 dark:text-white dark:hover:bg-white/10"
       onClick={() => { if (!open) window.dispatchEvent(new Event('actualizar-avisos')); setOpen(!open); }}>
       <FiBell/>

@@ -53,7 +53,7 @@ export default function AreaProtegida({ children, limitado }: { limitado: boolea
     ? [
         { name: 'Editor', layout: '', path: `${base}/editor`, icon: <PiFileText className="h-6 w-6" /> },
         { name: tr("Referencias"), layout: '', path: `${base}/referencias`, icon: <PiBookOpenText className="h-6 w-6" /> },
-        { name: 'Tablero', layout: '', path: `${base}/tablero`, icon: <PiKanban className="h-6 w-6" /> },
+        { name: tr('Tablero'), layout: '', path: `${base}/tablero`, icon: <PiKanban className="h-6 w-6" /> },
         { name: tr("IA"), layout: '', path: `${base}/ia`, icon: <PiSparkle className="h-6 w-6" /> },
         { name: tr("Historial"), layout: '', path: `${base}/historial`, icon: <PiClockCounterClockwise className="h-6 w-6" /> },
         { name: 'Git', layout: '', path: `${base}/git`, icon: <PiGitBranch className="h-6 w-6" /> },

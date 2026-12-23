@@ -349,8 +349,8 @@ export default function PaginaProyectos() {
     const opciones: Record<string, string> = { nueva: tr("＋ Crear una categoría") };
     for (const c of categorias) {
       const incluidos = nombres.filter((n) => c.proyectos.includes(n)).length;
-      if (incluidos < nombres.length) opciones['agregar/' + c.id] = 'Agregar a ' + c.nombre;
-      if (incluidos) opciones['quitar/' + c.id] = 'Quitar de ' + c.nombre;
+      if (incluidos < nombres.length) opciones['agregar/' + c.id] = tr('Agregar a {0}', c.nombre);
+      if (incluidos) opciones['quitar/' + c.id] = tr('Quitar de {0}', c.nombre);
     }
     const res = await Swal.fire({
       title: tr("Organizar por categoría"),
