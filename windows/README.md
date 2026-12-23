@@ -2,16 +2,12 @@
 
 Versión de prueba para Windows 11 x64 actualizado, con virtualización habilitada, disco NTFS local e Internet. El instalador se ejecuta desde la cuenta de Windows que usará el editor. Puede pedir elevación para habilitar WSL2. No requiere que el usuario instale Docker Desktop, Kiri, Git ni Python.
 
-## Prueba bilingüe en esta rama
+## Instalar la Beta 2
 
-Para probar el asistente de esta rama, ejecuta `powershell.exe -NoProfile -File windows/build.ps1 -I18n` desde la raíz del repositorio y abre `dist/windows/LaTeX-Local-Setup-i18n.exe`. La beta pública anterior sigue en español.
+[Descarga directa para Windows 11 x64](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.2/LaTeX-Local-Setup.exe) · [Comprobar SHA-256](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.2/SHA256SUMS.txt)
 
-**Idioma del instalador** controla el asistente. **Idioma inicial de la aplicación** fija el valor predeterminado para nuevos navegadores. Las dos opciones se conservan tras reiniciar Windows. La preferencia de cada navegador tiene prioridad y se puede cambiar desde Ajustes sin reinstalar. Windows controla el idioma de sus propios permisos y diálogos del sistema.
-
-## Instalación
-
-1. En [GitHub Actions](https://github.com/cenarius1985/latex-local/actions/workflows/windows.yml) abre una ejecución correcta de la rama deseada, descarga el artefacto **LaTeX-Local-Windows** y extrae el ZIP. El ejecutable aún no tiene firma Authenticode. Verifica el SHA-256 del ejecutable con el que muestra la compilación.
-2. Abre `LaTeX-Local-Setup.exe`. Elige una carpeta vacía fuera de OneDrive y de otras instalaciones, o conserva la propuesta. Prevé espacio para las imágenes de contenedores, TeX Live y tus documentos.
+1. Abre `LaTeX-Local-Setup.exe`. Elige **Español** o **English** por separado para el asistente y para la aplicación. Windows controla el idioma de sus propios permisos. El ejecutable no cuenta aún con firma Authenticode.
+2. Selecciona una carpeta vacía fuera de OneDrive o la carpeta original si vas a actualizar. Reserva espacio para TeX Live, los contenedores y tus documentos.
 3. Marca la aceptación y pulsa **Instalar**. Si Windows pide reiniciar, inicia sesión con la misma cuenta para que continúe la instalación. Si se corta la descarga, vuelve a ejecutar el instalador con la misma carpeta.
 4. El navegador abre [Proyectos](http://localhost:18765/proyectos). La cuenta inicial es `admin@latex.cl` con la clave pública `latexlocal`. Cámbiala en el primer ingreso, antes de compartir el servicio. Una reinstalación conserva las cuentas existentes.
 
@@ -25,13 +21,23 @@ El acceso directo **LaTeX Local** arranca la distribución privada y espera a qu
 | `data` | Plantillas y datos auxiliares, incluidos los respaldos de la aplicación. |
 | `SistemaWSL/ext4.vhdx` | Ubuntu, Kiri, PostgreSQL, cuentas, configuración y volúmenes. |
 
-En **Configuración → Aplicaciones → Aplicaciones instaladas → LaTeX Local → Desinstalar** se detiene la distribución privada y se retiran el lanzador y el acceso directo. La distribución queda registrada para reutilizarla. La ruta recordada y el archivo `.latex-local-wsl` identifican la instalación. Vuelve a seleccionar la carpeta original al reinstalar. El programa está en `%LOCALAPPDATA%\Programs\LaTeXLocal`.
+## Actualizar conservando cuentas y documentos
 
-Conservar los archivos al desinstalar no protege frente a fallos de disco. Mantén respaldos independientes y protege el acceso a la carpeta. No elimines la distribución desde WSL, su disco virtual ni las carpetas de datos. Los documentos vinculados a ubicaciones externas siguen dependiendo de sus rutas originales.
+Si tienes la Beta 1, ejecuta la Beta 2 directamente sobre la carpeta original. **No desinstales para actualizar.** Desde la Beta 2 se consulta el catálogo de versiones de GitHub al abrir el acceso directo. La consulta solo envía la versión del lanzador y los datos habituales de una petición HTTPS. Sin conexión puedes seguir trabajando con la versión instalada.
+
+Al aparecer una versión más reciente, guarda los documentos abiertos y elige **Actualizar** o **Más tarde**. El lanzador comprueba el SHA-256 publicado por GitHub, reinicia los servicios privados, verifica la web y sustituye el lanzador. Una descarga que no se puede verificar no se ejecuta. Se limpian las descargas temporales y las cachés de construcción del motor privado. Una descarga manual guardada por el usuario queda bajo su control.
+
+## Desinstalar conservando documentos
+
+En **Configuración → Aplicaciones → Aplicaciones instaladas → LaTeX Local → Desinstalar**, confirma la eliminación solo si ya no necesitas la base local. Se quitan el lanzador, el acceso directo, las preferencias de instalación y la distribución **LaTeX-Local** con Kiri, las imágenes, los volúmenes y PostgreSQL. Esto elimina las cuentas, permisos y demás información almacenada únicamente en la base. Las carpetas **projects** y **data** permanecen en la ubicación elegida, incluidos documentos, archivos archivados, PDF, plantillas y respaldos.
+
+Puedes reutilizar la carpeta si contiene solo esas dos subcarpetas. Una instalación después de desinstalar crea una base nueva. Los documentos vinculados siguen en sus ubicaciones originales. WSL compartido, otras distribuciones, bases externas y los datos del navegador permanecen intactos. Si no se puede verificar la identidad del disco privado, el asistente se detiene.
+
+Mantén respaldos independientes. El cambio de idioma en Ajustes se aplica al navegador y prevalece sobre el idioma inicial. Las invitaciones se redactan en el idioma seleccionado por quien las crea.
 
 ## Compilación y pruebas
 
-En Windows, desde la raíz del repositorio con Git y .NET Framework 4.8, ejecuta:
+En la rama bilingüe, desde la raíz del repositorio con Git y .NET Framework 4.8, ejecuta:
 
 ```powershell
 powershell.exe -NoProfile -File windows/build.ps1

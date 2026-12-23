@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { cabecerasBorrador } from '@/lib/auth/revision';
 import { db } from '@/lib/db';
@@ -26,7 +27,7 @@ function uuid(valor: unknown): string | null {
     : null;
 }
 
-export async function GET(request: Request, contexto: Contexto) {
+async function getRoute(request: Request, contexto: Contexto) {
   // El último informe guardado en el proyecto: la página lo muestra al abrir y
   // la siguiente corrida reanuda desde ahí (PRD 00-24, R-19).
   try {
@@ -41,7 +42,7 @@ export async function GET(request: Request, contexto: Contexto) {
   }
 }
 
-export async function POST(request: Request, contexto: Contexto) {
+async function postRoute(request: Request, contexto: Contexto) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -142,3 +143,6 @@ export async function POST(request: Request, contexto: Contexto) {
     return errorEngine(error);
   }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);

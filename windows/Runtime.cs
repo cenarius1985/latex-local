@@ -35,7 +35,8 @@ static class Runtime
         using (var zip = new ZipArchive(stream))
         {
             foreach (var name in new [] { "docker-compose.yml", "coordinador.py", ".env.example",
-                "configure.py", "apps/web/package.json", "infra/docker/web.Dockerfile" })
+                "configure.py", "apps/web/src/i18n/api.en.json", "apps/latex-engine/backend/errores.en.json",
+                "apps/web/package.json", "infra/docker/web.Dockerfile" })
                 if (zip.GetEntry(name) == null) throw new InvalidDataException(name);
             foreach (var entry in zip.Entries)
                 if (entry.FullName.Contains("../") || entry.Name == ".env" ||
@@ -101,6 +102,12 @@ static class Runtime
             Language.Pick(". Revisa la conexión, la virtualización y el espacio libre. Puedes volver a intentar con la misma carpeta.", ". Check your connection, virtualization and free disk space. You can retry with the same folder."));
     }
 
+    public static void DownloadUpdate(Updates.Asset asset, string path)
+    {
+        Step(Language.Pick("Descargando actualización…", "Downloading update…"));
+        Download(asset.browser_download_url, path, asset.digest.Substring(7));
+    }
+
     static string Registered()
     {
         using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss"))
@@ -134,6 +141,47 @@ static class Runtime
         }
     }
 
+    public static bool CanUpdate(string root) { return Own(root); }
+
+    // Solo se admite una carpeta de datos residual si no contiene nada más.
+    public static bool DocumentsOnly(string root)
+    {
+        if (!Directory.Exists(root)) return false;
+        string[] entries = Directory.GetFileSystemEntries(root);
+        return entries.Length == 2 && Array.TrueForAll(entries, path =>
+            (Path.GetFileName(path) == "projects" || Path.GetFileName(path) == "data") &&
+            Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0);
+    }
+
+    static void CheckPrivateDisk(string root)
+    {
+        if (!Own(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0 ||
+            (File.GetAttributes(Disk(root)) & FileAttributes.ReparsePoint) != 0 ||
+            (File.GetAttributes(Path.Combine(Disk(root), "ext4.vhdx")) & FileAttributes.ReparsePoint) != 0 ||
+            Directory.GetFileSystemEntries(Disk(root)).Length != 1)
+            throw new IOException(Language.Pick("No se pudo confirmar el disco exclusivo de LaTeX Local. No se borrará.",
+                "Cannot verify the dedicated LaTeX Local disk. It will not be removed."));
+    }
+
+    public static void UninstallPrivateDisk(string root)
+    {
+        if (Registered() != null)
+        {
+            CheckPrivateDisk(root);
+            Stop(root);
+            CheckPrivateDisk(root);
+            Step(Language.Pick("Quitando la distribución privada…", "Removing private distribution…"));
+            Require("--unregister " + Name);
+            if (Registered() != null) throw new IOException("WSL: " + Name);
+        }
+        // WSL normalmente retira también el directorio de importación.
+        if (Directory.Exists(Disk(root)) && Directory.GetFileSystemEntries(Disk(root)).Length == 0)
+            Directory.Delete(Disk(root), false);
+        if (Directory.Exists(Disk(root)))
+            throw new IOException(Language.Pick("WSL dejó archivos en ", "WSL left files in ") + Disk(root));
+        if (File.Exists(Marker(root)) && File.ReadAllText(Marker(root)) == Name) File.Delete(Marker(root));
+    }
+
     public static string VerifyPath(string input)
     {
         if (String.IsNullOrWhiteSpace(input) || !System.Text.RegularExpressions.Regex.IsMatch(input, @"^[a-zA-Z]:\\"))
@@ -147,7 +195,7 @@ static class Runtime
         if (File.Exists(Path.Combine(Disk(root), "ext4.vhdx")) &&
             (!Directory.Exists(Path.Combine(root, "projects")) || !Directory.Exists(Path.Combine(root, "data"))))
             throw new Exception(Language.Pick("Faltan las carpetas originales projects o data. Comprueba el disco antes de continuar.", "The original projects or data folder is missing. Check the disk before continuing."));
-        if (Directory.Exists(root) && Directory.GetFileSystemEntries(root).Length > 0 &&
+        if (Directory.Exists(root) && Directory.GetFileSystemEntries(root).Length > 0 && !DocumentsOnly(root) &&
             (!File.Exists(Marker(root)) || File.ReadAllText(Marker(root)) != Name))
             throw new Exception(Language.Pick("Usa una carpeta vacía o la carpeta original de esta instalación.", "Use an empty folder or the original installation folder."));
         return root;
@@ -205,6 +253,17 @@ static class Runtime
     }
 
     public static void Start(string root, string dir, bool setup, string language)
+    {
+        try { StartServices(root, dir, setup, language); }
+        finally
+        {
+            if (setup)
+                foreach (string name in new [] { "payload.zip", "kiri.deb", "ubuntu.tar.gz" })
+                    File.Delete(Path.Combine(dir, name));
+        }
+    }
+
+    static void StartServices(string root, string dir, bool setup, string language)
     {
         if (setup) Prepare(root, dir);
         if (!Own(root)) throw new Exception(Language.Pick("No se encuentra la instalación original. Comprueba el disco.", "Original installation not found. Check the disk."));

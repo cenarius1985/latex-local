@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
@@ -6,7 +7,7 @@ import { generarInvitacion } from '@/lib/auth/passwords';
 import { sha256hex } from '@/lib/crypto';
 
 /* Códigos de invitación: solo el dueño crea; un solo uso y 7 días de vigencia. */
-export async function GET() {
+async function getRoute(_request: Request) {
   try {
     const sesion = await exigirSesion();
     if (sesion.rol_instalacion !== 'dueno') {
@@ -25,7 +26,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -40,3 +41,6 @@ export async function POST(request: Request) {
   `;
   return NextResponse.json({ codigo, expira_en: '7 días', aviso: 'Cópialo ahora: se muestra una sola vez.' });
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);

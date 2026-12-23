@@ -33,7 +33,10 @@ async function peticion<T>(ruta: string, init: RequestInit = {}): Promise<T> {
     try {
       const datos = await respuesta.json();
       cuerpo = datos;
-      if (datos?.detail) detalle = typeof datos.detail === 'string' ? datos.detail : JSON.stringify(datos.detail);
+      if (datos?.detail) {
+        const texto = typeof datos.detail === 'string' ? datos.detail : datos.detail.motivo ?? datos.detail.mensaje;
+        detalle = typeof texto === 'string' ? texto : JSON.stringify(datos.detail);
+      }
     } catch {
       /* respuesta sin JSON */
     }

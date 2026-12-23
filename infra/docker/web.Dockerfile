@@ -13,6 +13,7 @@ RUN npm install --no-audit --no-fund
 FROM dependencias AS construccion
 WORKDIR /repo
 COPY packages ./packages
+COPY apps/latex-engine/backend/errores.en.json ./apps/latex-engine/backend/errores.en.json
 COPY apps/web ./apps/web
 COPY apps/worker ./apps/worker
 WORKDIR /repo/apps/web

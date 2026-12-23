@@ -36,6 +36,7 @@ class Installer : Form
         using (var key = Registry.CurrentUser.CreateSubKey(Key))
         {
             key.SetValue("DisplayName", Product);
+            key.SetValue("DisplayVersion", Updates.Current.Substring(9));
             key.SetValue("DisplayIcon", Exe);
             key.SetValue("UninstallString", "\"" + Exe + "\" /uninstall");
             key.SetValue("NoModify", 1);
@@ -46,23 +47,68 @@ class Installer : Form
     static void Uninstall()
     {
         if (!String.Equals(Application.ExecutablePath, Exe, StringComparison.OrdinalIgnoreCase)) return;
-        string root = PathSetting();
-        if (MessageBox.Show(Language.Pick("¿Detener LaTeX Local y quitar el programa y su acceso directo?\n\nSe conservan la distribución WSL, Kiri y todos los datos en\n", "Stop LaTeX Local and remove the program and its shortcut?\n\nThe WSL distribution, Kiri and all data will be kept in\n") + root,
-            Product, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        Runtime.Stop(root);
+        string root = Runtime.VerifyPath(PathSetting());
+        string warning = Language.Pick(
+            "Se eliminarán LaTeX Local, su distribución WSL privada, Kiri, la base de datos, las cuentas y los volúmenes. Esta acción es irreversible.\n\nSe conservarán tus documentos, PDF y respaldos en:\n",
+            "LaTeX Local, its private WSL distribution, Kiri, database, accounts and volumes will be permanently removed.\n\nDocuments, PDFs and backups will remain in:\n");
+        if (MessageBox.Show(warning + root + Language.Pick("\n\n¿Desinstalar?", "\n\nUninstall?"),
+            Product, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        Runtime.UninstallPrivateDisk(root);
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         if (File.Exists(Link) && String.Equals(shell.CreateShortcut(Link).TargetPath, Exe, StringComparison.OrdinalIgnoreCase))
             File.Delete(Link);
-        foreach (string file in new [] { "bootstrap.sh", "payload.zip", "kiri.deb", "ubuntu.tar.gz" })
+        foreach (string file in new [] { "bootstrap.sh", "payload.zip", "kiri.deb", "ubuntu.tar.gz", Updates.Staging, "launcher.new" })
             File.Delete(Path.Combine(Home, file));
+        using (var key = Registry.CurrentUser.OpenSubKey(Once, true))
+            if (key != null) key.DeleteValue("LaTeXLocal", false);
         Registry.CurrentUser.DeleteSubKey(Key, false);
-        // El ejecutable sigue bloqueado hasta que termina este proceso.
+        Registry.CurrentUser.DeleteSubKey(Settings, false);
+        CleanupAfterExit(true);
+    }
+
+    static void CleanupAfterExit(bool uninstall)
+    {
+        // Solo el ejecutable bloqueado y, si queda vacía, la carpeta del programa.
+        string finish = uninstall ? "; if ([IO.Directory]::Exists($env:LATEX_PROGRAM) -and [IO.Directory]::GetFileSystemEntries($env:LATEX_PROGRAM).Length -eq 0) { [IO.Directory]::Delete($env:LATEX_PROGRAM,$false) }" : "";
         var cleanup = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
             "-NoProfile -NonInteractive -Command \"Wait-Process -Id " + Process.GetCurrentProcess().Id +
-            " -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $env:LATEX_LAUNCHER -Force\"")
+            " -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $env:LATEX_LAUNCHER -Force" + finish + "\"")
             { UseShellExecute = false, CreateNoWindow = true };
-        cleanup.EnvironmentVariables["LATEX_LAUNCHER"] = Exe;
+        cleanup.EnvironmentVariables["LATEX_LAUNCHER"] = uninstall ? Exe : Path.Combine(Home, Updates.Staging);
+        cleanup.EnvironmentVariables["LATEX_PROGRAM"] = Home;
         Process.Start(cleanup).Dispose();
+    }
+
+    async Task<bool> OfferUpdate()
+    {
+        status.Text = Language.Pick("Buscando actualizaciones…", "Checking for updates…");
+        string file = Path.Combine(Home, Updates.Staging);
+        try
+        {
+            if (File.Exists(file)) File.Delete(file);
+            var next = await Task.Run(() => Updates.Check());
+            if (next == null || !Updates.Confirm(this, next.tag_name)) return false;
+            await Task.Run(() => Runtime.DownloadUpdate(next.assets[0], file));
+            Process.Start(new ProcessStartInfo(file, "/apply") { UseShellExecute = false }).Dispose();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            try { File.Delete(file); } catch (IOException) {}
+            MessageBox.Show(Language.Pick("Se abrirá la versión instalada.\n", "Opening the installed version.\n") + ex.Message, Product);
+            return false;
+        }
+    }
+
+    static void ReplaceLauncher()
+    {
+        string file = Path.Combine(Home, "launcher.new");
+        try
+        {
+            File.Copy(Application.ExecutablePath, file, true);
+            File.Replace(file, Exe, null);
+        }
+        finally { File.Delete(file); }
     }
 
     readonly ComboBox wizardLanguage = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
@@ -130,7 +176,7 @@ class Installer : Form
                 appLabel.Text = Language.Pick("Idioma inicial de la aplicación", "Default app language");
                 heading.Text = Language.Pick("Carpeta de proyectos y datos", "Projects and data folder");
                 browse.Text = Language.Pick("Elegir…", "Browse…");
-                details.Text = Language.Pick("Aquí se guardarán los proyectos, las cuentas, los respaldos y el disco de Linux. Se conservarán al desinstalar.", "Projects, accounts, backups and the Linux disk will be stored here and kept when you uninstall.");
+                details.Text = Language.Pick("Al desinstalar se conservan los documentos y respaldos. Se eliminan las cuentas, la base de datos y el disco privado de Linux.", "Uninstalling keeps your documents and backups. It removes accounts, the database and the private Linux disk.");
                 consent.Text = Language.Pick("Acepto instalar WSL2, Ubuntu, Kiri y los componentes de LaTeX Local. Requiere Internet y Windows puede pedir un reinicio.", "I agree to install WSL2, Ubuntu, Kiri and LaTeX Local components. Internet access is required. Windows may ask you to restart.");
                 install.Text = Language.Pick("Instalar", "Install");
                 status.Text = "";
@@ -167,7 +213,14 @@ class Installer : Form
             string root = Runtime.VerifyPath(folder.Text);
             if (root.Equals(Home, StringComparison.OrdinalIgnoreCase) || root.StartsWith(Home + "\\", StringComparison.OrdinalIgnoreCase))
                 throw new Exception(Language.Pick("La carpeta de datos debe estar fuera del programa.", "The data folder must be outside the program folder."));
-            if (setup)
+            if (mode == "/open" && Runtime.CanUpdate(root) && await OfferUpdate())
+            {
+                busy = false;
+                Close();
+                return;
+            }
+            if (mode == "/apply" && !Runtime.CanUpdate(root)) throw new IOException("LaTeX Local: " + root);
+            if (setup && mode != "/apply")
             {
                 Directory.CreateDirectory(Home);
                 if (!String.Equals(Application.ExecutablePath, Exe, StringComparison.OrdinalIgnoreCase))
@@ -183,9 +236,11 @@ class Installer : Form
                 }
             }
             await Task.Run(() => Runtime.Start(root, Home, setup, Saved("AppLanguage")));
+            if (mode == "/apply") ReplaceLauncher();
             if (setup) Register();
             Process.Start("http://localhost:18765/proyectos");
-            if (setup) MessageBox.Show(Language.Pick("En una instalación nueva entra con admin@latex.cl y la clave latexlocal. Deberás cambiarla al ingresar.\n\nSi ya tenías cuenta, conserva tu contraseña.", "For a new installation, sign in with admin@latex.cl and the password latexlocal. You must change it when you sign in.\n\nExisting passwords are unchanged."), Product);
+            if (mode == "/apply") MessageBox.Show(Language.Pick("Actualización completada.", "Update complete."), Product);
+            else if (setup) MessageBox.Show(Language.Pick("En una instalación nueva entra con admin@latex.cl y la clave latexlocal. Deberás cambiarla al ingresar.\n\nSi ya tenías cuenta, conserva tu contraseña.", "For a new installation, sign in with admin@latex.cl and the password latexlocal. You must change it when you sign in.\n\nExisting passwords are unchanged."), Product);
         }
         catch (RestartRequired)
         {
@@ -223,13 +278,19 @@ class Installer : Form
         bool created;
         using (var mutex = new Mutex(true, @"Local\LaTeXLocalInstaller", out created))
         {
-            if (!created) return 2;
+            if (!created)
+            {
+                if (mode != "/apply") return 2;
+                try { if (!mutex.WaitOne(15000)) return 2; }
+                catch (AbandonedMutexException) { /* El lanzador terminó tras iniciar el relevo. */ }
+            }
             Application.EnableVisualStyles();
             if (mode == "/self-test")
             {
                 try
                 {
                     Runtime.CheckPackage();
+                    if (!Updates.Test()) return 8;
                     using (var form = new Installer(""))
                     {
                         if (form.install.Enabled) return 3;
@@ -248,7 +309,8 @@ class Installer : Form
                 }
                 catch { return 1; }
             }
-            if (mode != "" && !String.Equals(Application.ExecutablePath, Exe, StringComparison.OrdinalIgnoreCase)) return 3;
+            string expected = mode == "/apply" ? Path.Combine(Home, Updates.Staging) : Exe;
+            if (mode != "" && !String.Equals(Application.ExecutablePath, expected, StringComparison.OrdinalIgnoreCase)) return 3;
             if (mode == "/resume")
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(Settings, true))
@@ -257,14 +319,19 @@ class Installer : Form
                     key.DeleteValue("Resume");
                 }
             }
-            else if (mode != "" && mode != "/open" && mode != "/uninstall") return 3;
+            else if (mode != "" && mode != "/open" && mode != "/uninstall" && mode != "/apply") return 3;
             Language.English = Saved("WizardLanguage") == "en";
             if (mode == "/uninstall")
             {
                 try { Uninstall(); }
                 catch (Exception ex) { MessageBox.Show(ex.Message, Product); return 1; }
             }
-            else Application.Run(new Installer(mode));
+            else
+            {
+                try { Application.Run(new Installer(mode)); }
+                finally { if (mode == "/apply") CleanupAfterExit(false); }
+            }
+            mutex.ReleaseMutex();
             return Environment.ExitCode;
         }
     }

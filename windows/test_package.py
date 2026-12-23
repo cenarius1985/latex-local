@@ -32,6 +32,8 @@ with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(ZIP) as package:
         assert not path.is_absolute() and ".." not in path.parts
         assert path.name != ".env" and path.parts[0] not in {"projects", "data"}
     assert "apps/web/src/i18n/en.json" in package.namelist()
+    assert "apps/web/src/i18n/api.en.json" in package.namelist()
+    assert "apps/latex-engine/backend/errores.en.json" in package.namelist()
     assert b"LATEX_LANGUAGE" in package.read("docker-compose.yml")
     package.extractall(app)
     first = check_setup(app)

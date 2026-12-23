@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
@@ -20,7 +21,7 @@ const LIMITE: Record<string, number> = {
 };
 
 /* Editar y eliminar un paper. Borrar quita también su PDF local. */
-export async function PATCH(request: Request, contexto: { params: Promise<{ id: string }> }) {
+async function patchRoute(request: Request, contexto: { params: Promise<{ id: string }> }) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -67,7 +68,7 @@ export async function PATCH(request: Request, contexto: { params: Promise<{ id: 
   }
 }
 
-export async function DELETE(request: Request, contexto: { params: Promise<{ id: string }> }) {
+async function deleteRoute(request: Request, contexto: { params: Promise<{ id: string }> }) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -83,3 +84,6 @@ export async function DELETE(request: Request, contexto: { params: Promise<{ id:
     return NextResponse.json({ detail: error instanceof Error ? error.message : 'Error inesperado' }, { status: 500 });
   }
 }
+
+export const PATCH = conIdioma(patchRoute);
+export const DELETE = conIdioma(deleteRoute);

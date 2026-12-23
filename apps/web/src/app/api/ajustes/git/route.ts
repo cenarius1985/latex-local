@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
 import { errorDeSesion } from '@/lib/auth/cambiar-clave';
@@ -7,7 +8,7 @@ import { db } from '@/lib/db';
 
 /* Conexiones Git de la instalación: GitHub o Gitea con token. El token se
    guarda cifrado y al navegador solo le llegan los últimos cuatro caracteres. */
-export async function GET() {
+async function getRoute(_request: Request) {
   try {
     await exigirSesion();
     const filas = await db`
@@ -46,7 +47,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -73,3 +74,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ detail: mensaje }, { status: 500 });
   }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);

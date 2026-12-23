@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { COOKIE_SESION, csrfValido, sesionActual } from '@/lib/auth/session';
@@ -10,7 +11,7 @@ import { validarCambioDeClave } from '@/lib/auth/cambiar-clave';
    sin exigir que esté al día. Pide la clave actual con el mismo bloqueo por
    intentos del login, cierra las demás sesiones de la cuenta y retira la marca
    de clave inicial. */
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -57,3 +58,5 @@ export async function POST(request: Request) {
   if (salir) respuesta.cookies.delete(COOKIE_SESION);
   return respuesta;
 }
+
+export const POST = conIdioma(postRoute);

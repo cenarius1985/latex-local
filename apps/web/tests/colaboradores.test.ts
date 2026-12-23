@@ -6,6 +6,15 @@ describe('colaboradores', () => {
   const datos = { correo: 'ana@example.org', proyecto: 'Estudio <T2>', autor: 'Autor & equipo' };
   const enlace = 'https://example.org/login';
 
+  it('la invitación en inglés conserva el proyecto, la clave y el enlace', () => {
+    const mail = mensaje({ ...datos, idioma: 'en' }, enlace, 'temporal');
+    expect(mail.html).toContain('Estudio &lt;T2&gt;');
+    expect(mail.html).toContain('Temporary password');
+    expect(mail.text).toContain('7 days');
+    expect(mail.text).toContain(enlace);
+    expect(mensaje({ ...datos, idioma: 'en' }, enlace).text).toContain('usual password');
+  });
+
   it('el alta explica el plazo y escapa los datos personalizados', () => {
     const mail = mensaje(datos, enlace, 'ejemplo-1234');
     expect(mail.html).toContain('Estudio &lt;T2&gt;');

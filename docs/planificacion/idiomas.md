@@ -8,7 +8,7 @@ La rama de prueba parte del instalador de Windows. El alcance es la interfaz web
 2. El servidor valida la cookie latex_local_idioma antes del primer renderizado. La preferencia del navegador prevalece sobre la instalación. Se usa español ante una configuración desconocida. La preferencia es del navegador, no de la cuenta.
 3. React Context distribuye el cambio, incluidas fechas y etiquetas accesibles. La cookie conserva la elección al navegar y el evento storage sincroniza pestañas del mismo origen. No se cambia la URL, no se remonta el árbol y no se toca el contenido de CodeMirror ni EasyMDE.
 4. El catálogo local usa como clave el mensaje original. Si falta una traducción se muestra el original. Los valores variables se interpolan como texto. No se traducen nodos del DOM, datos de proyectos ni contenido del usuario. No hay servicios de traducción en ejecución.
-5. Los códigos internos siguen en su idioma original. Al ampliar cobertura, mapear errores por código en el punto de presentación. Las respuestas libres del motor, bitácoras de TeX, correos, CLI y editor clásico independiente tienen ciclos de traducción separados.
+5. Los códigos internos siguen en su idioma original. Al ampliar cobertura, mapear errores por código en el punto de presentación. La API traduce los mensajes propios y conserva los datos de usuario. Las invitaciones usan el idioma del remitente. Los mensajes libres de servicios externos, bitácoras de TeX, CLI y editor clásico independiente conservan su propio idioma.
 
 ## Pruebas antes de integrar en main
 

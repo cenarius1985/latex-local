@@ -25,7 +25,7 @@ try {
     try { $ico.Save($stream) } finally {
         $stream.Dispose(); $ico.Dispose(); $graphics.Dispose(); $font.Dispose(); $bitmap.Dispose()
     }
-    & $compiler /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /r:System.IO.Compression.dll /r:Microsoft.CSharp.dll "/win32icon:$out\app.ico" "/resource:$zip,payload.zip" "/resource:$PSScriptRoot\bootstrap.sh,bootstrap.sh" "/out:$exe" windows\Runtime.cs windows\Installer.cs
+    & $compiler /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /r:System.IO.Compression.dll /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll "/win32icon:$out\app.ico" "/resource:$zip,payload.zip" "/resource:$PSScriptRoot\bootstrap.sh,bootstrap.sh" "/out:$exe" windows\Runtime.cs windows\Installer.cs windows\Updates.cs
     if ($LASTEXITCODE) { throw 'Compilation failed' }
     $check = Start-Process -FilePath $exe -ArgumentList '/self-test' -Wait -PassThru -WindowStyle Hidden
     if ($check.ExitCode) { throw "Self-test failed ($($check.ExitCode))" }

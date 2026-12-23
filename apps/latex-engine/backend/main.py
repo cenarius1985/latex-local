@@ -12,7 +12,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from idiomas import respuesta_error
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -86,14 +87,14 @@ async def local_requests(request: Request, call_next):
     if ENGINE_TOKEN and request.url.path != '/api/health':
         # /api/health queda libre: es el healthcheck del contenedor, local.
         if request.headers.get('authorization', '') != 'Bearer ' + ENGINE_TOKEN:
-            return JSONResponse({'detail': 'Token de servicio del motor inválido'}, status_code=401)
+            return respuesta_error(request, 'Token de servicio del motor inválido', 401)
     else:
         origin = request.headers.get('origin')
         if origin and origin != f'{request.url.scheme}://{request.headers.get("host")}':
-            return JSONResponse({'detail': 'Solo se permiten solicitudes desde el editor local'}, status_code=403)
+            return respuesta_error(request, 'Solo se permiten solicitudes desde el editor local', 403)
     draft_user = request.headers.get('x-draft-user')
     if draft_user and not ENGINE_TOKEN:
-        return JSONResponse({'detail': 'Se requiere el motor autenticado.'}, status_code=403)
+        return respuesta_error(request, 'Se requiere el motor autenticado.', 403)
     if draft_user:
         try:
             project = reviews.checked_id(request.headers['x-draft-project'])
@@ -117,7 +118,7 @@ async def local_requests(request: Request, call_next):
             finally:
                 draft_context.reset(context)
         except (KeyError, ValueError, OSError, ConflictError):
-            return JSONResponse({'detail': 'No se pudo abrir el borrador privado.'}, status_code=409)
+            return respuesta_error(request, 'No se pudo abrir el borrador privado.', 409)
     else:
         response = await call_next(request)
     response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -126,24 +127,29 @@ async def local_requests(request: Request, call_next):
     return response
 
 
+@app.exception_handler(HTTPException)
+async def http_error(request, error):
+    return respuesta_error(request, error.detail, error.status_code, error.headers)
+
+
 @app.exception_handler(ConflictError)
 async def conflict(request, error):
-    return JSONResponse({'detail': str(error)}, status_code=409)
+    return respuesta_error(request, str(error), 409)
 
 
 @app.exception_handler(ValueError)
 async def invalid(request, error):
-    return JSONResponse({'detail': str(error)}, status_code=400)
+    return respuesta_error(request, str(error), 400)
 
 
 @app.exception_handler(FileNotFoundError)
 async def missing(request, error):
-    return JSONResponse({'detail': str(error)}, status_code=404)
+    return respuesta_error(request, str(error), 404)
 
 
 @app.exception_handler(OSError)
 async def io_error(request, error):
-    return JSONResponse({'detail': 'No se pudo completar la operación en disco: ' + str(error)}, status_code=507)
+    return respuesta_error(request, 'No se pudo completar la operación en disco: ' + str(error), 507)
 
 
 @app.get('/')

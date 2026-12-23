@@ -168,7 +168,7 @@ export function AvailabilityGrid({
                       data-slot={iso}
                       title={count > 0 ? `${count} disponible(s)` : tr("sin disponibilidad")}
                       className={`h-7 w-11 border-b border-r border-gray-100 p-0 text-center text-[10px] font-semibold md:h-8 ${
-                        isBest ? tr("outline outline-2 -outline-offset-2 outline-green-500") : ""
+                        isBest ? 'outline outline-2 -outline-offset-2 outline-green-500' : ""
                       }`}
                       style={{
                         backgroundColor:

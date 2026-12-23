@@ -9,32 +9,34 @@ type Convocatoria = {
   autor: string;
   proyecto: string;
   titulo: string;
-  config: { dates: string[]; timeStart: string; timeEnd: string; timezone: string; slotMinutes: number };
+  config: { idioma?: 'es' | 'en'; dates: string[]; timeStart: string; timeEnd: string; timezone: string; slotMinutes: number };
 };
 
 export function mensajeReunion(c: Convocatoria) {
   const url = enlaceInterno('/reuniones');
   url.searchParams.set('id', c.id);
   const nombre = c.nombre.trim() || c.correo.split('@')[0];
-  const saludo = 'Hola, ' + nombre + '.';
-  const texto = c.autor + ' te invita a coordinar «' + c.titulo + '» con el equipo de ' + c.proyecto + '.';
+  const en = c.config.idioma === 'en';
+  const boton = en ? 'Mark my availability' : 'Marcar mi disponibilidad';
+  const saludo = (en ? 'Hello, ' : 'Hola, ') + nombre + '.';
+  const texto = en ? `${c.autor} invited you to schedule “${c.titulo}” with the ${c.proyecto} team.` : c.autor + ' te invita a coordinar «' + c.titulo + '» con el equipo de ' + c.proyecto + '.';
   const cfg = c.config;
-  const fechas = cfg.dates.map((d) => d.split('-').reverse().join('/')).join(', ');
+  const fechas = cfg.dates.map((d) => en ? d : d.split('-').reverse().join('/')).join(', ');
   const horario =
     cfg.timeStart + ' – ' + cfg.timeEnd + ' · ' + cfg.timezone + ' · ' + cfg.slotMinutes + ' min';
-  const instrucciones =
+  const instrucciones = en ? 'Sign in with your project account and select the times that work for you. You can also indicate that none of these times work.' :
     'Ingresa con tu cuenta del proyecto y marca los horarios que te acomodan. Si ninguno te sirve, también puedes indicarlo.';
   return {
     to: { name: nombre, address: c.correo },
-    subject: ('Reunión · ' + c.proyecto + ' · ' + c.titulo).replace(/[\r\n]/g, ' '),
-    text: [saludo, texto, fechas, horario, instrucciones, 'Marcar mi disponibilidad', url.href].join('\n\n'),
+    subject: ((en ? 'Meeting · ' : 'Reunión · ') + c.proyecto + ' · ' + c.titulo).replace(/[\r\n]/g, ' '),
+    text: [saludo, texto, fechas, horario, instrucciones, boton, url.href].join('\n\n'),
     html: `<div style="max-width:540px;margin:auto;padding:28px;font:16px/1.55 Arial;color:#19264a">
       <strong style="color:#422afb">∫ LaTeX · DacefSync</strong>
       <h2>${escapar(saludo)}</h2><p>${escapar(texto)}</p>
-      <div style="padding:16px;background:#f1f3ff;border-radius:12px"><b>Fechas propuestas</b>
+      <div style="padding:16px;background:#f1f3ff;border-radius:12px"><b>${en ? 'Proposed dates' : 'Fechas propuestas'}</b>
       <br>${escapar(fechas)}<br>${escapar(horario)}</div>
-      <p>${instrucciones}</p><a href="${escapar(url.href)}" style="display:inline-block;padding:12px 18px;border-radius:9px;background:#422afb;color:white;text-decoration:none">Marcar mi disponibilidad</a>
-      <p style="font-size:13px">Si el botón no funciona, abre <a href="${escapar(url.href)}">${escapar(url.href)}</a></p>
+      <p>${instrucciones}</p><a href="${escapar(url.href)}" style="display:inline-block;padding:12px 18px;border-radius:9px;background:#422afb;color:white;text-decoration:none">${boton}</a>
+      <p style="font-size:13px">${en ? 'If the button does not work, open' : 'Si el botón no funciona, abre'} <a href="${escapar(url.href)}">${escapar(url.href)}</a></p>
       <small>LaTeX Local</small></div>`,
   };
 }

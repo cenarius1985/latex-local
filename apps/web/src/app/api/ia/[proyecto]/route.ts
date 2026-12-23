@@ -1,3 +1,4 @@
+import { conIdioma, idiomaPeticion } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
@@ -72,7 +73,7 @@ async function mensajesDe(conversacionId: string) {
   `;
 }
 
-export async function GET(request: Request, contexto: Contexto) {
+async function getRoute(request: Request, contexto: Contexto) {
   try {
     await exigirSesion();
     const { proyecto: nombre } = await contexto.params;
@@ -91,7 +92,7 @@ export async function GET(request: Request, contexto: Contexto) {
   }
 }
 
-export async function POST(request: Request, contexto: Contexto) {
+async function postRoute(request: Request, contexto: Contexto) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -143,7 +144,7 @@ export async function POST(request: Request, contexto: Contexto) {
         ORDER BY creado_en DESC LIMIT 20
       `;
       const mensajes: MensajeChat[] = [
-        { rol: 'sistema', contenido: SISTEMA },
+        { rol: 'sistema', contenido: idiomaPeticion(request) === 'en' ? SISTEMA.replace('en español', 'en inglés') : SISTEMA },
         ...historial.reverse().map((m) => ({ rol: m.rol, contenido: m.contenido })),
         {
           rol: 'usuario',
@@ -194,3 +195,6 @@ export async function POST(request: Request, contexto: Contexto) {
     return errorEngine(error);
   }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);

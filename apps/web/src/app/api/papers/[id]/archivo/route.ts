@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { readFile, stat } from 'node:fs/promises';
 import { db } from '@/lib/db';
@@ -10,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /* El PDF de un paper: subir, servir y quitar. Siempre disco local
    (data/papers/{id}.pdf); jamás un bucket de la nube. */
 
-export async function POST(request: Request, contexto: { params: Promise<{ id: string }> }) {
+async function postRoute(request: Request, contexto: { params: Promise<{ id: string }> }) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -40,7 +41,7 @@ export async function POST(request: Request, contexto: { params: Promise<{ id: s
   }
 }
 
-export async function GET(_request: Request, contexto: { params: Promise<{ id: string }> }) {
+async function getRoute(_request: Request, contexto: { params: Promise<{ id: string }> }) {
   try {
     await exigirSesion();
     const { id } = await contexto.params;
@@ -67,7 +68,7 @@ export async function GET(_request: Request, contexto: { params: Promise<{ id: s
   }
 }
 
-export async function DELETE(request: Request, contexto: { params: Promise<{ id: string }> }) {
+async function deleteRoute(request: Request, contexto: { params: Promise<{ id: string }> }) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -82,3 +83,7 @@ export async function DELETE(request: Request, contexto: { params: Promise<{ id:
     return NextResponse.json({ detail: error instanceof Error ? error.message : 'Error inesperado' }, { status: 500 });
   }
 }
+
+export const POST = conIdioma(postRoute);
+export const GET = conIdioma(getRoute);
+export const DELETE = conIdioma(deleteRoute);

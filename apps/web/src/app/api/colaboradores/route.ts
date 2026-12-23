@@ -1,3 +1,4 @@
+import { conIdioma, idiomaPeticion } from '@/i18n/respuestas';
 import { correoActivo } from '../../../../../../packages/correo/smtp';
 import { invitar } from '@/lib/invitar';
 import { NextResponse } from 'next/server';
@@ -6,7 +7,7 @@ import { csrfValido, exigirSesion } from '@/lib/auth/session';
 import { generarInvitacion, normalizarCorreo, esCorreoValido } from '@/lib/auth/passwords';
 import { sha256hex } from '@/lib/crypto';
 
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ detail: 'Configura HTTPS y SMTP antes de enviar.' }, { status: 400 });
     try {
       const estado = await invitar(
-        { correo, proyecto, autor: sesion.nombre.trim() || sesion.correo },
+        { idioma: idiomaPeticion(request), correo, proyecto, autor: sesion.nombre.trim() || sesion.correo },
         enviar,
       );
       if (estado === 'ausente' || estado === 'bloqueado')
@@ -79,3 +80,5 @@ export async function POST(request: Request) {
     );
   });
 }
+
+export const POST = conIdioma(postRoute);

@@ -26,6 +26,7 @@ if [[ $phase == install ]]; then
     echo '@@ packages'
     apt-get -o Acquire::Retries=3 update
     apt-get -o Acquire::Retries=3 install -y python3 ca-certificates iptables iproute2 procps "$here/kiri.deb"
+    apt-get clean
     systemctl enable kiri
 fi
 echo '@@ kiri'
@@ -64,6 +65,9 @@ for dir in projects data; do
 done
 if [[ $phase == install ]]; then
     python3 -u coordinador.py 1 --si
+    # Solo el daemon privado. Los volúmenes y las imágenes activas se conservan.
+    docker image prune --force >/dev/null 2>&1 || true
+    docker builder prune --force >/dev/null 2>&1 || true
 else
     echo '@@ services'
     docker compose up -d --no-build --pull never

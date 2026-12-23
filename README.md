@@ -19,7 +19,7 @@ LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un
 ![Windows, macOS y Linux](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-Docker-2496ED?labelColor=1B254B)
 [![Idea original: efloresaraya/latex-local](https://img.shields.io/badge/idea%20original-efloresaraya%2Flatex--local-8171FC?labelColor=1B254B)](https://github.com/efloresaraya/latex-local)
 
-**[Descargar para Windows 11 x64 · Beta 1 (.exe)](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.1/LaTeX-Local-Setup.exe)** · [Instalación manual con Docker](#docker)
+**[Descargar para Windows 11 x64 · Beta 2 (.exe) · Español / English](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.2/LaTeX-Local-Setup.exe)** · [Instalación manual con Docker](#docker)
 
 <sub>Docker Compose · Next.js · FastAPI · TeX Live · PostgreSQL</sub>
 
@@ -56,24 +56,22 @@ LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un
 
 ## <a name="instalacion"></a>🚀 Instalación
 
-### Idioma de la interfaz · rama de pruebas
+### Windows 11 x64 con Kiri · Beta 2 · Español / English
 
-En esta rama puedes elegir **Español** o **English** en la pantalla de acceso, en la barra superior o en **Ajustes → Idioma de la interfaz**. El cambio se aplica en las pestañas abiertas del mismo navegador sin recargar el documento. Los colaboradores pueden elegir su propio idioma.
+**[Descargar LaTeX-Local-Setup.exe](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.2/LaTeX-Local-Setup.exe)** · [Notas y SHA-256](https://github.com/cenarius1985/latex-local/releases/tag/windows-v2.0.0-beta.2) · [Guía de Windows](https://github.com/cenarius1985/latex-local/blob/windows-v2.0.0-beta.2/windows/README.md)
 
-En la primera instalación manual, `LATEX_LANGUAGE=en` selecciona inglés para los navegadores nuevos. El valor predeterminado es `es`. El [instalador experimental](windows/README.md) permite elegir por separado el idioma del asistente y el inicial de la aplicación. La beta pública 1 sigue en español. Consulta el [plan de validación](docs/planificacion/idiomas.md).
+**English is available in Windows Beta 2.** [Download the installer](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.2/LaTeX-Local-Setup.exe), select **English** for the setup wizard and the app, then click **Install**. Change the interface language anytime in **Settings → Interface language** or use the **ES / EN** selector. No restart is required.
 
-### Windows 11 x64 con Kiri · Beta 1
+El instalador prepara WSL2, Ubuntu, Kiri y los servicios del editor. Necesitas Internet, virtualización habilitada y una carpeta NTFS local. Windows puede pedir permisos y un reinicio.
 
-**[Descargar LaTeX-Local-Setup.exe](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.1/LaTeX-Local-Setup.exe)** · [Notas de la beta y SHA-256](https://github.com/cenarius1985/latex-local/releases/tag/windows-v2.0.0-beta.1)
+1. Elige por separado el **idioma del instalador** y el **idioma inicial de la aplicación**. Selecciona una carpeta vacía para los datos, acepta los componentes y pulsa **Instalar**.
+2. Abre **LaTeX Local** desde el escritorio. En una instalación nueva, entra en [Proyectos](http://localhost:18765/proyectos) con `admin@latex.cl` y cambia la clave inicial `latexlocal`.
+3. Para cambiar entre español e inglés, usa **Ajustes → Idioma de la interfaz** o **ES / EN**. Las pestañas de ese navegador se actualizan sin recargar el editor. Los documentos mantienen su idioma.
 
-El instalador prepara WSL2, Ubuntu, Kiri y los servicios de LaTeX Local. Necesitas Internet, virtualización habilitada y un disco NTFS local. No hace falta instalar Docker Desktop, Git ni Python por separado.
+**Actualizaciones.** Si ya tienes la Beta 1, descarga la Beta 2 y selecciona la carpeta original **sin desinstalar**. Desde la Beta 2, el acceso directo busca versiones nuevas en GitHub y ofrece **Actualizar** o **Más tarde**.
 
-1. Abre el instalador, elige una carpeta vacía para los datos y acepta los componentes.
-2. Pulsa **Instalar**. Windows puede pedir permisos y un reinicio para habilitar WSL2.
-3. Usa el acceso directo **LaTeX Local** del escritorio para abrir [Proyectos](http://localhost:18765/proyectos). En una instalación nueva, entra con `admin@latex.cl` y cambia la clave pública `latexlocal` en el primer ingreso.
-
-> [!NOTE]
-> El ejecutable aún no tiene firma digital y falta validar la instalación completa en un Windows limpio. Empieza con documentos de prueba. La desinstalación conserva los proyectos, las cuentas y el disco de Linux en la carpeta elegida. Consulta la [guía de instalación y recuperación](https://github.com/cenarius1985/latex-local/blob/windows-v2.0.0-beta.1/windows/README.md).
+> [!WARNING]
+> **Desinstalar la Beta 2 elimina la base local**, incluidas las cuentas y los volúmenes de la distribución privada. Conserva las carpetas `projects` y `data` con documentos, PDF, plantillas y respaldos. Guarda una copia independiente antes de probarla. El ejecutable aún no tiene firma digital y falta validar el ciclo completo en Windows limpio.
 
 ### <a name="docker"></a>Instalación manual con Docker
 

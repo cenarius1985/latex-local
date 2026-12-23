@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
@@ -5,7 +6,7 @@ import { engine, errorEngine } from '@/lib/engine';
 
 /* Archivar un proyecto: el motor conserva la carpeta en .archived/ y la
    aplicación la quita de la lista. Los documentos nunca se borran. */
-export async function DELETE(request: Request, contexto: { params: Promise<{ nombre: string }> }) {
+async function deleteRoute(request: Request, contexto: { params: Promise<{ nombre: string }> }) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -27,7 +28,7 @@ export async function DELETE(request: Request, contexto: { params: Promise<{ nom
    historial viaja con ella; en una carpeta vinculada solo cambia la tarjeta)
    y aquí se actualiza el registro de la base. Las demás tablas (tablero, IA,
    git) apuntan al proyecto por id, así que su historia sigue intacta. */
-export async function PATCH(request: Request, contexto: { params: Promise<{ nombre: string }> }) {
+async function patchRoute(request: Request, contexto: { params: Promise<{ nombre: string }> }) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -61,3 +62,6 @@ export async function PATCH(request: Request, contexto: { params: Promise<{ nomb
     return errorEngine(error);
   }
 }
+
+export const DELETE = conIdioma(deleteRoute);
+export const PATCH = conIdioma(patchRoute);
