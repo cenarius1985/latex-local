@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
@@ -22,7 +23,7 @@ async function rolDe(proyectoId_: string, usuarioId: string): Promise<'lider' | 
   return (filas[0]?.rol as 'lider' | 'miembro') ?? null;
 }
 
-export async function GET(_request: Request, contexto: Contexto) {
+async function getRoute(_request: Request, contexto: Contexto) {
   try {
     const sesion = await exigirSesion();
     const { proyecto: nombre } = await contexto.params;
@@ -38,7 +39,7 @@ export async function GET(_request: Request, contexto: Contexto) {
   }
 }
 
-export async function POST(request: Request, contexto: Contexto) {
+async function postRoute(request: Request, contexto: Contexto) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -107,3 +108,6 @@ export async function POST(request: Request, contexto: Contexto) {
     return errorEngine(error);
   }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);

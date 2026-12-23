@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useMemo, useState } from 'react';
 import Swal from 'sweetalert2';
@@ -52,6 +53,7 @@ const color = (id: string) =>
    genera el motor a partir del PDF (RF-E1-45); la tarjeta solo la pide cuando
    el proyecto tiene PDF y su carpeta está disponible (RF-E1-46). */
 function Miniatura({ proyecto }: { proyecto: Proyecto }) {
+  const { tr } = useIdioma();
   const [fallo, setFallo] = useState(false);
   const direccion = urlMiniatura(proyecto);
   return (
@@ -60,7 +62,7 @@ function Miniatura({ proyecto }: { proyecto: Proyecto }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={direccion}
-          alt={`Primera página de ${proyecto.nombre}`}
+          alt={tr("Primera página de {0}", proyecto.nombre)}
           loading="lazy"
           onError={() => setFallo(true)}
           className="hoja-miniatura h-full w-full object-cover object-top"
@@ -68,7 +70,7 @@ function Miniatura({ proyecto }: { proyecto: Proyecto }) {
       ) : (
         <span className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
           <MdOutlineDescription className="h-6 w-6" aria-hidden="true" />
-          {textoSinMiniatura(proyecto, fallo)}
+          {tr(textoSinMiniatura(proyecto, fallo))}
         </span>
       )}
     </div>
@@ -80,36 +82,37 @@ function Miniatura({ proyecto }: { proyecto: Proyecto }) {
    de un ZIP y la de una carpeta viven dentro de ese diálogo, no como botones
    sueltos. Cada tarjeta muestra la primera página del PDF compilado. */
 export default function PaginaProyectos() {
+  const { tr, locale } = useIdioma();
   const [gestionar, setGestionar] = useState(false);
   const [smtp, setSmtp] = useState(false);
   const [invitar, setInvitar] = useState(false);
 
   async function compartir(proyecto: string) {
     const opciones: Record<string, string> = {
-      codigo: 'Código de registro',
-      provisional: 'Clave provisional',
+      codigo: tr("Código de registro"),
+      provisional: tr("Clave provisional"),
     };
-    if (smtp) opciones.correo = 'Enviar por correo';
+    if (smtp) opciones.correo = tr('Enviar por correo');
     const tipo = await Swal.fire({
-      title: 'Invitar al proyecto',
-      text: 'Las cuentas existentes conservan su clave. Para una nueva cuenta elige cómo entregar el acceso de siete días.',
+      title: tr("Invitar al proyecto"),
+      text: tr("Las cuentas existentes conservan su clave. Para una nueva cuenta elige cómo entregar el acceso de siete días."),
       input: 'radio',
       inputOptions: opciones,
       inputValue: 'codigo',
       showCancelButton: true,
-      cancelButtonText: 'Cancelar',
-      confirmButtonText: 'Continuar',
+      cancelButtonText: tr("Cancelar"),
+      confirmButtonText: tr("Continuar"),
     });
     if (!tipo.isConfirmed) return;
     const modo = tipo.value;
     const res = await Swal.fire({
-      title: 'Invitar al proyecto',
+      title: tr("Invitar al proyecto"),
       input: 'email',
-      inputLabel: 'Correo del colaborador',
+      inputLabel: tr("Correo del colaborador"),
       text: proyecto + ' · ' + opciones[modo],
       showCancelButton: true,
-      cancelButtonText: 'Cancelar',
-      confirmButtonText: modo === 'correo' ? 'Enviar invitación' : 'Invitar',
+      cancelButtonText: tr("Cancelar"),
+      confirmButtonText: modo === 'correo' ? tr("Enviar invitación") : tr("Invitar"),
       showLoaderOnConfirm: true,
       preConfirm: async (correo: string) => {
         try {
@@ -118,29 +121,29 @@ export default function PaginaProyectos() {
             { method: 'POST', body: JSON.stringify({ proyecto, correo, modo }) },
           );
         } catch (e) {
-          Swal.showValidationMessage(e instanceof Error ? e.message : 'No se pudo invitar.');
+          Swal.showValidationMessage(e instanceof Error ? e.message : tr("No se pudo invitar."));
           return false;
         }
       },
     });
     if (!res.isConfirmed || !res.value) return;
-    if (res.value.enviado) return avisoExito('Invitación aceptada por el servidor de correo');
+    if (res.value.enviado) return avisoExito(tr("Invitación aceptada por el servidor de correo"));
     if (res.value.clave) {
       await Swal.fire({
-        title: 'Clave provisional',
-        text: 'Comparte estos datos en privado. La persona debe cambiar la clave en su primer ingreso dentro de 7 días.',
+        title: tr("Clave provisional"),
+        text: tr("Comparte estos datos en privado. La persona debe cambiar la clave en su primer ingreso dentro de 7 días."),
         input: 'textarea',
         inputValue: [proyecto, (res.value.url || location.origin) + '/login', res.value.clave].join('\n'),
         inputAttributes: { readonly: 'true' },
         didOpen: () => Swal.getInput()?.select(),
-        confirmButtonText: 'Cerrar',
+        confirmButtonText: tr("Cerrar"),
       });
       return;
     }
-    if (!res.value.codigo) return avisoExito('Proyecto asignado', 'Puede entrar con su cuenta habitual.');
+    if (!res.value.codigo) return avisoExito(tr("Proyecto asignado"), tr("Puede entrar con su cuenta habitual."));
     await Swal.fire({
-      title: 'Invitación local',
-      text: 'Envía estos datos por un canal privado. El código es de un solo uso, válido 7 días para el correo indicado.',
+      title: tr("Invitación local"),
+      text: tr("Envía estos datos por un canal privado. El código es de un solo uso, válido 7 días para el correo indicado."),
       input: 'textarea',
       inputValue: [
         proyecto,
@@ -149,7 +152,7 @@ export default function PaginaProyectos() {
       ].join('\n'),
       inputAttributes: { readonly: 'true' },
       didOpen: () => Swal.getInput()?.select(),
-      confirmButtonText: 'Cerrar',
+      confirmButtonText: tr("Cerrar"),
     });
   }
 
@@ -185,7 +188,7 @@ export default function PaginaProyectos() {
       seleccionar([]);
       await cargarCategorias();
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'No se pudieron cargar los proyectos');
+      setError(error_ instanceof Error ? error_.message : tr("No se pudieron cargar los proyectos"));
     } finally {
       esperar(false);
     }
@@ -198,9 +201,9 @@ export default function PaginaProyectos() {
   async function archivar(nombre: string) {
     // Archivar no borra documentos: la carpeta queda en .archived/, así que el botón no va en rojo.
     const seguir = await confirmarAccion(
-      `¿Archivar «${nombre}»?`,
-      'La carpeta se conserva en .archived/ dentro del registro; los documentos no se borran.',
-      'Archivar',
+      tr("¿Archivar «{0}»?", nombre),
+      tr("La carpeta se conserva en .archived/ dentro del registro; los documentos no se borran."),
+      tr("Archivar"),
       false,
     );
     if (!seguir) return;
@@ -209,7 +212,7 @@ export default function PaginaProyectos() {
       await api('/api/proyectos/' + encodeURIComponent(nombre), { method: 'DELETE', body: '{}' });
       await cargar();
     } catch (error_) {
-      avisoError('No se pudo archivar', error_ instanceof Error ? error_.message : 'Error inesperado');
+      avisoError(tr("No se pudo archivar"), error_ instanceof Error ? error_.message : tr("Error inesperado"));
     } finally {
       setOcupado(false);
     }
@@ -217,14 +220,14 @@ export default function PaginaProyectos() {
 
   async function renombrar(nombre: string) {
     const nuevo = await pedirTexto(
-      'Cambiar nombre del proyecto',
-      `Nombre nuevo para «${nombre}». El historial y las conversaciones se conservan.`,
+      tr("Cambiar nombre del proyecto"),
+      tr("Nombre nuevo para «{0}». El historial y las conversaciones se conservan.", nombre),
       nombre,
-      'Renombrar',
+      tr("Renombrar"),
       (valor) => {
-        if (valor === nombre) return 'Ese es el nombre actual.';
+        if (valor === nombre) return tr("Ese es el nombre actual.");
         if (!/^[\p{L}\p{N}_ -]+$/u.test(valor))
-          return 'Usa letras, números, espacios, guiones o guiones bajos (sin puntos ni barras).';
+          return tr("Usa letras, números, espacios, guiones o guiones bajos (sin puntos ni barras).");
         return '';
       },
     );
@@ -235,10 +238,10 @@ export default function PaginaProyectos() {
         method: 'PATCH',
         body: JSON.stringify({ nuevo }),
       });
-      avisoExito('Proyecto renombrado', `«${nombre}» ahora se llama «${nuevo}».`);
+      avisoExito(tr("Proyecto renombrado"), tr("«{0}» ahora se llama «{1}».", nombre, nuevo));
       await cargar();
     } catch (error_) {
-      avisoError('No se pudo renombrar', error_ instanceof Error ? error_.message : 'Error inesperado');
+      avisoError(tr("No se pudo renombrar"), error_ instanceof Error ? error_.message : tr("Error inesperado"));
     } finally {
       setOcupado(false);
     }
@@ -310,63 +313,63 @@ export default function PaginaProyectos() {
       seleccionar([]);
       avisoExito(mensaje);
     } catch (e) {
-      avisoError('Categorías', e instanceof Error ? e.message : 'No se pudo guardar.');
+      avisoError(tr("Categorías"), e instanceof Error ? e.message : tr("No se pudo guardar."));
     } finally {
       setOcupado(false);
     }
   }
   async function nombrar(c?: Categoria, nombres: string[] = []) {
     const nombre = await pedirTexto(
-      c ? 'Renombrar categoría' : 'Nueva categoría',
+      c ? tr("Renombrar categoría") : tr("Nueva categoría"),
       nombres.length
         ? 'Se incluirán los proyectos seleccionados · ' + nombres.length
-        : 'Solo tú verás esta categoría.',
+        : tr("Solo tú verás esta categoría."),
       c?.nombre ?? '',
-      c ? 'Renombrar' : 'Crear',
-      (v) => (v.length > 60 ? 'Usa hasta 60 caracteres.' : ''),
+      c ? tr("Renombrar") : tr("Crear"),
+      (v) => (v.length > 60 ? tr("Usa hasta 60 caracteres.") : ''),
     );
     if (nombre)
       await modificar(
         c ? { accion: 'renombrar', id: c.id, nombre } : { accion: 'crear', nombre, proyectos: nombres },
-        c ? 'Categoría actualizada' : 'Categoría creada',
+        c ? tr("Categoría actualizada") : tr("Categoría creada"),
       );
   }
   async function eliminar(c: Categoria) {
     if (
       await confirmarAccion(
-        '¿Eliminar la categoría?',
+        tr("¿Eliminar la categoría?"),
         'Los proyectos de «' + c.nombre + '» conservarán todos sus archivos y las demás categorías.',
-        'Eliminar categoría',
+        tr("Eliminar categoría"),
       )
     )
-      await modificar({ accion: 'eliminar', id: c.id }, 'Categoría eliminada');
+      await modificar({ accion: 'eliminar', id: c.id }, tr("Categoría eliminada"));
   }
   async function clasificar(nombres: string[]) {
     if (!categorias.length) return nombrar(undefined, nombres);
-    const opciones: Record<string, string> = { nueva: '＋ Crear una categoría' };
+    const opciones: Record<string, string> = { nueva: tr("＋ Crear una categoría") };
     for (const c of categorias) {
       const incluidos = nombres.filter((n) => c.proyectos.includes(n)).length;
-      if (incluidos < nombres.length) opciones['agregar/' + c.id] = 'Agregar a ' + c.nombre;
-      if (incluidos) opciones['quitar/' + c.id] = 'Quitar de ' + c.nombre;
+      if (incluidos < nombres.length) opciones['agregar/' + c.id] = tr('Agregar a {0}', c.nombre);
+      if (incluidos) opciones['quitar/' + c.id] = tr('Quitar de {0}', c.nombre);
     }
     const res = await Swal.fire({
-      title: 'Organizar por categoría',
+      title: tr("Organizar por categoría"),
       text: nombres.length === 1 ? nombres[0] : nombres.length + ' proyectos seleccionados',
       input: 'select',
       inputOptions: opciones,
-      inputPlaceholder: 'Elige una acción',
+      inputPlaceholder: tr("Elige una acción"),
       showCancelButton: true,
-      confirmButtonText: 'Continuar',
-      cancelButtonText: 'Cancelar',
+      confirmButtonText: tr("Continuar"),
+      cancelButtonText: tr("Cancelar"),
       confirmButtonColor: '#422afb',
-      inputValidator: (v) => (v ? undefined : 'Selecciona una opción.'),
+      inputValidator: (v) => (v ? undefined : tr("Selecciona una opción.")),
     });
     if (!res.value) return;
     if (res.value === 'nueva') return nombrar(undefined, nombres);
     const [accion, id] = String(res.value).split('/');
     await modificar(
       { accion, id, proyectos: nombres },
-      accion === 'agregar' ? 'Proyectos agregados' : 'Proyectos retirados de la categoría',
+      accion === 'agregar' ? tr("Proyectos agregados") : tr("Proyectos retirados de la categoría"),
     );
   }
 
@@ -375,7 +378,7 @@ export default function PaginaProyectos() {
       <input
         type="checkbox"
         disabled={p.registrado === false}
-        aria-label={'Seleccionar ' + p.nombre}
+        aria-label={tr('Seleccionar') + ' ' + p.nombre}
         checked={seleccion.includes(p.nombre)}
         onChange={(e) => marcar([p.nombre], e.target.checked)}
       />
@@ -399,7 +402,7 @@ export default function PaginaProyectos() {
         <Link className={s.nombre} href={'/proyectos/' + encodeURIComponent(p.nombre) + '/editor'}>
           {p.nombre}
         </Link>
-        {!p.disponible && <small className="block text-red-500">Carpeta no disponible</small>}
+        {!p.disponible && <small className="block text-red-500">{tr("Carpeta no disponible")}</small>}
       </>
     );
   }
@@ -408,9 +411,9 @@ export default function PaginaProyectos() {
     try {
       await api('/api/proyectos', { method: 'POST', body: JSON.stringify({ accion: 'registrar', nombre }) });
       await cargar();
-      avisoExito('Proyecto registrado', 'Ya puedes invitar al equipo, crear reuniones y asignar categorías.');
+      avisoExito(tr("Proyecto registrado"), tr("Ya puedes invitar al equipo, crear reuniones y asignar categorías."));
     } catch (e) {
-      avisoError('Registro', e instanceof Error ? e.message : 'No se pudo registrar.');
+      avisoError(tr("Registro"), e instanceof Error ? e.message : tr("No se pudo registrar."));
     } finally {
       setOcupado(false);
     }
@@ -419,20 +422,20 @@ export default function PaginaProyectos() {
     const base = '/proyectos/' + encodeURIComponent(p.nombre);
     return (
       <div className={s.acciones}>
-        <Link className={s.abrir} href={base + '/editor'} aria-label={'Abrir editor de ' + p.nombre}>
-          Abrir
+        <Link className={s.abrir} href={base + '/editor'} aria-label={tr('Abrir editor de') + ' ' + p.nombre}>
+          {tr("Abrir")}
         </Link>
         {p.registrado === false ? (
           invitar &&
           p.disponible && (
             <button disabled={ocupado} onClick={() => registrar(p.nombre)}>
-              Registrar para el equipo
+              {tr("Registrar para el equipo")}
             </button>
           )
         ) : (
           <button
-            title="Organizar por categoría"
-            aria-label={'Categorías de ' + p.nombre}
+            title={tr("Organizar por categoría")}
+            aria-label={tr('Categorías de') + ' ' + p.nombre}
             disabled={ocupado}
             onClick={() => clasificar([p.nombre])}
           >
@@ -441,37 +444,37 @@ export default function PaginaProyectos() {
         )}
         {invitar && p.registrado !== false && p.disponible && (
           <button
-            title="Invitar a colaborar"
-            aria-label={'Invitar a colaborar en ' + p.nombre}
+            title={tr("Invitar a colaborar")}
+            aria-label={tr('Invitar a colaborar en') + ' ' + p.nombre}
             onClick={() => compartir(p.nombre)}
           >
             <FiUserPlus />
           </button>
         )}
-        <Link title="Historial" aria-label={'Historial de ' + p.nombre} href={base + '/historial'}>
+        <Link title={tr("Historial")} aria-label={tr('Historial de') + ' ' + p.nombre} href={base + '/historial'}>
           <FiClock />
         </Link>
         {gestionar && (
           <>
             <button
-              title="Ordenar archivos del proyecto"
-              aria-label={'Ordenar archivos de ' + p.nombre}
+              title={tr("Ordenar archivos del proyecto")}
+              aria-label={tr('Ordenar archivos de') + ' ' + p.nombre}
               disabled={ocupado || !p.disponible}
               onClick={() => setAOrdenar(p.nombre)}
             >
               <FiShuffle />
             </button>
             <button
-              title="Renombrar"
-              aria-label={'Renombrar ' + p.nombre}
+              title={tr("Renombrar")}
+              aria-label={tr('Renombrar') + ' ' + p.nombre}
               disabled={ocupado}
               onClick={() => renombrar(p.nombre)}
             >
               <FiEdit2 />
             </button>
             <button
-              title="Archivar"
-              aria-label={'Archivar ' + p.nombre}
+              title={tr("Archivar")}
+              aria-label={tr('Archivar') + ' ' + p.nombre}
               disabled={ocupado}
               onClick={() => archivar(p.nombre)}
             >
@@ -486,7 +489,7 @@ export default function PaginaProyectos() {
     return (
       <th aria-sort={f.orden !== campo ? 'none' : f.descendente ? 'descending' : 'ascending'}>
         <button onClick={() => ordenar(campo)}>
-          {texto} {f.orden === campo && (f.descendente ? '↓' : '↑')}
+          {tr(texto)} {f.orden === campo && (f.descendente ? '↓' : '↑')}
         </button>
       </th>
     );
@@ -499,18 +502,18 @@ export default function PaginaProyectos() {
           <thead>
             <tr>
               <th>
-                <span className="sr-only">Selección</span>
+                <span className="sr-only">{tr("Selección")}</span>
               </th>
-              {columna('nombre', 'Proyecto')}
-              <th>Categorías</th>
+              {columna('nombre', tr("Proyecto"))}
+              <th>{tr("Categorías")}</th>
               {detalle && (
                 <>
-                  {columna('archivo_principal', 'Archivo principal')}
-                  {columna('motor', 'Motor')}
-                  {columna('pdf', 'Último PDF')}
+                  {columna('archivo_principal', tr("Archivo principal"))}
+                  {columna('motor', tr("Motor"))}
+                  {columna('pdf', tr("Último PDF"))}
                 </>
               )}
-              <th>Acciones</th>
+              <th>{tr("Acciones")}</th>
             </tr>
           </thead>
           <tbody>
@@ -520,15 +523,15 @@ export default function PaginaProyectos() {
                 <td>
                   {titulo(p)}
                   {detalle && (
-                    <small className={s.menor}>{p.enlazada ? 'Carpeta vinculada' : 'Proyecto'}</small>
+                    <small className={s.menor}>{p.enlazada ? tr("Carpeta vinculada") : tr("Proyecto")}</small>
                   )}
                 </td>
-                <td>{p.etiquetas.length ? etiquetas(p) : <span className={s.menor}>Sin categoría</span>}</td>
+                <td>{p.etiquetas.length ? etiquetas(p) : <span className={s.menor}>{tr("Sin categoría")}</span>}</td>
                 {detalle && (
                   <>
                     <td>{p.archivo_principal}</td>
                     <td>{p.motor}</td>
-                    <td>{p.pdf ? new Date(p.pdf * 1000).toLocaleDateString('es-CL') : 'Sin PDF'}</td>
+                    <td>{p.pdf ? new Date(p.pdf * 1000).toLocaleDateString(locale) : tr("Sin PDF")}</td>
                   </>
                 )}
                 <td>{acciones(p)}</td>
@@ -543,11 +546,11 @@ export default function PaginaProyectos() {
   return (
     <div className={s.panel}>
       <header className={s.linea}>
-        <h1 className="text-3xl font-bold">Mis proyectos</h1>
+        <h1 className="text-3xl font-bold">{tr("Mis proyectos")}</h1>
         <span className={s.total}>{proyectos.length}</span>
         {gestionar && (
           <button className={s.nuevo} onClick={() => setDialogo(true)}>
-            <MdAdd /> Nuevo proyecto
+            <MdAdd /> {tr("Nuevo proyecto")}
           </button>
         )}
       </header>
@@ -562,51 +565,51 @@ export default function PaginaProyectos() {
             <FiSearch />
             <input
               type="search"
-              aria-label="Buscar proyectos"
+              aria-label={tr("Buscar proyectos")}
               value={f.texto}
-              placeholder="Buscar proyecto, archivo, motor o categoría"
+              placeholder={tr("Buscar proyecto, archivo, motor o categoría")}
               onChange={(e) => filtrar({ texto: e.target.value })}
             />
           </label>
-          <select aria-label="Ordenar por" value={f.orden} onChange={(e) => ordenar(e.target.value as Orden)}>
-            <option value="nombre">Nombre</option>
-            <option value="pdf">Último PDF</option>
-            <option value="archivo_principal">Archivo principal</option>
-            <option value="motor">Motor</option>
+          <select aria-label={tr("Ordenar por")} value={f.orden} onChange={(e) => ordenar(e.target.value as Orden)}>
+            <option value="nombre">{tr("Nombre")}</option>
+            <option value="pdf">{tr("Último PDF")}</option>
+            <option value="archivo_principal">{tr("Archivo principal")}</option>
+            <option value="motor">{tr("Motor")}</option>
           </select>
           <button
             className={s.borde}
-            aria-label="Invertir orden"
-            title="Invertir orden"
+            aria-label={tr("Invertir orden")}
+            title={tr("Invertir orden")}
             onClick={() => ordenar(f.orden)}
           >
             {f.descendente ? <FiArrowDown /> : <FiArrowUp />}
           </button>
-          <div className={s.vistas} role="group" aria-label="Vista de proyectos">
+          <div className={s.vistas} role="group" aria-label={tr("Vista de proyectos")}>
             {vistas.map(([id, texto, Icono]) => (
               <button
                 key={id}
-                title={texto}
-                aria-label={texto}
+                title={tr(texto)}
+                aria-label={tr(texto)}
                 aria-pressed={vista === id}
                 onClick={() => preferencias(id)}
               >
                 <Icono />
-                <span>{texto}</span>
+                <span>{tr(texto)}</span>
               </button>
             ))}
           </div>
         </div>
         <div className={s.linea}>
           <button className={s.filtro} aria-pressed={!f.categoria} onClick={() => filtrar({ categoria: '' })}>
-            Todos <b>{proyectos.length}</b>
+            {tr("Todos")} <b>{proyectos.length}</b>
           </button>
           <button
             className={s.filtro}
             aria-pressed={f.categoria === 'sin'}
             onClick={() => filtrar({ categoria: 'sin' })}
           >
-            Sin categoría <b>{datos.sin}</b>
+            {tr("Sin categoría")} <b>{datos.sin}</b>
           </button>
           {categorias.map((c) => (
             <button
@@ -621,14 +624,14 @@ export default function PaginaProyectos() {
           ))}
           <button className={s.enlace} disabled={ocupado} onClick={() => nombrar(undefined, seleccion)}>
             <MdAdd />
-            Nueva categoría
+            {tr("Nueva categoría")}
           </button>
           {activa && (
             <>
               <button
                 className={s.borde}
-                title="Renombrar categoría"
-                aria-label="Renombrar categoría"
+                title={tr("Renombrar categoría")}
+                aria-label={tr("Renombrar categoría")}
                 disabled={ocupado}
                 onClick={() => nombrar(activa)}
               >
@@ -636,8 +639,8 @@ export default function PaginaProyectos() {
               </button>
               <button
                 className={s.borde}
-                title="Eliminar categoría"
-                aria-label="Eliminar categoría"
+                title={tr("Eliminar categoría")}
+                aria-label={tr("Eliminar categoría")}
                 disabled={ocupado}
                 onClick={() => eliminar(activa)}
               >
@@ -663,14 +666,14 @@ export default function PaginaProyectos() {
               )
             }
           />
-          Seleccionar página
+          {tr("Seleccionar página")}
         </label>
         {seleccion.length > 0 && (
           <>
             <button className={s.enlace} disabled={ocupado} onClick={() => clasificar(seleccion)}>
-              <FiTag /> Organizar ({seleccion.length})
+              <FiTag /> {tr("Organizar (")}{seleccion.length})
             </button>
-            <button onClick={() => seleccionar([])}>Limpiar selección</button>
+            <button onClick={() => seleccionar([])}>{tr("Limpiar selección")}</button>
           </>
         )}
         <label className={s.linea + ' ml-auto'}>
@@ -682,22 +685,22 @@ export default function PaginaProyectos() {
               preferencias(vista, f.cantidad, e.target.checked);
             }}
           />
-          Agrupar por categoría
+          {tr("Agrupar por categoría")}
         </label>
       </div>
       {cargando ? (
-        <p role="status">Cargando proyectos…</p>
+        <p role="status">{tr("Cargando proyectos…")}</p>
       ) : !datos.total && !error ? (
         <div className={s.vacio}>
-          <h2>{proyectos.length ? 'No hay proyectos con estos filtros' : 'Aún no hay proyectos'}</h2>
+          <h2>{proyectos.length ? tr("No hay proyectos con estos filtros") : tr("Aún no hay proyectos")}</h2>
           {proyectos.length ? (
             <button className={s.enlace} onClick={() => filtrar({ texto: '', categoria: '' })}>
-              Ver todos los proyectos
+              {tr("Ver todos los proyectos")}
             </button>
           ) : gestionar ? (
-            'Crea o importa uno desde «Nuevo proyecto».'
+            tr("Crea o importa uno desde «Nuevo proyecto».")
           ) : (
-            'Aquí aparecerán los proyectos que te asignen.'
+            tr("Aquí aparecerán los proyectos que te asignen.")
           )}
         </div>
       ) : (
@@ -718,7 +721,7 @@ export default function PaginaProyectos() {
                     <div className={s.check}>{casilla(p)}</div>
                     <Link
                       href={'/proyectos/' + encodeURIComponent(p.nombre) + '/editor'}
-                      aria-label={'Abrir ' + p.nombre}
+                      aria-label={tr('Abrir') + ' ' + p.nombre}
                     >
                       <Miniatura key={p.pdf} proyecto={p} />
                     </Link>
@@ -738,13 +741,13 @@ export default function PaginaProyectos() {
           </section>
         ))
       )}
-      <nav className={s.paginador} aria-label="Paginación de proyectos">
+      <nav className={s.paginador} aria-label={tr("Paginación de proyectos")}>
         <span role="status">
-          {datos.total ? datos.inicio + 1 : 0}–{datos.inicio + datos.visibles.length} de {datos.total}{' '}
-          proyectos
+          {datos.total ? datos.inicio + 1 : 0}–{datos.inicio + datos.visibles.length} {tr("de")} {datos.total}{' '}
+          {tr("proyectos")}
         </span>
         <label>
-          Por página{' '}
+          {tr("Por página")}{' '}
           <select value={f.cantidad} onChange={(e) => preferencias(vista, Number(e.target.value))}>
             {[4, 8, 12, 24, 48].map((n) => (
               <option key={n}>{n}</option>
@@ -754,7 +757,7 @@ export default function PaginaProyectos() {
         <div className={s.linea}>
           <button
             className={s.borde}
-            aria-label="Página anterior"
+            aria-label={tr("Página anterior")}
             disabled={datos.pagina === 1}
             onClick={() => filtrar({ pagina: datos.pagina - 1 })}
           >
@@ -775,7 +778,7 @@ export default function PaginaProyectos() {
           ))}
           <button
             className={s.borde}
-            aria-label="Página siguiente"
+            aria-label={tr("Página siguiente")}
             disabled={datos.pagina === datos.paginas}
             onClick={() => filtrar({ pagina: datos.pagina + 1 })}
           >

@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import postgres from 'postgres';
 import { db } from '@/lib/db';
@@ -10,7 +11,7 @@ import { errorEngine } from '@/lib/engine';
    credenciales; la aplicación prueba la conexión, aplica las migraciones
    automáticas (esquema, rol de aplicación, miembro y token) y deja todo
    funcionando. El token del miembro se muestra UNA sola vez. */
-export async function GET() {
+async function getRoute(_request: Request) {
   try {
     await exigirSesion();
     const filas = await db`
@@ -45,7 +46,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -191,3 +192,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ detail: depurado }, { status: 500 });
   }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);

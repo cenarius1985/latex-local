@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
 import { asistir, esErrorAsistente, type MensajeChat } from '@/lib/ia';
@@ -39,20 +40,20 @@ function promptRedaccion(accion: string, seleccion: string, contexto: string, co
     return (
       con +
       `Texto escrito hasta ahora (termina donde está el cursor):\n"""${seleccion}"""\n\n` +
-      'Continúa la redacción con la siguiente idea: entre 1 y 3 frases en el mismo estilo y español, ' +
+      'Continúa la redacción con la siguiente idea: entre 1 y 3 frases en el mismo estilo e idioma del texto original, ' +
       'sin repetir lo dicho, sin encabezados y sin comentarios sobre la tarea. ' +
       'Responde EXCLUSIVAMENTE con la continuación (sin repetir el texto original).'
     );
   }
   const instrucciones: Record<string, string> = {
     mejorar:
-      'Mejora la redacción del fragmento: claridad, precisión académica y fluidez, conservando el sentido y el español. No agregues contenido nuevo.',
+      'Mejora la redacción del fragmento: claridad, precisión académica y fluidez, conservando el sentido y el idioma original. No agregues contenido nuevo.',
     gramatica:
       'Corrige ortografía, gramática y puntuación del fragmento. No cambies el estilo ni el contenido.',
     ampliar:
       'Amplía el fragmento desarrollando las ideas presentes con mayor detalle académico, sin inventar datos, citas ni referencias.',
     resumir:
-      'Resume el fragmento conservando sus ideas principales, en el mismo estilo académico y en español.',
+      'Resume el fragmento conservando sus ideas principales, en el mismo estilo académico e idioma del original.',
     ingles:
       'Traduce el fragmento al inglés académico formal, como sección de un artículo científico. Conserva los comandos LaTeX intactos.',
   };
@@ -68,7 +69,7 @@ function promptRedaccion(accion: string, seleccion: string, contexto: string, co
   );
 }
 
-export async function POST(request: Request, contexto: Contexto) {
+async function postRoute(request: Request, contexto: Contexto) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -161,3 +162,5 @@ export async function POST(request: Request, contexto: Contexto) {
     return errorEngine(error);
   }
 }
+
+export const POST = conIdioma(postRoute);

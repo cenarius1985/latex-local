@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { exigirSesion } from '@/lib/auth/session';
 import { listarModelos, proveedorPorId } from '@/lib/ia';
@@ -6,7 +7,7 @@ import { errorEngine } from '@/lib/engine';
 /* Catálogo vigente de un proveedor («Ver modelos vigentes»). No gasta tokens:
    solo lee la lista de modelos con la llave guardada en el servidor. Solo el
    dueño de la instalación puede consultarlo. */
-export async function GET(request: Request) {
+async function getRoute(request: Request) {
   try {
     const sesion = await exigirSesion();
     if (sesion.rol_instalacion !== 'dueno') {
@@ -26,3 +27,5 @@ export async function GET(request: Request) {
     return errorEngine(error);
   }
 }
+
+export const GET = conIdioma(getRoute);

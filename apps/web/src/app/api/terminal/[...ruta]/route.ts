@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { accesoPorClave } from '@/lib/auth/api-key';
 import { db } from '@/lib/db';
@@ -70,6 +71,10 @@ async function ejecutar(request: Request, contexto: Contexto, metodo: 'GET' | 'P
   }
 }
 
-export const GET = (request: Request, contexto: Contexto) => ejecutar(request, contexto, 'GET');
-export const PUT = (request: Request, contexto: Contexto) => ejecutar(request, contexto, 'PUT');
-export const POST = (request: Request, contexto: Contexto) => ejecutar(request, contexto, 'POST');
+const getRoute = (request: Request, contexto: Contexto) => ejecutar(request, contexto, 'GET');
+const putRoute = (request: Request, contexto: Contexto) => ejecutar(request, contexto, 'PUT');
+const postRoute = (request: Request, contexto: Contexto) => ejecutar(request, contexto, 'POST');
+
+export const GET = conIdioma(getRoute);
+export const PUT = conIdioma(putRoute);
+export const POST = conIdioma(postRoute);

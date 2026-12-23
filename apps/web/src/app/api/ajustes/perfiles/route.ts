@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
@@ -6,7 +7,7 @@ import { validarPerfil, validarNombrePerfil } from '@/lib/perfiles';
 /* Perfiles de convención guardados (PRD 00-24, RF-E8-09): la tabla
    rol -> carpeta con nombre, para reutilizarla en cualquier migración. */
 
-export async function GET() {
+async function getRoute(_request: Request) {
   try {
     await exigirSesion();
     const filas = await db<{ id: string; nombre: string; perfil: unknown }[]>`
@@ -26,7 +27,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE(request: Request) {
+async function deleteRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -63,3 +64,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ detail: error instanceof Error ? error.message : 'Error inesperado' }, { status: 500 });
   }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);
+export const DELETE = conIdioma(deleteRoute);

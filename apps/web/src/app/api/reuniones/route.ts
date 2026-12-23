@@ -1,3 +1,4 @@
+import { conIdioma, idiomaPeticion } from '@/i18n/respuestas';
 import { correoActivo } from '../../../../../../packages/correo/smtp';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -37,7 +38,7 @@ async function pendientes(proyectos: Proyecto[], user: string) {
   }));
 }
 
-export async function GET(request: Request) {
+async function getRoute(request: Request) {
   try {
     const { usuario_id: user, rol_instalacion } = await exigirSesion('lista');
     const limitado = rol_instalacion !== 'dueno';
@@ -75,7 +76,7 @@ export async function GET(request: Request) {
   } catch (e) { return fallo(e); }
 }
 
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   try {
     if (!(await csrfValido(request))) return mal('Sesión inválida.',403);
     const { usuario_id: user, rol_instalacion } = await exigirSesion('lista');
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
         const fin = new Date(Date.parse(slots[slots.length-1]) + d.config.slotMinutes*60000);
         if (fin.getTime() <= Date.now()) return mal('Selecciona fechas futuras.');
         const [row] = await tx`INSERT INTO reuniones(proyecto_id,creador,titulo,config,fin)
-          VALUES(${p.id},${user},${d.titulo},${tx.json(d.config)},${fin}) RETURNING id`;
+          VALUES(${p.id},${user},${d.titulo},${tx.json({ ...d.config, idioma: idiomaPeticion(request) })},${fin}) RETURNING id`;
         if (correoActivo()) {
           const cola = await tx`INSERT INTO reunion_correos(reunion_id, usuario_id)
             SELECT ${row.id},u.id FROM proyecto_miembros m JOIN usuarios u ON u.id=m.usuario_id
@@ -140,3 +141,6 @@ export async function POST(request: Request) {
     });
   } catch (e) { return fallo(e); }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);

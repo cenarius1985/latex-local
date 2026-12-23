@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
@@ -27,7 +28,7 @@ function fallo(e: unknown) {
   return mal('No se pudieron actualizar las categorías.', 500);
 }
 
-export async function GET() {
+async function getRoute(_request: Request) {
   try {
     const s = await exigirSesion('lista');
     const categorias = await db`SELECT c.id, c.nombre,
@@ -42,7 +43,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   try {
     if (!(await csrfValido(request))) return mal('Solicitud no autorizada.', 403);
     const s = await exigirSesion('lista');
@@ -81,3 +82,6 @@ export async function POST(request: Request) {
     return fallo(e);
   }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);

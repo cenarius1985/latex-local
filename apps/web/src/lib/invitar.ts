@@ -3,25 +3,30 @@ import { randomBytes } from 'node:crypto';
 import { db } from './db';
 import { hashClave } from './auth/passwords';
 
-type Datos = { correo: string; proyecto: string; autor: string };
+type Datos = { idioma?: 'en' | 'es'; correo: string; proyecto: string; autor: string };
 
-export function mensaje({ correo, proyecto, autor }: Datos, url: string, clave?: string) {
-  const saludo = `Hola, ${correo.split('@')[0]}.`;
-  const texto = `${autor} te invita a editar el proyecto «${proyecto}» en LaTeX.`;
-  const instrucciones = clave
+export function mensaje({ correo, proyecto, autor, idioma }: Datos, url: string, clave?: string) {
+  const en = idioma === 'en';
+  const saludo = en ? `Hello, ${correo.split('@')[0]}.` : `Hola, ${correo.split('@')[0]}.`;
+  const texto = en ? `${autor} invited you to edit “${proyecto}” in LaTeX Local.` : `${autor} te invita a editar el proyecto «${proyecto}» en LaTeX.`;
+  const instrucciones = en
+    ? clave
+      ? 'This temporary password expires in 7 days. Change it when you first sign in, then sign in again with your new password. Do not forward this email.'
+      : 'Sign in with your usual password or the temporary password from your first invitation if you have not changed it yet.'
+    : clave
     ? 'Esta clave provisional vence en 7 días. Cámbiala al ingresar y vuelve a iniciar sesión con tu nueva clave. No compartas este correo.'
     : 'Ingresa con tu clave habitual o con la clave provisional de tu primera invitación si aún no la has cambiado.';
   return {
     to: { name: '', address: correo },
-    subject: `Invitación a colaborar en ${proyecto}`,
+    subject: (en ? `Invitation to collaborate on ${proyecto}` : `Invitación a colaborar en ${proyecto}`).replace(/[\r\n]/g, ' '),
     text: [saludo, texto, url, correo, clave, instrucciones].filter(Boolean).join('\n\n'),
     html: `<div style="max-width:520px;margin:auto;padding:28px;font:16px/1.5 Arial;color:#19264a">
       <strong style="color:#422afb">∫ LaTeX Local</strong>
       <h2>${escapar(saludo)}</h2><p>${escapar(texto)}</p>
-      <p>Tu correo<br><strong>${escapar(correo)}</strong></p>
-      ${clave ? `<p>Clave provisional<br><code style="font-size:18px">${escapar(clave)}</code></p>` : ''}
-      <p>${instrucciones}</p><a style="display:inline-block;background:#422afb;color:white;border-radius:8px;padding:12px 20px;text-decoration:none" href="${escapar(url)}">Iniciar sesión</a>
-      <p style="font-size:13px">Si no esperabas esta invitación, puedes ignorarla.</p></div>`,
+      <p>${en ? 'Your email' : 'Tu correo'}<br><strong>${escapar(correo)}</strong></p>
+      ${clave ? `<p>${en ? 'Temporary password' : 'Clave provisional'}<br><code style="font-size:18px">${escapar(clave)}</code></p>` : ''}
+      <p>${instrucciones}</p><a style="display:inline-block;background:#422afb;color:white;border-radius:8px;padding:12px 20px;text-decoration:none" href="${escapar(url)}">${en ? 'Sign in' : 'Iniciar sesión'}</a>
+      <p style="font-size:13px">${en ? 'If you were not expecting this invitation, you can ignore it.' : 'Si no esperabas esta invitación, puedes ignorarla.'}</p></div>`,
   };
 }
 

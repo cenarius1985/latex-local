@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { HiX } from 'react-icons/hi';
 import Links from './components/Links';
@@ -19,6 +20,7 @@ function SidebarHorizon(props: {
   open?: boolean;
   setOpen?: (v: boolean) => void;
 }) {
+  const { tr } = useIdioma();
   const { routes, rutasProyecto, nombreProyecto, open, setOpen } = props;
   return (
     <div
@@ -48,7 +50,7 @@ function SidebarHorizon(props: {
         {rutasProyecto?.length ? (
           <>
             <div className="mb-7 mt-[58px] h-px bg-gray-300 dark:bg-white/30" />
-            <p className="mb-1 px-8 text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-white/40">Este proyecto</p>
+            <p className="mb-1 px-8 text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-white/40">{tr("Este proyecto")}</p>
             <p className="mb-3 truncate px-8 text-sm font-semibold text-navy-700 dark:text-white" title={nombreProyecto}>
               {nombreProyecto}
             </p>

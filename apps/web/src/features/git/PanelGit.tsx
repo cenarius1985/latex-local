@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -46,6 +47,7 @@ const POLITICAS: Array<[string, string]> = [
 /* Panel Git: hitos, historial con restauración, ramas y remoto. Las
    operaciones que reescriben archivos pasan por el motor con instantáneas. */
 export default function PanelGit(props: { nombre: string }) {
+  const { tr, locale } = useIdioma();
   const { nombre } = props;
   const proyectoCod = encodeURIComponent(nombre);
   const [estado, setEstado] = useState<EstadoGit>({ activo: false });
@@ -80,7 +82,7 @@ export default function PanelGit(props: { nombre: string }) {
       setMiRol(equipo.mi_rol);
       setMiembrosEquipo(datos.ramas.filter((r) => r.startsWith('equipo/')));
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'No se pudo cargar Git', tipo: 'error' });
+      setAviso({ texto: error instanceof Error ? error.message : tr("No se pudo cargar Git"), tipo: 'error' });
     }
   }
 
@@ -101,7 +103,7 @@ export default function PanelGit(props: { nombre: string }) {
       await cargar();
       return respuesta;
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'La operación falló', tipo: 'error' });
+      setAviso({ texto: error instanceof Error ? error.message : tr("La operación falló"), tipo: 'error' });
       return null;
     } finally {
       setOcupado(false);
@@ -123,37 +125,37 @@ export default function PanelGit(props: { nombre: string }) {
     <div className="mt-3">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-navy-700 dark:text-white">Git · {nombre}</h1>
+          <h1 className="text-3xl font-bold text-navy-700 dark:text-white">{tr("Git ·")} {nombre}</h1>
           {estado.activo ? (
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Rama <b>{estado.rama}</b> · {estado.total} cambio{estado.total === 1 ? '' : 's'} pendiente{estado.total === 1 ? '' : 's'}
+              {tr("Rama")} <b>{estado.rama}</b> · {estado.total} {tr("cambio")}{estado.total === 1 ? '' : 's'} {tr("pendiente")}{estado.total === 1 ? '' : 's'}
             </p>
           ) : (
-            <p className="text-sm text-gray-600 dark:text-gray-400">Este proyecto aún no usa Git.</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">{tr("Este proyecto aún no usa Git.")}</p>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/proyectos/${proyectoCod}/editor`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white">
-            ← Editor
+            {tr("← Editor")}
           </Link>
           {!estado.activo ? (
             <button
-              onClick={() => accion({ accion: 'activar' }, 'Git activado con .gitignore de LaTeX.')}
+              onClick={() => accion({ accion: 'activar' }, tr("Git activado con .gitignore de LaTeX."))}
               disabled={ocupado}
               className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
             >
-              Activar Git
+              {tr("Activar Git")}
             </button>
           ) : (
             <button
               onClick={() => {
-                const mensaje = pedirMensaje('Mensaje del hito (obligatorio):');
-                if (mensaje) accion({ accion: 'commit', mensaje }, 'Hito guardado.');
+                const mensaje = pedirMensaje(tr("Mensaje del hito (obligatorio):"));
+                if (mensaje) accion({ accion: 'commit', mensaje }, tr("Hito guardado."));
               }}
               disabled={ocupado}
               className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
             >
-              Guardar hito
+              {tr("Guardar hito")}
             </button>
           )}
         </div>
@@ -179,12 +181,12 @@ export default function PanelGit(props: { nombre: string }) {
             ))}
             <select
               value={politica}
-              onChange={(e) => accion({ accion: 'politica', auto_commit: e.target.value }, 'Política de commit automático actualizada.')}
+              onChange={(e) => accion({ accion: 'politica', auto_commit: e.target.value }, tr("Política de commit automático actualizada."))}
               className="ml-auto h-10 rounded-xl border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white"
-              title="Commit automático"
+              title={tr("Commit automático")}
             >
               {POLITICAS.map(([v, t]) => (
-                <option key={v} value={v}>Auto: {t}</option>
+                <option key={v} value={v}>{tr("Auto:")} {tr(t)}</option>
               ))}
             </select>
           </div>
@@ -192,7 +194,7 @@ export default function PanelGit(props: { nombre: string }) {
           {seccion === 'historial' ? (
             <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
               {log.length === 0 ? (
-                <p className="text-sm text-gray-500">Sin commits todavía. Guarda el primer hito.</p>
+                <p className="text-sm text-gray-500">{tr("Sin commits todavía. Guarda el primer hito.")}</p>
               ) : (
                 <ul className="space-y-2">
                   {log.map((c) => (
@@ -201,19 +203,19 @@ export default function PanelGit(props: { nombre: string }) {
                         <div>
                           <p className="text-sm font-semibold text-navy-700 dark:text-white">{c.mensaje}</p>
                           <p className="text-xs text-gray-500 dark:text-white/60">
-                            <code>{c.hash.slice(0, 10)}</code> · {c.autor} · {new Date(c.fecha).toLocaleString('es-CL')}
+                            <code>{c.hash.slice(0, 10)}</code> · {c.autor} · {new Date(c.fecha).toLocaleString(locale)}
                             {c.archivos.length ? ` · ${c.archivos.length} archivos` : ''}
                           </p>
                         </div>
                         <div className="flex gap-2 text-xs">
                           <button
                             onClick={() => {
-                              if (confirm('¿Volver el proyecto completo a este commit? Se crea un commit nuevo; nada se pierde.'))
-                                accion({ accion: 'restaurar', commit: c.hash }, 'Proyecto restaurado (commit nuevo creado).');
+                              if (confirm(tr("¿Volver el proyecto completo a este commit? Se crea un commit nuevo; nada se pierde.")))
+                                accion({ accion: 'restaurar', commit: c.hash }, tr("Proyecto restaurado (commit nuevo creado)."));
                             }}
                             className="text-gray-500 hover:underline dark:text-white/70"
                           >
-                            Volver a este punto
+                            {tr("Volver a este punto")}
                           </button>
                         </div>
                       </div>
@@ -226,13 +228,13 @@ export default function PanelGit(props: { nombre: string }) {
                                 onClick={() =>
                                   accion(
                                     { accion: 'restaurar', commit: c.hash, archivo },
-                                    `${archivo} restaurado a como estaba en ${c.hash.slice(0, 10)}.`
+                                    tr("{0} restaurado a como estaba en {1}.", archivo, c.hash.slice(0, 10))
                                   )
                                 }
                                 className="shrink-0 text-brand-500 hover:underline"
-                                title="Devuelve ese archivo a cómo estaba en este commit (con respaldo de SafeStore)"
+                                title={tr("Devuelve ese archivo a cómo estaba en este commit (con respaldo de SafeStore)")}
                               >
-                                Restaurar
+                                {tr("Restaurar")}
                               </button>
                             </li>
                           ))}
@@ -250,27 +252,27 @@ export default function PanelGit(props: { nombre: string }) {
               <div className="mb-3 flex flex-wrap gap-2">
                 <button
                   onClick={() => {
-                    const rama = pedirMensaje('Nombre de la rama nueva:');
-                    if (rama) accion({ accion: 'crear-rama', rama }, `Rama ${rama} creada.`);
+                    const rama = pedirMensaje(tr("Nombre de la rama nueva:"));
+                    if (rama) accion({ accion: 'crear-rama', rama }, tr("Rama {0} creada.", rama));
                   }}
                   disabled={ocupado}
                   className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
                 >
-                  Crear rama
+                  {tr("Crear rama")}
                 </button>
                 <button
                   onClick={() => {
-                    const rama = pedirMensaje('Cambiar a la rama (se guardan instantáneas):');
-                    if (rama) accion({ accion: 'rama', rama, crear: !ramas.includes(rama) }, `Cambiado a ${rama}.`);
+                    const rama = pedirMensaje(tr("Cambiar a la rama (se guardan instantáneas):"));
+                    if (rama) accion({ accion: 'rama', rama, crear: !ramas.includes(rama) }, tr("Cambiado a {0}.", rama));
                   }}
                   disabled={ocupado}
                   className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white"
                 >
-                  Cambiar de rama
+                  {tr("Cambiar de rama")}
                 </button>
                 <button
                   onClick={() => {
-                    const rama = pedirMensaje('Comparar qué rama con main:');
+                    const rama = pedirMensaje(tr("Comparar qué rama con main:"));
                     if (rama)
                       api<{ archivos: { ruta: string; inserciones: number; borrados: number }[] }>(`/api/git/${proyectoCod}`, {
                         method: 'POST',
@@ -279,10 +281,10 @@ export default function PanelGit(props: { nombre: string }) {
                   }}
                   className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white"
                 >
-                  Comparar con main
+                  {tr("Comparar con main")}
                 </button>
               </div>
-              <p className="mb-2 text-sm text-gray-600 dark:text-white/70">Ramas: {ramas.join(', ') || 'solo main'}</p>
+              <p className="mb-2 text-sm text-gray-600 dark:text-white/70">{tr("Ramas:")} {ramas.join(', ') || tr("solo main")}</p>
               {comparacion ? (
                 <ul className="text-xs">
                   {comparacion.map((f) => (
@@ -290,7 +292,7 @@ export default function PanelGit(props: { nombre: string }) {
                       {f.ruta} · <span className="text-green-600">+{f.inserciones}</span> <span className="text-red-600">-{f.borrados}</span>
                     </li>
                   ))}
-                  {comparacion.length === 0 ? <li className="text-gray-500">Sin diferencias con main.</li> : null}
+                  {comparacion.length === 0 ? <li className="text-gray-500">{tr("Sin diferencias con main.")}</li> : null}
                 </ul>
               ) : null}
             </div>
@@ -299,21 +301,21 @@ export default function PanelGit(props: { nombre: string }) {
           {seccion === 'remoto' ? (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
-                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">Sincronizar</h4>
+                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">{tr("Sincronizar")}</h4>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => accion({ accion: 'push' }, 'Proyecto subido al remoto.')}
+                    onClick={() => accion({ accion: 'push' }, tr("Proyecto subido al remoto."))}
                     disabled={ocupado}
                     className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
                   >
-                    Subir (push)
+                    {tr("Subir (push)")}
                   </button>
                   <button
-                    onClick={() => accion({ accion: 'pull' }, 'Cambios traídos con instantáneas.')}
+                    onClick={() => accion({ accion: 'pull' }, tr("Cambios traídos con instantáneas."))}
                     disabled={ocupado}
                     className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white"
                   >
-                    Traer (pull)
+                    {tr("Traer (pull)")}
                   </button>
                 </div>
                 <form
@@ -321,7 +323,7 @@ export default function PanelGit(props: { nombre: string }) {
                   onSubmit={(e) => {
                     e.preventDefault();
                     const datos = new FormData(e.currentTarget);
-                    accion({ accion: 'remoto', url: datos.get('url') }, 'Remoto origin configurado.');
+                    accion({ accion: 'remoto', url: datos.get('url') }, tr("Remoto origin configurado."));
                   }}
                 >
                   <input
@@ -329,14 +331,14 @@ export default function PanelGit(props: { nombre: string }) {
                     placeholder="https://github.com/usuario/repo.git"
                     className="h-10 flex-1 rounded-xl border bg-white/0 p-3 text-sm text-navy-700 outline-none dark:bg-white/5 dark:text-white"
                   />
-                  <button className="rounded-xl border border-gray-300 px-3 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white">Fijar origin</button>
+                  <button className="rounded-xl border border-gray-300 px-3 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white">{tr("Fijar origin")}</button>
                 </form>
                 <p className="mt-2 text-xs text-gray-500 dark:text-white/60">
-                  El token de GitHub o Gitea se configura en Ajustes › Git y viaja cifrado.
+                  {tr("El token de GitHub o Gitea se configura en Ajustes › Git y viaja cifrado.")}
                 </p>
               </div>
               <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
-                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">Clonar un repositorio</h4>
+                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">{tr("Clonar un repositorio")}</h4>
                 <form
                   className="flex flex-col gap-2"
                   onSubmit={async (e) => {
@@ -346,10 +348,10 @@ export default function PanelGit(props: { nombre: string }) {
                     if (respuesta) window.location.href = `/proyectos/${datos.get('nombre')}/editor`;
                   }}
                 >
-                  <input name="url" required placeholder="URL HTTPS del repositorio" className="h-10 rounded-xl border bg-white/0 p-3 text-sm text-navy-700 outline-none dark:bg-white/5 dark:text-white" />
-                  <input name="nombre" required placeholder="Nombre del proyecto local" className="h-10 rounded-xl border bg-white/0 p-3 text-sm text-navy-700 outline-none dark:bg-white/5 dark:text-white" />
+                  <input name="url" required placeholder={tr("URL HTTPS del repositorio")} className="h-10 rounded-xl border bg-white/0 p-3 text-sm text-navy-700 outline-none dark:bg-white/5 dark:text-white" />
+                  <input name="nombre" required placeholder={tr("Nombre del proyecto local")} className="h-10 rounded-xl border bg-white/0 p-3 text-sm text-navy-700 outline-none dark:bg-white/5 dark:text-white" />
                   <button disabled={ocupado} className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">
-                    Clonar como proyecto nuevo
+                    {tr("Clonar como proyecto nuevo")}
                   </button>
                 </form>
               </div>
@@ -359,7 +361,7 @@ export default function PanelGit(props: { nombre: string }) {
           {seccion === 'equipo' ? (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
-                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">Miembros del proyecto</h4>
+                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">{tr("Miembros del proyecto")}</h4>
                 <ul className="mb-3 space-y-1 text-sm">
                   {miembros.map((m) => (
                     <li key={m.correo} className="flex items-center justify-between gap-2">
@@ -367,7 +369,7 @@ export default function PanelGit(props: { nombre: string }) {
                       <span className="text-xs text-gray-500 dark:text-white/60">{m.rol}</span>
                     </li>
                   ))}
-                  {miembros.length === 0 ? <li className="text-xs text-gray-500">Solo tú por ahora.</li> : null}
+                  {miembros.length === 0 ? <li className="text-xs text-gray-500">{tr("Solo tú por ahora.")}</li> : null}
                 </ul>
                 {miRol === 'lider' ? (
                   <form
@@ -380,39 +382,38 @@ export default function PanelGit(props: { nombre: string }) {
                         body: JSON.stringify({ accion: 'agregar', correo: datos.get('correo'), rol: datos.get('rol') }),
                       })
                         .then(() => cargar())
-                        .catch((error) => setAviso({ texto: error instanceof Error ? error.message : 'Falló', tipo: 'error' }));
+                        .catch((error) => setAviso({ texto: error instanceof Error ? error.message : tr("Falló"), tipo: 'error' }));
                     }}
                   >
-                    <input name="correo" type="email" required placeholder="correo del integrante (cuenta de esta instalación)" className="h-9 flex-1 rounded-lg border bg-white/0 p-2 text-sm dark:bg-white/5 dark:text-white" />
+                    <input name="correo" type="email" required placeholder={tr("correo del integrante (cuenta de esta instalación)")} className="h-9 flex-1 rounded-lg border bg-white/0 p-2 text-sm dark:bg-white/5 dark:text-white" />
                     <select name="rol" className="h-9 rounded-lg border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white">
-                      <option value="miembro">Miembro</option>
-                      <option value="lider">Líder</option>
+                      <option value="miembro">{tr("Miembro")}</option>
+                      <option value="lider">{tr("Líder")}</option>
                     </select>
-                    <button className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white">Agregar</button>
+                    <button className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white">{tr("Agregar")}</button>
                   </form>
                 ) : null}
                 <p className="mt-2 text-xs text-gray-500 dark:text-white/60">
-                  En modo distribuido, cada integrante clona el repositorio desde el remoto (GitHub, Gitea u otra
-                  instalación) y trabaja en su rama «equipo/…».
+                  {tr("En modo distribuido, cada integrante clona el repositorio desde el remoto (GitHub, Gitea u otra instalación) y trabaja en su rama «equipo/…».")}
                 </p>
               </div>
               <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
-                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">Ramas de integrantes y fusión</h4>
+                <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">{tr("Ramas de integrantes y fusión")}</h4>
                 <div className="mb-3 flex gap-2">
                   <button
-                    onClick={() => accion({ accion: 'mi_rama' }, 'Rama propia creada.')}
+                    onClick={() => accion({ accion: 'mi_rama' }, tr("Rama propia creada."))}
                     className="rounded-xl bg-brand-500 px-3 py-2 text-xs font-medium text-white"
                   >
-                    Crear mi rama
+                    {tr("Crear mi rama")}
                   </button>
                   <button
                     onClick={() => {
-                      const rama = pedirMensaje('Cambiar a mi rama (equipo/…):');
-                      if (rama) accion({ accion: 'rama', rama, crear: !ramas.includes(rama) }, `Cambiado a ${rama}.`);
+                      const rama = pedirMensaje(tr("Cambiar a mi rama (equipo/…):"));
+                      if (rama) accion({ accion: 'rama', rama, crear: !ramas.includes(rama) }, tr("Cambiado a {0}.", rama));
                     }}
                     className="rounded-xl border border-gray-300 px-3 py-2 text-xs text-navy-700 dark:border-white/20 dark:text-white"
                   >
-                    Trabajar en una rama
+                    {tr("Trabajar en una rama")}
                   </button>
                 </div>
                 <ul className="space-y-1 text-sm">
@@ -434,39 +435,39 @@ export default function PanelGit(props: { nombre: string }) {
                           }
                           className="text-brand-500 hover:underline"
                         >
-                          comparar con main
+                          {tr("comparar con main")}
                         </button>
                         {miRol === 'lider' || miRol === null ? (
                           <button
                             onClick={() => {
-                              if (!confirm(`¿Aprobar y fusionar ${rama} en ${estado.rama}? Se guardan instantáneas y queda en la bitácora.`)) return;
-                              accion({ accion: 'fusionar_rama', rama }, 'Fusión aprobada y realizada.');
+                              if (!confirm(tr("¿Aprobar y fusionar {0} en {1}? Se guardan instantáneas y queda en la bitácora.", rama, estado.rama))) return;
+                              accion({ accion: 'fusionar_rama', rama }, tr("Fusión aprobada y realizada."));
                             }}
                             className="font-medium text-green-700 hover:underline"
                           >
-                            aprobar y fusionar
+                            {tr("aprobar y fusionar")}
                           </button>
                         ) : null}
                       </div>
                     </li>
                   ))}
-                  {miembrosEquipo.length === 0 ? <li className="text-xs text-gray-500">Sin ramas de integrantes todavía.</li> : null}
+                  {miembrosEquipo.length === 0 ? <li className="text-xs text-gray-500">{tr("Sin ramas de integrantes todavía.")}</li> : null}
                 </ul>
               </div>
             </div>
           ) : null}
 
           <div className="mt-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
-            <h4 className="mb-2 text-sm font-bold text-navy-700 dark:text-white">Bitácora de operaciones</h4>
+            <h4 className="mb-2 text-sm font-bold text-navy-700 dark:text-white">{tr("Bitácora de operaciones")}</h4>
             <ul className="max-h-52 overflow-y-auto text-xs">
               {bitacora.map((b, i) => (
                 <li key={i} className="border-b border-gray-100 py-1 dark:border-white/5">
                   <b>{b.tipo}</b> {b.referencia && `· ${b.referencia}`} — {b.mensaje}{' '}
                   <span className={b.estado === 'ok' ? 'text-green-600' : 'text-red-600'}>({b.estado})</span>{' '}
-                  <span className="text-gray-400">{new Date(b.creado_en).toLocaleString('es-CL')}</span>
+                  <span className="text-gray-400">{new Date(b.creado_en).toLocaleString(locale)}</span>
                 </li>
               ))}
-              {bitacora.length === 0 ? <li className="text-gray-500">Sin operaciones registradas.</li> : null}
+              {bitacora.length === 0 ? <li className="text-gray-500">{tr("Sin operaciones registradas.")}</li> : null}
             </ul>
           </div>
         </>

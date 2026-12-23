@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
@@ -14,6 +15,7 @@ interface RespuestaRegistro {
 }
 
 export default function PaginaRegistro() {
+  const { tr } = useIdioma();
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<RespuestaRegistro | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -36,7 +38,7 @@ export default function PaginaRegistro() {
       });
       setExito(respuesta);
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'No se pudo crear la cuenta');
+      setError(error_ instanceof Error ? error_.message : tr("No se pudo crear la cuenta"));
     } finally {
       setOcupado(false);
     }
@@ -44,14 +46,14 @@ export default function PaginaRegistro() {
 
   if (exito) {
     return (
-      <AuthLayout titulo={exito.dueno ? 'Eres el dueño de esta instalación' : 'Cuenta creada'} subtitulo={exito.aviso}>
+      <AuthLayout titulo={exito.dueno ? tr("Eres el dueño de esta instalación") : tr("Cuenta creada")} subtitulo={exito.aviso}>
         <div className="mb-6 rounded-xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-700 dark:bg-navy-700">
-          <p className="mb-2 text-sm font-semibold text-navy-700 dark:text-white">Clave de recuperación (una sola vez)</p>
+          <p className="mb-2 text-sm font-semibold text-navy-700 dark:text-white">{tr("Clave de recuperación (una sola vez)")}</p>
           <code className="block select-all rounded-lg bg-white px-3 py-3 text-center font-mono text-xl tracking-widest text-navy-700 dark:bg-navy-900 dark:text-brand-100">
             {exito.recuperacion}
           </code>
           <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
-            Anótala en papel o en tu gestor de contraseñas. Si la pierdes junto con tu clave, la cuenta no se puede recuperar.
+            {tr("Anótala en papel o en tu gestor de contraseñas. Si la pierdes junto con tu clave, la cuenta no se puede recuperar.")}
           </p>
         </div>
         <button
@@ -61,7 +63,7 @@ export default function PaginaRegistro() {
           }}
           className="w-full rounded-xl bg-brand-500 px-5 py-3 text-base font-medium text-white transition hover:bg-brand-600"
         >
-          Ir a mis proyectos
+          {tr("Ir a mis proyectos")}
         </button>
       </AuthLayout>
     );
@@ -69,27 +71,27 @@ export default function PaginaRegistro() {
 
   return (
     <AuthLayout
-      titulo="Crea tu cuenta"
-      subtitulo="El primer registro queda como dueño de la instalación; los siguientes necesitan un código de invitación."
+      titulo={tr("Crea tu cuenta")}
+      subtitulo={tr("El primer registro queda como dueño de la instalación; los siguientes necesitan un código de invitación.")}
     >
       <form onSubmit={enviar}>
-        <InputField label="Nombre (opcional)" id="nombre" name="nombre" type="text" placeholder="Tu nombre" />
-        <InputField label="Correo" id="correo" name="correo" type="email" required placeholder="tu@correo.cl" />
-        <InputField label="Clave" id="clave" name="clave" type="password" required minLength={10} placeholder="Al menos 10 caracteres" />
-        <InputField label="Código de invitación (si ya existe un dueño)" id="invitacion" name="invitacion" type="text" placeholder="Opcional el primer día" />
+        <InputField label={tr("Nombre (opcional)")} id="nombre" name="nombre" type="text" placeholder={tr("Tu nombre")} />
+        <InputField label={tr("Correo")} id="correo" name="correo" type="email" required placeholder="tu@correo.cl" />
+        <InputField label={tr("Clave")} id="clave" name="clave" type="password" required minLength={10} placeholder={tr("Al menos 10 caracteres")} />
+        <InputField label={tr("Código de invitación (si ya existe un dueño)")} id="invitacion" name="invitacion" type="text" placeholder={tr("Opcional el primer día")} />
         {error ? (
-          <p className="mb-3 rounded-lg bg-error-100 px-3 py-2 text-sm text-error-600" role="alert">{error}</p>
+          <p className="mb-3 rounded-lg bg-error-100 px-3 py-2 text-sm text-error-600" role="alert">{tr(error)}</p>
         ) : null}
         <button
           type="submit"
           disabled={ocupado}
           className="mb-4 w-full rounded-xl bg-brand-500 px-5 py-3 text-base font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
         >
-          {ocupado ? 'Creando…' : 'Registrarme'}
+          {ocupado ? tr("Creando…") : tr("Registrarme")}
         </button>
         <p className="text-center text-sm">
           <Link href="/login" className="font-medium text-gray-600 hover:underline dark:text-gray-400">
-            Ya tengo cuenta: iniciar sesión
+            {tr("Ya tengo cuenta: iniciar sesión")}
           </Link>
         </p>
       </form>

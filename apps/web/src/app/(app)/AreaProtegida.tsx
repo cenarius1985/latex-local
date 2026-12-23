@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import React, { ReactNode, useState } from 'react';
 import { usePathname } from 'next/navigation';
@@ -25,6 +26,7 @@ import {
    se abre y se cierra con el botón del navbar; cerrado, el contenido ocupa todo
    el ancho. Dentro de un proyecto, el sidebar lista además los módulos del proyecto. */
 export default function AreaProtegida({ children, limitado }: { limitado: boolean; children: ReactNode }) {
+  const { tr } = useIdioma();
   const [open, setOpen] = useState(false);
   const segmentos = (usePathname() ?? '').split('/').filter(Boolean);
   // /proyectos/<id>/<módulo>: el identificador viaja tal cual viene en la ruta.
@@ -41,19 +43,19 @@ export default function AreaProtegida({ children, limitado }: { limitado: boolea
   const enEditor = segmentos[0] === 'markdown' || (enProyecto && segmentos[2] === 'editor');
 
   const rutas: Ruta[] = [
-    { name: 'Proyectos', layout: '', path: '/proyectos', icon: <PiBooksFill className="h-6 w-6" /> },
-    { name: 'Archivados', layout: '', path: '/proyectos/archivados', icon: <PiArchiveFill className="h-6 w-6" /> },
-    { name: 'Papers', layout: '', path: '/papers', icon: <PiFilePdfFill className="h-6 w-6" /> },
-    { name: 'Plantillas', layout: '', path: '/plantillas', icon: <PiLayoutFill className="h-6 w-6" /> },
-    { name: 'Ajustes', layout: '', path: '/ajustes', icon: <PiGearSixFill className="h-6 w-6" /> },
+    { name: tr("Proyectos"), layout: '', path: '/proyectos', icon: <PiBooksFill className="h-6 w-6" /> },
+    { name: tr("Archivados"), layout: '', path: '/proyectos/archivados', icon: <PiArchiveFill className="h-6 w-6" /> },
+    { name: tr("Papers"), layout: '', path: '/papers', icon: <PiFilePdfFill className="h-6 w-6" /> },
+    { name: tr("Plantillas"), layout: '', path: '/plantillas', icon: <PiLayoutFill className="h-6 w-6" /> },
+    { name: tr("Ajustes"), layout: '', path: '/ajustes', icon: <PiGearSixFill className="h-6 w-6" /> },
   ];
   const rutasProyecto: Ruta[] = enProyecto
     ? [
         { name: 'Editor', layout: '', path: `${base}/editor`, icon: <PiFileText className="h-6 w-6" /> },
-        { name: 'Referencias', layout: '', path: `${base}/referencias`, icon: <PiBookOpenText className="h-6 w-6" /> },
-        { name: 'Tablero', layout: '', path: `${base}/tablero`, icon: <PiKanban className="h-6 w-6" /> },
-        { name: 'IA', layout: '', path: `${base}/ia`, icon: <PiSparkle className="h-6 w-6" /> },
-        { name: 'Historial', layout: '', path: `${base}/historial`, icon: <PiClockCounterClockwise className="h-6 w-6" /> },
+        { name: tr("Referencias"), layout: '', path: `${base}/referencias`, icon: <PiBookOpenText className="h-6 w-6" /> },
+        { name: tr('Tablero'), layout: '', path: `${base}/tablero`, icon: <PiKanban className="h-6 w-6" /> },
+        { name: tr("IA"), layout: '', path: `${base}/ia`, icon: <PiSparkle className="h-6 w-6" /> },
+        { name: tr("Historial"), layout: '', path: `${base}/historial`, icon: <PiClockCounterClockwise className="h-6 w-6" /> },
         { name: 'Git', layout: '', path: `${base}/git`, icon: <PiGitBranch className="h-6 w-6" /> },
       ]
     : [];
@@ -63,13 +65,13 @@ export default function AreaProtegida({ children, limitado }: { limitado: boolea
     rutasProyecto.splice(5);
     rutasProyecto.splice(2, 2);
     if (!['reuniones', 'markdown'].includes(segmentos[0]) && (segmentos[0] !== 'proyectos' || (segmentos.length > 1 && !['editor', 'referencias', 'historial'].includes(segmentos[2])))) {
-      return <a href="/proyectos">Volver a mis proyectos</a>;
+      return <a href="/proyectos">{tr("Volver a mis proyectos")}</a>;
     }
   }
   const contexto = enProyecto ? '?proyecto=' + encodeURIComponent(nombreProyecto) : '';
   rutas.splice(1, 0,
     { name: 'Markdown', layout: '', path: '/markdown' + contexto, icon: <PiMarkdownLogo className="h-6 w-6" /> },
-    { name: 'Reuniones', layout: '', path: '/reuniones' + contexto, icon: <PiCalendarBlank className="h-6 w-6" /> }
+    { name: tr("Reuniones"), layout: '', path: '/reuniones' + contexto, icon: <PiCalendarBlank className="h-6 w-6" /> }
   );
   return (
     <div className="flex h-full w-full">

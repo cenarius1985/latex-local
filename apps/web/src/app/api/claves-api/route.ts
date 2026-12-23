@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
@@ -5,7 +6,7 @@ import { nuevaClaveApi } from '@/lib/auth/api-key';
 import { sha256hex } from '@/lib/crypto';
 import { errorEngine } from '@/lib/engine';
 
-export async function GET() {
+async function getRoute(_request: Request) {
   try {
     const sesion = await exigirSesion();
     if (sesion.rol_instalacion !== 'dueno')
@@ -23,7 +24,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request)))
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   try {
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE(request: Request) {
+async function deleteRoute(request: Request) {
   if (!(await csrfValido(request)))
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   try {
@@ -75,3 +76,7 @@ export async function DELETE(request: Request) {
     return errorEngine(error);
   }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);
+export const DELETE = conIdioma(deleteRoute);

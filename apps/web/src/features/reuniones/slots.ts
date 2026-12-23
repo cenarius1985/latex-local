@@ -181,7 +181,10 @@ export function slotSet(config: EventConfig): Set<string> {
 }
 
 /** Etiqueta legible de un slot: "mié 3 sep, 12:15". */
-export function formatSlotInTz(iso: string, timezone: string): string {
+export function formatSlotInTz(iso: string, timezone: string, locale = "es-CL"): string {
+  if (locale.startsWith("en")) return new Intl.DateTimeFormat(locale, {
+    weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: timezone,
+  }).format(new Date(iso));
   const p = utcToZonedParts(new Date(iso).getTime(), timezone);
   return `${p.weekday} ${Number(p.date.slice(8, 10))} ${formatMonthShort(p.date)}, ${p.time}`;
 }
@@ -194,6 +197,9 @@ function formatMonthShort(dateStr: string): string {
 /** Encabezado de columna: "lun 1 sep". */
 export function formatDateHeader(dateStr: string, locale = "es-CL"): string {
   const d = new Date(`${dateStr}T12:00:00Z`);
+  if (locale.startsWith("en")) return new Intl.DateTimeFormat(locale, {
+    weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
+  }).format(d);
   const wd = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(d);
   return `${wd} ${Number(dateStr.slice(8, 10))} ${formatMonthShort(dateStr)}`;
 }

@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { asegurarCsrf, crearSesion, csrfValido, cerrarTodasLasSesiones } from '@/lib/auth/session';
@@ -7,7 +8,7 @@ import { sha256hex } from '@/lib/crypto';
 /* Recuperación con la clave de un solo uso mostrada al registrarse: fija una
    clave nueva y cierra todas las sesiones anteriores de esa cuenta. La clave
    nueva la elige el usuario, así que retira la marca de clave inicial. */
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -41,3 +42,5 @@ export async function POST(request: Request) {
   await asegurarCsrf();
   return NextResponse.json({ ok: true });
 }
+
+export const POST = conIdioma(postRoute);

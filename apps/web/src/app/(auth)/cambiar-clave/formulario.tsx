@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -11,6 +12,7 @@ import { avisoExito } from '@/lib/client/avisos';
 /* Con `obligatorio` (la clave inicial no se ha cambiado) el aviso explica por
    qué no se puede hacer nada más; si no, es un cambio voluntario. */
 export default function FormularioCambioDeClave({ obligatorio, correo }: { obligatorio: boolean; correo: string }) {
+  const { tr } = useIdioma();
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const router = useRouter();
@@ -32,8 +34,8 @@ export default function FormularioCambioDeClave({ obligatorio, correo }: { oblig
       if (resultado.salir) {
         let intervalo: ReturnType<typeof setInterval> | undefined;
         await Swal.fire({
-          icon: 'success', title: 'Clave actualizada',
-          html: 'Vuelve a ingresar con tu nueva clave en <b>3</b> segundos.',
+          icon: 'success', title: tr("Clave actualizada"),
+          html: tr("Vuelve a ingresar con tu nueva clave en <b>3</b> segundos."),
           timer: 3000, timerProgressBar: true, showConfirmButton: false,
           allowOutsideClick: false, allowEscapeKey: false,
           didOpen: () => {
@@ -49,11 +51,11 @@ export default function FormularioCambioDeClave({ obligatorio, correo }: { oblig
           ? '/login?siguiente=' + encodeURIComponent(volver) : '/login');
         return;
       }
-      avisoExito('Clave cambiada', 'Las demás sesiones de esta cuenta quedaron cerradas.');
+      avisoExito(tr("Clave cambiada"), tr("Las demás sesiones de esta cuenta quedaron cerradas."));
       router.replace('/proyectos');
       router.refresh();
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'No se pudo cambiar la clave');
+      setError(error_ instanceof Error ? error_.message : tr("No se pudo cambiar la clave"));
       setOcupado(false);
     }
   }
@@ -66,17 +68,17 @@ export default function FormularioCambioDeClave({ obligatorio, correo }: { oblig
 
   return (
     <AuthLayout
-      titulo={obligatorio ? 'Cambia tu clave inicial' : 'Cambiar clave'}
+      titulo={obligatorio ? tr("Cambia tu clave inicial") : tr("Cambiar clave")}
       subtitulo={
         obligatorio
-          ? `Ingresa la clave provisional de ${correo} y elige una clave propia para continuar.`
-          : `Elige una clave nueva para ${correo}. Al cambiarla, las demás sesiones de esta cuenta se cierran.`
+          ? tr("Ingresa la clave provisional de {0} y elige una clave propia para continuar.", correo)
+          : tr("Elige una clave nueva para {0}. Al cambiarla, las demás sesiones de esta cuenta se cierran.", correo)
       }
     >
       <form onSubmit={enviar}>
-        <InputField label="Clave actual" id="actual" name="actual" type="password" required autoComplete="current-password" />
+        <InputField label={tr("Clave actual")} id="actual" name="actual" type="password" required autoComplete="current-password" />
         <InputField
-          label="Clave nueva"
+          label={tr("Clave nueva")}
           id="nueva"
           name="nueva"
           type="password"
@@ -85,21 +87,21 @@ export default function FormularioCambioDeClave({ obligatorio, correo }: { oblig
           autoComplete="new-password"
           extra="mb-1"
         />
-        <p className="mb-3 ml-1 text-sm text-gray-500 dark:text-white/60">Al menos 10 caracteres; mejor con letras, números y símbolos.</p>
-        <InputField label="Repite la clave nueva" id="confirmacion" name="confirmacion" type="password" required autoComplete="new-password" />
+        <p className="mb-3 ml-1 text-sm text-gray-500 dark:text-white/60">{tr("Al menos 10 caracteres; mejor con letras, números y símbolos.")}</p>
+        <InputField label={tr("Repite la clave nueva")} id="confirmacion" name="confirmacion" type="password" required autoComplete="new-password" />
         {error ? (
-          <p className="mb-3 rounded-lg bg-error-100 px-3 py-2 text-sm text-error-600" role="alert">{error}</p>
+          <p className="mb-3 rounded-lg bg-error-100 px-3 py-2 text-sm text-error-600" role="alert">{tr(error)}</p>
         ) : null}
         <button
           type="submit"
           disabled={ocupado}
           className="mb-4 w-full rounded-xl bg-brand-500 px-5 py-3 text-base font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
         >
-          {ocupado ? 'Cambiando…' : 'Cambiar clave'}
+          {ocupado ? tr("Cambiando…") : tr("Cambiar clave")}
         </button>
         <div className="flex justify-end text-sm">
           <button type="button" onClick={salir} className="font-medium text-gray-600 hover:underline dark:text-gray-400">
-            Cerrar sesión
+            {tr("Cerrar sesión")}
           </button>
         </div>
       </form>

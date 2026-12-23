@@ -47,3 +47,13 @@ test('el servicio de correo requiere activación explícita y una URL segura par
   vi.stubEnv('LATEX_LAN_URL','https://editor.local:8766');
   expect(mensajeReunion(convocatoria).text).toContain('https://editor.local:8766/reuniones?id=');
 });
+
+test('la reunión conserva el idioma del organizador cuando se procesa la cola', () => {
+  vi.stubEnv('LATEX_URL', 'https://latex.example.org');
+  const mail = mensajeReunion({ ...convocatoria, config: { ...convocatoria.config, idioma: 'en' } });
+  expect(mail.subject).toContain('Meeting · Ensayo');
+  expect(mail.html).toContain('Ana &amp; Luz');
+  expect(mail.html).toContain('Mark my availability');
+  expect(mail.text).toContain('2030-04-12');
+  expect(mail.text).toContain(convocatoria.id);
+});

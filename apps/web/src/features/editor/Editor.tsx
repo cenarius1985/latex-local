@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEquipo, Avatares, Revisiones } from './Revisiones';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -88,12 +89,6 @@ function useModoNocturno(): boolean {
 
 const esTexto = (ruta: string) => /\.(tex|bib|sty|cls|txt|md|cfg|def|ins|dtx|tikz|csv|json|bst|bbl)$/i.test(ruta);
 
-/** Título del diálogo de propuesta; avisa cuando contestó el respaldo de la cadena. */
-const tituloPropuesta = (titulo: string, respuesta: { por_respaldo?: boolean; proveedor_usado?: string }) =>
-  respuesta.por_respaldo
-    ? `${titulo} · respondió el proveedor de respaldo (${respuesta.proveedor_usado ?? 'otro proveedor'})`
-    : titulo;
-
 const extensiones: Extension[] = [
   lineNumbers(),
   highlightActiveLine(),
@@ -150,6 +145,14 @@ function fuente(contexto: CompletionContext) {
 }
 
 export default function Editor(props: { nombre: string; limitado?: boolean; revision?: boolean }) {
+  const { tr } = useIdioma();
+  /** Título del diálogo de propuesta; avisa cuando contestó el respaldo de la cadena. */
+  const tituloPropuesta = (titulo: string, respuesta: { por_respaldo?: boolean; proveedor_usado?: string }) =>
+    respuesta.por_respaldo
+      ? tr("{0} · respondió el proveedor de respaldo ({1})", titulo, respuesta.proveedor_usado ?? tr('otro proveedor'))
+      : titulo;
+
+
   const nocturno = useModoNocturno();
   const { nombre } = props;
   const proyectoCod = encodeURIComponent(nombre);
@@ -240,7 +243,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
       const listaProyectos = await api<{ proyectos: Array<{ nombre: string; auto_commit: string }> }>('/api/proyectos');
       setPolitica(listaProyectos.proyectos.find((p) => p.nombre === nombre)?.auto_commit ?? 'apagado');
     } catch (error) {
-      notificar(error instanceof Error ? error.message : 'No se pudieron cargar los archivos', 'error');
+      notificar(error instanceof Error ? error.message : tr("No se pudieron cargar los archivos"), 'error');
     }
   }
 
@@ -264,7 +267,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
         setDocs((prev) => ({ ...prev, [ruta]: { contenido: contenido.content, revision: contenido.revision, sucio: false } }));
         setAbiertas((prev) => (prev.includes(ruta) ? prev : [...prev, ruta]));
       } catch (error) {
-        notificar(error instanceof Error ? error.message : 'No se pudo abrir el archivo', 'error');
+        notificar(error instanceof Error ? error.message : tr("No se pudo abrir el archivo"), 'error');
       }
     },
     [docs, proyectoCod, notificar]
@@ -399,7 +402,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
           );
           if (docsRef.current[actual] !== doc) return;
           setDocs((prev) => prev[actual] === doc ? ({ ...prev, [actual]: { contenido: contenido.content, revision: contenido.revision, sucio: false } }) : prev);
-          notificar('El archivo cambió en disco: se recargó desde la versión guardada.', 'ok');
+          notificar(tr("El archivo cambió en disco: se recargó desde la versión guardada."), 'ok');
         }
       } catch {
         /* sin conexión con el motor: nada que hacer */
@@ -444,7 +447,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
       );
       setIrAPdf({ pagina: destino.page, x: destino.x, y: destino.y });
     } catch (error) {
-      notificar(error instanceof Error ? error.message : 'SyncTeX falló', 'error');
+      notificar(error instanceof Error ? error.message : tr("SyncTeX falló"), 'error');
     }
   }
 
@@ -481,7 +484,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
         vista.focus();
       }, 250);
     } catch (error) {
-      notificar(error instanceof Error ? error.message : 'SyncTeX falló', 'error');
+      notificar(error instanceof Error ? error.message : tr("SyncTeX falló"), 'error');
     }
   }
 
@@ -506,7 +509,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
         // Motor ocupado u otro fallo de arranque: en vivo queda pendiente y
         // se reintenta cuando la pasada actual termine.
         if (silencioso) autoPendiente.current = true;
-        throw new Error('No se pudo iniciar la compilación');
+        throw new Error(tr("No se pudo iniciar la compilación"));
       }
       const lector = respuesta.body.getReader();
       const decodificador = new TextDecoder();
@@ -528,15 +531,15 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
             if (evento.success) {
               setPdfClave(Date.now());
               setHayPdf(true);
-              if (!silencioso) notificar(`Compilado en ${evento.duration.toFixed(1)} s`, 'ok');
+              if (!silencioso) notificar(tr("Compilado en {0} s", evento.duration.toFixed(1)), 'ok');
             } else if (!silencioso) {
-              notificar('La compilación falló: revisa los errores. El PDF anterior se conserva.', 'error');
+              notificar(tr("La compilación falló: revisa los errores. El PDF anterior se conserva."), 'error');
             }
           }
         }
       }
     } catch (error) {
-      if (!silencioso) notificar(error instanceof Error ? error.message : 'Compilación fallida', 'error');
+      if (!silencioso) notificar(error instanceof Error ? error.message : tr("Compilación fallida"), 'error');
     } finally {
       compilandoRef.current = false;
       if (silencioso) setAutoActualizando(false);
@@ -612,7 +615,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
       await abrir(archivo);
       await new Promise((r) => setTimeout(r, 350));
       const contenido = docsRef.current[archivo]?.contenido;
-      if (contenido === undefined) throw new Error('No se pudo leer el archivo del error');
+      if (contenido === undefined) throw new Error(tr("No se pudo leer el archivo del error"));
       const total = contenido.split('\n').length;
       const { desde, hasta, texto } =
         d.line && d.line > 0
@@ -642,13 +645,13 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
         }),
       });
       setPropuesta({
-        titulo: tituloPropuesta(`Corrección propuesta para ${archivo}:${d.line ?? '?'}`, respuesta),
+        titulo: tituloPropuesta(tr("Corrección propuesta para {0}:{1}", archivo, d.line ?? '?'), respuesta),
         antes: texto,
         despues: respuesta.propuesta,
         alAplicar: () => {
           const doc = docsRef.current[archivo];
           if (!doc || doc.contenido !== contenido) {
-            notificar('El archivo cambió desde que se pidió la corrección. Genera una nueva propuesta.', 'error');
+            notificar(tr("El archivo cambió desde que se pidió la corrección. Genera una nueva propuesta."), 'error');
             return;
           }
           const lineas = doc.contenido.split('\n');
@@ -659,7 +662,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
         },
       });
     } catch (error) {
-      notificar(error instanceof Error ? error.message : 'La resolución falló', 'error');
+      notificar(error instanceof Error ? error.message : tr("La resolución falló"), 'error');
     } finally {
       setEnCurso(null);
     }
@@ -719,7 +722,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
           const reemplazo = continua ? '\n' + respuesta.propuesta : respuesta.propuesta;
           const nuevo = vigente === undefined ? null : reemplazoRedaccion(destino.original, vigente, destino.desde, destino.hasta, reemplazo);
           if (!doc || nuevo === null) {
-            notificar('El archivo cambió mientras la IA respondía. Selecciona el texto actualizado y pide otra propuesta.', 'error');
+            notificar(tr("El archivo cambió mientras la IA respondía. Selecciona el texto actualizado y pide otra propuesta."), 'error');
             return;
           }
           if (vista?.dom.isConnected) {
@@ -732,7 +735,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
         },
       });
     } catch (error) {
-      const mensaje = error instanceof Error ? error.message : 'La redacción asistida falló';
+      const mensaje = error instanceof Error ? error.message : tr("La redacción asistida falló");
       setErrorRedaccion(mensaje);
       if (!peticionRedaccion) notificar(mensaje, 'error');
     } finally {
@@ -763,7 +766,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
   function continuarParrafo(): void {
     const vista = vistas.current[actual];
     if (!vista) {
-      notificar('Abre un archivo .tex y sitúa el cursor al final del párrafo.', 'error');
+      notificar(tr("Abre un archivo .tex y sitúa el cursor al final del párrafo."), 'error');
       return;
     }
     const pos = vista.state.selection.main.head;
@@ -773,7 +776,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
     const parrafo = texto.slice(desdeParrafo);
     const contexto = vista.state.sliceDoc(Math.max(0, desdeParrafo - 700), Math.min(vista.state.doc.length, pos + 300));
     if (redactando) return;
-    llamarRedaccion('continuar', parrafo, contexto, true, 'Propuesta de continuación', { ruta: actual, original: vista.state.doc.toString(), desde: pos, hasta: pos });
+    llamarRedaccion('continuar', parrafo, contexto, true, tr("Propuesta de continuación"), { ruta: actual, original: vista.state.doc.toString(), desde: pos, hasta: pos });
   }
 
   /** Tras mover o borrar algo desde el árbol, lo que estaba abierto con esa ruta se cierra
@@ -838,7 +841,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
       await cargarArchivos();
       return respuesta;
     } catch (error) {
-      avisoError('No se pudo renombrar', error instanceof Error ? error.message : 'No se pudo completar.');
+      avisoError(tr("No se pudo renombrar"), error instanceof Error ? error.message : tr("No se pudo completar."));
       return null;
     }
   }
@@ -858,7 +861,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
       await cargarArchivos();
       return true;
     } catch (error) {
-      avisoError('No se pudo eliminar', error instanceof Error ? error.message : 'No se pudo completar.');
+      avisoError(tr("No se pudo eliminar"), error instanceof Error ? error.message : tr("No se pudo completar."));
       return false;
     }
   }
@@ -866,7 +869,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
   function convertirAcentos() {
     const doc = docs[actual];
     if (!doc || !esTexto(actual)) {
-      notificar('Abre un archivo .tex para convertir sus acentos.', 'error');
+      notificar(tr("Abre un archivo .tex para convertir sus acentos."), 'error');
       return;
     }
     const plan = planDeAcentos(doc.contenido);
@@ -877,7 +880,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
     const { ruta, plan } = planAcentos!;
     const doc = docs[ruta];
     if (!doc || doc.contenido !== plan.before) {
-      notificar('El archivo cambió desde la vista previa. Vuelve a convertir.', 'error');
+      notificar(tr("El archivo cambió desde la vista previa. Vuelve a convertir."), 'error');
       return;
     }
     let contenido = doc.contenido;
@@ -953,7 +956,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
         aria-label={etiqueta}
         aria-valuenow={Math.round(tipo === 'arbol' ? arbol : proporcion * 100)}
         tabIndex={0}
-        title="Arrastra para cambiar el ancho"
+        title={tr("Arrastra para cambiar el ancho")}
         onPointerDown={(e) => alBajarDivisor(e, tipo)}
         onPointerMove={alMoverDivisor}
         onPointerUp={alSoltarDivisor}
@@ -1008,7 +1011,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
           {props.revision && <Revisiones equipo={equipo} nombre={nombre}
             sucio={Object.values(docs).some(d => d.sucio)} />}
           <div className="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label="Vista" className="flex rounded-xl border border-gray-300 p-0.5 dark:border-white/20">
+            <div role="group" aria-label={tr("Vista")} className="flex rounded-xl border border-gray-300 p-0.5 dark:border-white/20">
               {VISTAS.map(([id, texto]) => (
                 <button
                   key={id}
@@ -1018,54 +1021,54 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
                     vista === id ? 'bg-brand-500 text-white' : 'text-navy-700 hover:bg-gray-100 dark:text-white dark:hover:bg-white/10'
                   }`}
                 >
-                  {texto}
+                  {tr(texto)}
                 </button>
               ))}
             </div>
             <button onClick={guardarAhora} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-              Guardar (Ctrl+S)
+              {tr("Guardar (Ctrl+S)")}
             </button>
             <button onClick={convertirAcentos} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-              Convertir acentos
+              {tr("Convertir acentos")}
             </button>
             <Link href={`/proyectos/${proyectoCod}/referencias`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-              Referencias
+              {tr("Referencias")}
             </Link>
             <Link href={`/proyectos/${proyectoCod}/historial`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-              Historial
+              {tr("Historial")}
             </Link>
             {!props.limitado && <>
             <Link href={`/proyectos/${proyectoCod}/git`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
               Git
             </Link>
             <Link href={`/proyectos/${proyectoCod}/tablero`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-              Tablero
+              {tr("Tablero")}
             </Link>
             <Link href={`/proyectos/${proyectoCod}/ia`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10">
-              IA
+              {tr("IA")}
             </Link>
             <button
               onClick={async () => {
-                const nombrePlantilla = prompt('Nombre de la plantilla a crear desde este proyecto:', nombre + ' (plantilla)');
+                const nombrePlantilla = prompt(tr("Nombre de la plantilla a crear desde este proyecto:"), nombre + ' (plantilla)');
                 if (!nombrePlantilla) return;
                 try {
                   await api('/api/plantillas', {
                     method: 'POST',
                     body: JSON.stringify({ accion: 'desde-proyecto', proyecto: nombre, nombre: nombrePlantilla }),
                   });
-                  notificar('Proyecto guardado como plantilla. Está en la página Plantillas.', 'ok');
+                  notificar(tr("Proyecto guardado como plantilla. Está en la página Plantillas."), 'ok');
                 } catch (error) {
-                  notificar(error instanceof Error ? error.message : 'No se pudo crear la plantilla', 'error');
+                  notificar(error instanceof Error ? error.message : tr("No se pudo crear la plantilla"), 'error');
                 }
               }}
               className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
-              title="Guardar este proyecto como plantilla reutilizable"
+              title={tr("Guardar este proyecto como plantilla reutilizable")}
             >
-              ★ Plantilla
+              {tr("★ Plantilla")}
             </button>
             </>}
             <label
-              title="Vista previa en vivo: al dejar de escribir, el PDF se recompila solo en segundo plano"
+              title={tr("Vista previa en vivo: al dejar de escribir, el PDF se recompila solo en segundo plano")}
               className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium transition ${
                 autoPdf
                   ? 'border-brand-200 bg-brand-50 text-brand-600 dark:border-brand-500/30 dark:bg-navy-800'
@@ -1082,14 +1085,14 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
                 }}
                 className="accent-brand-500"
               />
-              Auto
+              {tr("Auto")}
             </label>
             <button
               onClick={() => setBuscador(true)}
               className="rounded-xl border border-gray-300 px-3 py-2 text-sm font-medium text-gray-500 transition hover:bg-gray-100 dark:border-white/20 dark:text-white/60 dark:hover:bg-white/10"
-              title="Buscar en todo el proyecto: nombres de archivo y contenido (Ctrl+Mayús+F)"
+              title={tr("Buscar en todo el proyecto: nombres de archivo y contenido (Ctrl+Mayús+F)")}
             >
-              🔍 Buscar
+              {tr("🔍 Buscar")}
             </button>
             <button
               onClick={() => setPanelAbierto(!panelAbierto)}
@@ -1098,9 +1101,9 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
                   ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10'
                   : 'border-gray-300 text-gray-500 hover:bg-gray-100 dark:border-white/20 dark:text-white/60 dark:hover:bg-white/10'
               }`}
-              title="Problemas de compilación y asistencia de redacción"
+              title={tr("Problemas de compilación y asistencia de redacción")}
             >
-              ⚠ Problemas
+              {tr("⚠ Problemas")}
               {diagnosticos.some((d) => d.severity === 'error') ? (
                 <span className="rounded-full bg-red-600 px-1.5 text-xs text-white">
                   {diagnosticos.filter((d) => d.severity === 'error').length}
@@ -1110,16 +1113,16 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
             <button
               onClick={irAlPdfDesdeCursor}
               className="rounded-xl border border-gray-300 px-3 py-2 text-sm font-medium text-navy-700 transition hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
-              title="Ir al PDF en la línea del cursor (SyncTeX directo). También Ctrl+Alt+clic sobre el texto"
+              title={tr("Ir al PDF en la línea del cursor (SyncTeX directo). También Ctrl+Alt+clic sobre el texto")}
             >
-              → PDF
+              {tr("→ PDF")}
             </button>
             <button
               onClick={() => compilar()}
               disabled={compilando || equipo.role === 'lector'}
               className="rounded-xl bg-brand-500 px-5 py-2 text-sm font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
             >
-              {compilando ? 'Compilando…' : 'Compilar'}
+              {compilando ? tr("Compilando…") : tr("Compilar")}
             </button>
           </div>
         </div>
@@ -1151,7 +1154,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
             />
           </div>
 
-          {vista !== 'pdf' ? divisor('arbol', 'Ancho del árbol de archivos') : null}
+          {vista !== 'pdf' ? divisor('arbol', tr("Ancho del árbol de archivos")) : null}
 
           <div
             className={`${vista === 'pdf' ? 'hidden' : ''} h-[68vh] min-w-0 rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-auto`}
@@ -1222,12 +1225,12 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
               />
             ) : (
               <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-white/60">
-                Abre un archivo del árbol para editarlo.
+                {tr("Abre un archivo del árbol para editarlo.")}
               </div>
             )}
           </div>
 
-          {vista === 'ambos' ? divisor('pdf', 'Ancho del PDF') : null}
+          {vista === 'ambos' ? divisor('pdf', tr("Ancho del PDF")) : null}
 
           <div
             className={`${vista === 'editor' ? 'hidden' : ''} h-[68vh] min-w-0 rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-auto`}
@@ -1248,7 +1251,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
         <div className="mt-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
           {diagnosticos.length ? (
             <div className="mb-3">
-              <h4 className="mb-2 text-sm font-bold text-navy-700 dark:text-white">Diagnósticos</h4>
+              <h4 className="mb-2 text-sm font-bold text-navy-700 dark:text-white">{tr("Diagnósticos")}</h4>
               <ul className="max-h-40 overflow-y-auto text-xs">
                 {diagnosticos.map((d, i) => (
                   <li key={i} className={d.severity === 'error' ? 'text-error-600' : 'text-amber-600'}>
@@ -1259,7 +1262,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
             </div>
           ) : null}
           <details>
-            <summary className="cursor-pointer text-sm font-bold text-navy-700 dark:text-white">Registro de latexmk</summary>
+            <summary className="cursor-pointer text-sm font-bold text-navy-700 dark:text-white">{tr("Registro de latexmk")}</summary>
             <pre className="mt-2 max-h-64 overflow-auto text-xs text-gray-600 dark:text-white/70">{log}</pre>
           </details>
         </div>
@@ -1268,18 +1271,17 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
       {conflicto ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl dark:!bg-navy-700">
-            <h3 className="mb-1 text-xl font-bold text-navy-700 dark:text-white">El archivo cambió en disco</h3>
+            <h3 className="mb-1 text-xl font-bold text-navy-700 dark:text-white">{tr("El archivo cambió en disco")}</h3>
             <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
-              <code>{conflicto.ruta}</code> se modificó mientras lo editabas. Nada se sobrescribió: compara ambas
-              versiones y elige cuál conservar.
+              <code>{conflicto.ruta}</code> {tr("se modificó mientras lo editabas. Nada se sobrescribió: compara ambas versiones y elige cuál conservar.")}
             </p>
             <div className="mb-4 grid grid-cols-2 gap-3">
               <div>
-                <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">Tu borrador</p>
+                <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">{tr("Tu borrador")}</p>
                 <pre className="h-64 overflow-auto rounded-lg bg-gray-100 p-2 text-xs dark:bg-navy-800 dark:text-white/80">{conflicto.borrador}</pre>
               </div>
               <div>
-                <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">Versión en disco</p>
+                <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">{tr("Versión en disco")}</p>
                 <pre className="h-64 overflow-auto rounded-lg bg-gray-100 p-2 text-xs dark:bg-navy-800 dark:text-white/80">{conflicto.servidor}</pre>
               </div>
             </div>
@@ -1291,7 +1293,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
                 }}
                 className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white"
               >
-                Conservar la de disco
+                {tr("Conservar la de disco")}
               </button>
               <button
                 onClick={async () => {
@@ -1301,7 +1303,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
                 }}
                 className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white"
               >
-                Guardar mi borrador
+                {tr("Guardar mi borrador")}
               </button>
             </div>
           </div>
@@ -1329,7 +1331,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
         abierto={panelAbierto}
         onCerrar={() => setPanelAbierto(false)}
         problemas={diagnosticos}
-        enCurso={redactando ? 'Generando propuesta…' : enCurso}
+        enCurso={redactando ? tr("Generando propuesta…") : enCurso}
         proveedores={proveedoresIa}
         proveedorId={proveedorIa}
         onProveedor={setProveedorIa}
@@ -1367,30 +1369,30 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
             onSubmit={(e) => {
               e.preventDefault();
               if (redactando || !peticionRedaccion.prompt.trim() || !proveedoresIa.length) return;
-              void llamarRedaccion(peticionRedaccion.accion, peticionRedaccion.texto, peticionRedaccion.contexto, false, `Propuesta de redacción · ${peticionRedaccion.etiqueta}`, peticionRedaccion, peticionRedaccion.prompt);
+              void llamarRedaccion(peticionRedaccion.accion, peticionRedaccion.texto, peticionRedaccion.contexto, false, tr("Propuesta de redacción · {0}", peticionRedaccion.etiqueta), peticionRedaccion, peticionRedaccion.prompt);
             }}>
-            <h3 className="mb-1 text-xl font-bold text-navy-700 dark:text-white">{peticionRedaccion.etiqueta} con IA</h3>
-            <p className="mb-3 text-sm text-gray-600 dark:text-white/70">{peticionRedaccion.ruta} · {peticionRedaccion.texto.length} caracteres seleccionados</p>
+            <h3 className="mb-1 text-xl font-bold text-navy-700 dark:text-white">{peticionRedaccion.etiqueta} {tr("con IA")}</h3>
+            <p className="mb-3 text-sm text-gray-600 dark:text-white/70">{peticionRedaccion.ruta} · {peticionRedaccion.texto.length} {tr("caracteres seleccionados")}</p>
             <pre className="mb-3 max-h-28 overflow-auto whitespace-pre-wrap rounded-lg bg-gray-100 p-2 text-xs dark:bg-navy-800 dark:text-white/80">{peticionRedaccion.texto}</pre>
-            <label className="text-sm font-medium text-navy-700 dark:text-white" htmlFor="prompt-redaccion">¿Qué quieres que haga el modelo?</label>
+            <label className="text-sm font-medium text-navy-700 dark:text-white" htmlFor="prompt-redaccion">{tr("¿Qué quieres que haga el modelo?")}</label>
             <textarea id="prompt-redaccion" autoFocus value={peticionRedaccion.prompt} onChange={(e) => setPeticionRedaccion({ ...peticionRedaccion, prompt: e.target.value })}
-              disabled={redactando} placeholder="Ej. Traduce al español manteniendo los comandos LaTeX o mejora la precisión científica…"
+              disabled={redactando} placeholder={tr("Ej. Traduce al español manteniendo los comandos LaTeX o mejora la precisión científica…")}
               className="mt-1 h-28 w-full rounded-lg border bg-white p-3 text-sm dark:bg-navy-800 dark:text-white" />
-            <label className="mt-3 block text-sm font-medium text-navy-700 dark:text-white" htmlFor="proveedor-redaccion">Proveedor</label>
+            <label className="mt-3 block text-sm font-medium text-navy-700 dark:text-white" htmlFor="proveedor-redaccion">{tr("Proveedor")}</label>
             <select id="proveedor-redaccion" value={proveedorIa} onChange={(e) => setProveedorIa(e.target.value)} disabled={redactando}
               className="mt-1 w-full rounded-lg border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white">
-              <option value="">Automático: principal → respaldo</option>
+              <option value="">{tr("Automático: principal → respaldo")}</option>
               {proveedoresIa.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>
-            <label className="mt-3 block text-sm font-medium text-navy-700 dark:text-white" htmlFor="modelo-redaccion">Modelo (opcional)</label>
+            <label className="mt-3 block text-sm font-medium text-navy-700 dark:text-white" htmlFor="modelo-redaccion">{tr("Modelo (opcional)")}</label>
             <input id="modelo-redaccion" value={modeloIa} onChange={(e) => setModeloIa(e.target.value)} disabled={redactando}
-              placeholder="Modelo predeterminado del proveedor" className="mt-1 w-full rounded-lg border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white" />
-            {!proveedoresIa.length ? <p className="mt-2 text-sm text-red-600">Autoriza un proveedor para documentos en Ajustes › Asistente de IA.</p> : null}
+              placeholder={tr("Modelo predeterminado del proveedor")} className="mt-1 w-full rounded-lg border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white" />
+            {!proveedoresIa.length ? <p className="mt-2 text-sm text-red-600">{tr("Autoriza un proveedor para documentos en Ajustes › Asistente de IA.")}</p> : null}
             {errorRedaccion ? <p role="alert" className="mt-2 text-sm text-red-600">{errorRedaccion}</p> : null}
-            {redactando ? <p role="status" className="mt-3 animate-pulse text-sm text-brand-500">El modelo está preparando la propuesta. Los modelos locales pueden tardar…</p> : null}
+            {redactando ? <p role="status" className="mt-3 animate-pulse text-sm text-brand-500">{tr("El modelo está preparando la propuesta. Los modelos locales pueden tardar…")}</p> : null}
             <div className="mt-4 flex justify-end gap-2">
-              <button type="button" disabled={redactando} onClick={() => setPeticionRedaccion(null)} className="rounded-xl border px-4 py-2 text-sm text-navy-700 dark:text-white disabled:opacity-50">Cancelar</button>
-              <button type="submit" disabled={redactando || !peticionRedaccion.prompt.trim() || !proveedoresIa.length} className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{redactando ? 'Generando…' : 'Generar propuesta'}</button>
+              <button type="button" disabled={redactando} onClick={() => setPeticionRedaccion(null)} className="rounded-xl border px-4 py-2 text-sm text-navy-700 dark:text-white disabled:opacity-50">{tr("Cancelar")}</button>
+              <button type="submit" disabled={redactando || !peticionRedaccion.prompt.trim() || !proveedoresIa.length} className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{redactando ? tr("Generando…") : tr("Generar propuesta")}</button>
             </div>
           </form>
         </div>
@@ -1402,16 +1404,16 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
           <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl dark:!bg-navy-700">
             <h3 className="mb-1 text-xl font-bold text-navy-700 dark:text-white">{propuesta.titulo}</h3>
             <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
-              Revisa la propuesta antes de aplicarla. Aplicar guarda con respaldo y recompila el PDF.
+              {tr("Revisa la propuesta antes de aplicarla. Aplicar guarda con respaldo y recompila el PDF.")}
             </p>
-            {propuesta.avisoEstructura ? <p role="alert" className="mb-3 rounded-lg bg-amber-100 p-2 text-sm text-amber-900">La propuesta cambia el equilibrio de llaves o entornos LaTeX en los límites de la selección. Comprueba que no cierre comandos o entornos que continúan fuera del fragmento.</p> : null}
+            {propuesta.avisoEstructura ? <p role="alert" className="mb-3 rounded-lg bg-amber-100 p-2 text-sm text-amber-900">{tr("La propuesta cambia el equilibrio de llaves o entornos LaTeX en los límites de la selección. Comprueba que no cierre comandos o entornos que continúan fuera del fragmento.")}</p> : null}
             <div className="mb-4 grid grid-cols-2 gap-3">
               <div>
-                <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">Antes</p>
+                <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">{tr("Antes")}</p>
                 <pre className="h-64 overflow-auto rounded-lg bg-gray-100 p-2 text-xs dark:bg-navy-800 dark:text-white/80">{propuesta.antes}</pre>
               </div>
               <div>
-                <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">Propuesta de la IA</p>
+                <p className="mb-1 text-xs font-bold text-navy-700 dark:text-white">{tr("Propuesta de la IA")}</p>
                 <pre className="h-64 overflow-auto rounded-lg bg-green-50 p-2 text-xs dark:bg-green-900/20 dark:text-white/80">{propuesta.despues}</pre>
               </div>
             </div>
@@ -1420,7 +1422,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
                 onClick={() => setPropuesta(null)}
                 className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white"
               >
-                Rechazar
+                {tr("Rechazar")}
               </button>
               <button
                 onClick={() => {
@@ -1430,7 +1432,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
                 }}
                 className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white"
               >
-                Aprobar y aplicar
+                {tr("Aprobar y aplicar")}
               </button>
             </div>
           </div>

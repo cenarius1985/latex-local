@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/client/api';
@@ -30,6 +31,7 @@ function claseEstado(estado: string): string {
    paginación en el navegador (la lista completa llega de una vez, como en
    MRI-US). Las acciones replican las de la página original: 👁️ ✏️ 🗑️ 🔗 📄. */
 export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => void; onEditar: (p: Paper) => void }) {
+  const { tr } = useIdioma();
   const [papers, setPapers] = useState<Paper[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +47,7 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
       const respuesta = await api<{ papers: unknown[] }>('/api/papers');
       setPapers(respuesta.papers.map(paperDeFila));
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'No se pudieron cargar los papers');
+      setError(error_ instanceof Error ? error_.message : tr("No se pudieron cargar los papers"));
     } finally {
       setCargando(false);
     }
@@ -75,14 +77,14 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
   const deLaPagina = visibles.slice((pagina - 1) * orden.limite, pagina * orden.limite);
 
   async function eliminar(p: Paper) {
-    const seguir = await confirmarAccion(`¿Eliminar «${p.nombre}» (${p.anio})?`, 'El paper y su PDF local se quitan del catálogo. No se puede deshacer.', 'Eliminar', true);
+    const seguir = await confirmarAccion(tr("¿Eliminar «{0}» ({1})?", p.nombre, p.anio), tr("El paper y su PDF local se quitan del catálogo. No se puede deshacer."), tr("Eliminar"), true);
     if (!seguir) return;
     try {
       await api('/api/papers/' + p.id, { method: 'DELETE', body: '{}' });
-      avisoExito('Paper eliminado', `«${p.titulo.slice(0, 60)}…» salió del catálogo.`);
+      avisoExito(tr("Paper eliminado"), tr("«{0}…» salió del catálogo.", p.titulo.slice(0, 60)));
       await cargar();
     } catch (error_) {
-      avisoError('No se pudo eliminar', error_ instanceof Error ? error_.message : 'Error inesperado');
+      avisoError(tr("No se pudo eliminar"), error_ instanceof Error ? error_.message : tr("Error inesperado"));
     }
   }
 
@@ -99,7 +101,7 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
         <div className="mb-2 flex flex-wrap items-center gap-3">
           <input
             type="text"
-            placeholder="Buscar por título, nombre, autores, revista o año…"
+            placeholder={tr("Buscar por título, nombre, autores, revista o año…")}
             value={busqueda}
             onChange={(e) => {
               setBusqueda(e.target.value);
@@ -108,94 +110,94 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
             className={`${ENTRADA} flex-1`}
           />
           <button onClick={() => setMostrarFiltros(!mostrarFiltros)} className={SECUNDARIO}>
-            Filtros {mostrarFiltros ? '▲' : '▼'}
+            {tr("Filtros")} {mostrarFiltros ? '▲' : '▼'}
           </button>
         </div>
         {mostrarFiltros ? (
           <div className="grid grid-cols-1 gap-3 border-t border-gray-200 pt-4 dark:border-white/10 md:grid-cols-2 lg:grid-cols-3">
             <div>
-              <label className={ETIQUETA}>Año desde</label>
+              <label className={ETIQUETA}>{tr("Año desde")}</label>
               <input type="number" value={filtros.anioDesde ?? ''} onChange={(e) => setFiltros((f) => ({ ...f, anioDesde: e.target.value ? parseInt(e.target.value) : undefined }))} placeholder="1990" className={ENTRADA} />
             </div>
             <div>
-              <label className={ETIQUETA}>Año hasta</label>
+              <label className={ETIQUETA}>{tr("Año hasta")}</label>
               <input type="number" value={filtros.anioHasta ?? ''} onChange={(e) => setFiltros((f) => ({ ...f, anioHasta: e.target.value ? parseInt(e.target.value) : undefined }))} placeholder="2026" className={ENTRADA} />
             </div>
             <div>
-              <label className={ETIQUETA}>Categoría</label>
+              <label className={ETIQUETA}>{tr("Categoría")}</label>
               <select value={filtros.categoria ?? ''} onChange={(e) => setFiltros((f) => ({ ...f, categoria: e.target.value || undefined }))} className={ENTRADA}>
-                <option value="">Todas las categorías</option>
+                <option value="">{tr("Todas las categorías")}</option>
                 {CATEGORIAS.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className={ETIQUETA}>Estado</label>
+              <label className={ETIQUETA}>{tr("Estado")}</label>
               <select value={filtros.estado ?? ''} onChange={(e) => setFiltros((f) => ({ ...f, estado: e.target.value || undefined }))} className={ENTRADA}>
-                <option value="">Todos los estados</option>
+                <option value="">{tr("Todos los estados")}</option>
                 {ESTADOS.map((e) => (
-                  <option key={e} value={e}>{e}</option>
+                  <option key={e} value={e}>{tr(e)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className={ETIQUETA}>Autor</label>
-              <input type="text" value={filtros.autor ?? ''} onChange={(e) => setFiltros((f) => ({ ...f, autor: e.target.value || undefined }))} placeholder="Apellido" className={ENTRADA} />
+              <label className={ETIQUETA}>{tr("Autor")}</label>
+              <input type="text" value={filtros.autor ?? ''} onChange={(e) => setFiltros((f) => ({ ...f, autor: e.target.value || undefined }))} placeholder={tr("Apellido")} className={ENTRADA} />
             </div>
             <div>
-              <label className={ETIQUETA}>Revista</label>
-              <input type="text" value={filtros.revista ?? ''} onChange={(e) => setFiltros((f) => ({ ...f, revista: e.target.value || undefined }))} placeholder="Nombre de la revista" className={ENTRADA} />
+              <label className={ETIQUETA}>{tr("Revista")}</label>
+              <input type="text" value={filtros.revista ?? ''} onChange={(e) => setFiltros((f) => ({ ...f, revista: e.target.value || undefined }))} placeholder={tr("Nombre de la revista")} className={ENTRADA} />
             </div>
             <div className="md:col-span-2 lg:col-span-3">
-              <button onClick={() => setFiltros({})} className={SECUNDARIO}>Limpiar filtros</button>
+              <button onClick={() => setFiltros({})} className={SECUNDARIO}>{tr("Limpiar filtros")}</button>
             </div>
           </div>
         ) : null}
       </div>
 
       <p className="text-sm text-gray-600 dark:text-gray-400">
-        Mostrando {deLaPagina.length} de {visibles.length} papers
+        {tr("Mostrando")} {deLaPagina.length} {tr("de")} {visibles.length} papers
         <select
           value={orden.limite}
           onChange={(e) => setOrden((prev) => ({ ...prev, limite: parseInt(e.target.value), pagina: 1 }))}
           className="ms-2 rounded-lg border bg-white/0 p-1 text-sm dark:bg-white/5 dark:text-white"
         >
           {[5, 10, 25, 50].map((n) => (
-            <option key={n} value={n}>{n} por página</option>
+            <option key={n} value={n}>{n} {tr("por página")}</option>
           ))}
         </select>
       </p>
 
       <div className={`${TARJETA} overflow-hidden`}>
         {cargando ? (
-          <p className="p-8 text-center text-gray-600 dark:text-gray-400">Cargando papers…</p>
+          <p className="p-8 text-center text-gray-600 dark:text-gray-400">{tr("Cargando papers…")}</p>
         ) : error ? (
           <div className="p-8 text-center">
             <p className="text-error-600">{error}</p>
-            <button onClick={cargar} className="mt-2 rounded-xl bg-brand-500 px-4 py-2 text-sm text-white hover:bg-brand-600">Reintentar</button>
+            <button onClick={cargar} className="mt-2 rounded-xl bg-brand-500 px-4 py-2 text-sm text-white hover:bg-brand-600">{tr("Reintentar")}</button>
           </div>
         ) : deLaPagina.length === 0 ? (
-          <p className="p-8 text-center text-gray-500 dark:text-gray-400">No se encontraron papers con esa búsqueda.</p>
+          <p className="p-8 text-center text-gray-500 dark:text-gray-400">{tr("No se encontraron papers con esa búsqueda.")}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200 dark:divide-white/10">
               <thead>
                 <tr className="bg-gray-50 dark:!bg-white/5">
                   <th onClick={() => cambiarOrden('numero')} className="w-16 cursor-pointer px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60">
-                    N° {icono('numero')}
+                    {tr("N°")} {icono('numero')}
                   </th>
-                  <th className="w-32 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60">Nombre</th>
+                  <th className="w-32 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60">{tr("Nombre")}</th>
                   <th onClick={() => cambiarOrden('anio')} className="hidden w-20 cursor-pointer px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60 lg:table-cell">
-                    Año {icono('anio')}
+                    {tr("Año")} {icono('anio')}
                   </th>
                   <th onClick={() => cambiarOrden('titulo')} className="cursor-pointer px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60">
-                    Título {icono('titulo')}
+                    {tr("Título")} {icono('titulo')}
                   </th>
-                  <th className="hidden w-44 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60 xl:table-cell">Autores</th>
-                  <th className="hidden w-36 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60 lg:table-cell">Categoría</th>
-                  <th className="w-28 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60">Estado</th>
-                  <th className="w-32 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60">Acciones</th>
+                  <th className="hidden w-44 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60 xl:table-cell">{tr("Autores")}</th>
+                  <th className="hidden w-36 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60 lg:table-cell">{tr("Categoría")}</th>
+                  <th className="w-28 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60">{tr("Estado")}</th>
+                  <th className="w-32 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-white/60">{tr("Acciones")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 bg-white dark:divide-white/10 dark:!bg-navy-700">
@@ -210,18 +212,18 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
                       <span className="inline-flex rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-medium text-brand-600 dark:!bg-brand-500/20 dark:text-brand-300">{p.categoria}</span>
                     </td>
                     <td className="px-3 py-3">
-                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${claseEstado(p.estado)}`}>{p.estado}</span>
+                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${claseEstado(p.estado)}`}>{tr(p.estado)}</span>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">
                       <div className="flex items-center gap-1">
-                        <button onClick={() => onVer(p)} title="Ver detalles" className="p-1 text-brand-500 hover:text-brand-600">👁️</button>
-                        <button onClick={() => onEditar(p)} title="Editar" className="p-1 hover:opacity-70">✏️</button>
-                        <button onClick={() => eliminar(p)} title="Eliminar" className="p-1 hover:opacity-70">🗑️</button>
+                        <button onClick={() => onVer(p)} title={tr("Ver detalles")} className="p-1 text-brand-500 hover:text-brand-600">👁️</button>
+                        <button onClick={() => onEditar(p)} title={tr("Editar")} className="p-1 hover:opacity-70">✏️</button>
+                        <button onClick={() => eliminar(p)} title={tr("Eliminar")} className="p-1 hover:opacity-70">🗑️</button>
                         {p.urlArticulo ? (
-                          <a href={p.urlArticulo} target="_blank" rel="noopener noreferrer" title="Ver artículo online" className="hidden p-1 hover:opacity-70 md:inline-block">🔗</a>
+                          <a href={p.urlArticulo} target="_blank" rel="noopener noreferrer" title={tr("Ver artículo online")} className="hidden p-1 hover:opacity-70 md:inline-block">🔗</a>
                         ) : null}
                         {p.archivoNombre ? (
-                          <a href={`/api/papers/${p.id}/archivo`} target="_blank" rel="noopener noreferrer" title={`PDF local: ${p.archivoNombre}`} className="hidden p-1 hover:opacity-70 md:inline-block">📄</a>
+                          <a href={`/api/papers/${p.id}/archivo`} target="_blank" rel="noopener noreferrer" title={tr("PDF local: {0}", p.archivoNombre)} className="hidden p-1 hover:opacity-70 md:inline-block">📄</a>
                         ) : null}
                       </div>
                     </td>
@@ -236,9 +238,9 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
       {totalPaginas > 1 ? (
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <button onClick={() => setOrden((o) => ({ ...o, pagina: pagina - 1 }))} disabled={pagina === 1} className={`${SECUNDARIO} disabled:opacity-50`}>Anterior</button>
-            <span className="text-sm text-gray-600 dark:text-gray-400">Página {pagina} de {totalPaginas}</span>
-            <button onClick={() => setOrden((o) => ({ ...o, pagina: pagina + 1 }))} disabled={pagina === totalPaginas} className={`${SECUNDARIO} disabled:opacity-50`}>Siguiente</button>
+            <button onClick={() => setOrden((o) => ({ ...o, pagina: pagina - 1 }))} disabled={pagina === 1} className={`${SECUNDARIO} disabled:opacity-50`}>{tr("Anterior")}</button>
+            <span className="text-sm text-gray-600 dark:text-gray-400">{tr("Página")} {pagina} {tr("de")} {totalPaginas}</span>
+            <button onClick={() => setOrden((o) => ({ ...o, pagina: pagina + 1 }))} disabled={pagina === totalPaginas} className={`${SECUNDARIO} disabled:opacity-50`}>{tr("Siguiente")}</button>
           </div>
         </div>
       ) : null}

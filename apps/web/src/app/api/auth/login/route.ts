@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { crearSesion, csrfValido, asegurarCsrf } from '@/lib/auth/session';
@@ -5,7 +6,7 @@ import { normalizarCorreo, verificarClave } from '@/lib/auth/passwords';
 import { estaBloqueado, limpiarFallos, minutosRestantes, registrarFallo } from '@/lib/auth/lockout';
 
 /* Login con bloqueo por intentos fallidos, por cuenta y por dirección. */
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -43,3 +44,5 @@ export async function POST(request: Request) {
   // Con la clave inicial sin cambiar, el cliente va directo al cambio de clave (RF-E1-47).
   return NextResponse.json({ ok: true, cambia_clave: Boolean(usuario.debe_cambiar_clave) });
 }
+
+export const POST = conIdioma(postRoute);

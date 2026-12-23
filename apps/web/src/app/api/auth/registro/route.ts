@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { crearSesion, csrfValido, asegurarCsrf } from '@/lib/auth/session';
@@ -7,7 +8,7 @@ import { sha256hex } from '@/lib/crypto';
 /* Registro. El primer usuario se convierte en dueño de la instalación; los
    siguientes exigen un código de invitación vigente. La clave de recuperación
    se muestra una sola vez: la base guarda solo su resumen. */
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -63,3 +64,5 @@ export async function POST(request: Request) {
     aviso: 'Guarda esta clave de recuperación ahora: se muestra una sola vez y sirve para volver a entrar si olvidas tu clave.',
   });
 }
+
+export const POST = conIdioma(postRoute);

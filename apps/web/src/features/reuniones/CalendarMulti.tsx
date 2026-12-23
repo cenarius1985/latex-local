@@ -1,10 +1,9 @@
 "use client";
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useMemo, useState } from "react";
 import { isValidDateString } from "./slots";
 
-const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-const WEEKDAYS = ["lu", "ma", "mi", "ju", "vi", "sá", "do"];
 const MAX_YEARS_AHEAD = 2;
 
 function monthMatrix(year: number, month: number): (string | null)[][] {
@@ -31,6 +30,9 @@ export function CalendarMulti({
   onChange: (dates: string[]) => void;
   maxDates?: number;
 }) {
+  const { tr, locale } = useIdioma();
+  const weekdays = Array.from({ length: 7 }, (_, i) =>
+    new Date(2024, 0, 1 + i).toLocaleDateString(locale, { weekday: 'short' }).slice(0, 2));
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
@@ -48,7 +50,7 @@ export function CalendarMulti({
       onChange(value.filter((d) => d !== date));
     } else {
       if (value.length >= maxDates) {
-        setLimitMsg(`Máximo ${maxDates} fechas`);
+        setLimitMsg(tr("Máximo {0} fechas", maxDates));
         return;
       }
       onChange([...value, date].sort());
@@ -69,18 +71,18 @@ export function CalendarMulti({
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <button type="button" className="btn-ghost px-2 py-1" onClick={() => nav(-1)} aria-label="Mes anterior">
+        <button type="button" className="btn-ghost px-2 py-1" onClick={() => nav(-1)} aria-label={tr("Mes anterior")}>
           ←
         </button>
         <span className="text-sm font-semibold capitalize">
-          {MONTHS[month]} {year}
+          {new Date(year, month, 1).toLocaleString(locale, { month: 'long' })} {year}
         </span>
-        <button type="button" className="btn-ghost px-2 py-1" onClick={() => nav(1)} aria-label="Mes siguiente">
+        <button type="button" className="btn-ghost px-2 py-1" onClick={() => nav(1)} aria-label={tr("Mes siguiente")}>
           →
         </button>
       </div>
       <div className="grid grid-cols-7 gap-1 text-center">
-        {WEEKDAYS.map((w) => (
+        {weekdays.map((w) => (
           <span key={w} className="text-[10px] font-medium text-gray-400">
             {w}
           </span>
@@ -111,13 +113,13 @@ export function CalendarMulti({
       </div>
       <div className="mt-2 flex items-center justify-between text-xs">
         <span className="text-gray-500">
-          {value.length} fecha{value.length === 1 ? "" : "s"} seleccionada{value.length === 1 ? "" : "s"}
+          {value.length === 1 ? tr("1 fecha seleccionada") : tr("{0} fechas seleccionadas", value.length)}
         </span>
         <div className="flex items-center gap-2">
           {limitMsg && <span className="text-red-500">{limitMsg}</span>}
           {value.length > 0 && (
             <button type="button" className="text-gray-500 underline hover:text-gray-700" onClick={() => { onChange([]); setLimitMsg(null); }}>
-              limpiar
+              {tr("limpiar")}
             </button>
           )}
         </div>

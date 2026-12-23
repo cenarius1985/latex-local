@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
@@ -95,7 +96,7 @@ async function verificar(proveedor: ProveedorIa) {
   }
 }
 
-export async function GET() {
+async function getRoute(_request: Request) {
   try {
     const sesion = await exigirSesion();
     await sembrarProveedores();
@@ -131,7 +132,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -247,3 +248,6 @@ export async function POST(request: Request) {
     return errorEngine(error);
   }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);

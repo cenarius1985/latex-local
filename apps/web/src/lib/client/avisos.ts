@@ -1,11 +1,16 @@
 'use client';
 
+import { traducir } from '../../i18n/idiomas';
 import Swal from 'sweetalert2';
 
 /* Avisos de SweetAlert2 con el estilo habitual de guardado: lo que sale bien
    se cierra solo (icono, temporizador y sin botón) y el error muestra el
    detalle con un botón rojo. En modo oscuro (clase `dark` en <body>) el cuadro
    sigue el tema de la aplicación. */
+
+// SweetAlert se crea fuera de React. Leer el idioma en el momento de abrirlo.
+const tr = (mensaje: string, ...valores: unknown[]) =>
+  traducir(typeof document !== 'undefined' && document.documentElement?.lang === 'en' ? 'en' : 'es', mensaje, ...valores);
 
 const ROJO_ERROR = '#dc2626';
 const AZUL_MARCA = '#422AFB';
@@ -33,8 +38,8 @@ function avisoQueSeCierraSolo(titulo: string, detalle: string, reenfocar?: () =>
 
 export function avisoGuardado(ruta: string, habiaCambios: boolean, reenfocar?: () => void) {
   avisoQueSeCierraSolo(
-    'Guardado satisfactoriamente',
-    habiaCambios ? `${ruta} se guardó correctamente.` : `${ruta} no tenía cambios pendientes: ya estaba guardado.`,
+    tr('Guardado satisfactoriamente'),
+    habiaCambios ? tr('{0} se guardó correctamente.', ruta) : tr('{0} no tenía cambios pendientes: ya estaba guardado.', ruta),
     reenfocar
   );
 }
@@ -43,9 +48,9 @@ export function avisoErrorGuardado(detalle: string) {
   void Swal.fire({
     ...tema(),
     icon: 'error',
-    title: 'Error al guardar',
+    title: tr('Error al guardar'),
     text: detalle,
-    confirmButtonText: 'Aceptar',
+    confirmButtonText: tr('Aceptar'),
     confirmButtonColor: ROJO_ERROR,
   });
 }
@@ -54,9 +59,9 @@ export function avisoNadaQueGuardar() {
   void Swal.fire({
     ...tema(),
     icon: 'info',
-    title: 'Nada que guardar',
-    text: 'Abre un archivo del árbol para editarlo.',
-    confirmButtonText: 'Aceptar',
+    title: tr('Nada que guardar'),
+    text: tr('Abre un archivo del árbol para editarlo.'),
+    confirmButtonText: tr('Aceptar'),
     confirmButtonColor: AZUL_MARCA,
   });
 }
@@ -75,7 +80,7 @@ export function avisoError(titulo: string, detalle: string) {
     icon: 'error',
     title: titulo,
     text: detalle,
-    confirmButtonText: 'Aceptar',
+    confirmButtonText: tr('Aceptar'),
     confirmButtonColor: ROJO_ERROR,
   });
 }
@@ -91,7 +96,7 @@ export async function confirmarAccion(titulo: string, texto: string, boton: stri
     showCancelButton: true,
     confirmButtonText: boton,
     confirmButtonColor: peligrosa ? ROJO_ERROR : AZUL_MARCA,
-    cancelButtonText: 'Cancelar',
+    cancelButtonText: tr('Cancelar'),
   });
   return resultado.isConfirmed;
 }
@@ -102,7 +107,7 @@ export async function pedirTexto(
   titulo: string,
   texto: string,
   valorInicial = '',
-  textoBoton = 'Aceptar',
+  textoBoton = tr('Aceptar'),
   validar?: (valor: string) => string
 ): Promise<string | null> {
   const resultado = await Swal.fire({
@@ -115,10 +120,10 @@ export async function pedirTexto(
     showCancelButton: true,
     confirmButtonText: textoBoton,
     confirmButtonColor: AZUL_MARCA,
-    cancelButtonText: 'Cancelar',
+    cancelButtonText: tr('Cancelar'),
     preConfirm: (valor: string) => {
       const limpio = String(valor ?? '').trim();
-      const problema = !limpio ? 'Escribe un nombre.' : validar?.(limpio);
+      const problema = !limpio ? tr('Escribe un nombre.') : validar?.(limpio);
       if (problema) {
         Swal.showValidationMessage(problema);
         return false;
@@ -136,7 +141,7 @@ export function avisoAtencion(titulo: string, detalle: string) {
     icon: 'warning',
     title: titulo,
     text: detalle,
-    confirmButtonText: 'Aceptar',
+    confirmButtonText: tr('Aceptar'),
     confirmButtonColor: AZUL_MARCA,
   });
 }

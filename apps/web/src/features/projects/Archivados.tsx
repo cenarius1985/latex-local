@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -16,12 +17,12 @@ interface Archivado {
   archivado_en: string | null;
 }
 
-function fecha(iso: string | null): string {
+function fecha(iso: string | null, locale: string): string {
   if (!iso) return 'fecha desconocida';
   const fecha_ = new Date(iso);
   return Number.isNaN(fecha_.getTime())
     ? 'fecha desconocida'
-    : fecha_.toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' });
+    : fecha_.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 /* Archivar conserva la carpeta del proyecto en .archived/ (los documentos
@@ -29,6 +30,7 @@ function fecha(iso: string | null): string {
    restaura el proyecto con su nombre original y su historial intacto. Si ya
    existe otro proyecto con ese nombre, el motor lo explica y no mueve nada. */
 export default function Archivados() {
+  const { tr, locale } = useIdioma();
   const [archivados, setArchivados] = useState<Archivado[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -38,7 +40,7 @@ export default function Archivados() {
       const respuesta = await api<{ archivados: Archivado[] }>('/api/proyectos/archivados');
       setArchivados(respuesta.archivados);
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'No se pudieron cargar los archivados');
+      setError(error_ instanceof Error ? error_.message : tr("No se pudieron cargar los archivados"));
     }
   }
 
@@ -48,9 +50,9 @@ export default function Archivados() {
 
   async function restaurar(a: Archivado) {
     const seguir = await confirmarAccion(
-      `¿Restaurar «${a.nombre}»?`,
-      'La carpeta vuelve al registro de proyectos con su historial. Si ya existe otro proyecto con ese nombre, no se mueve nada y te aviso.',
-      'Restaurar',
+      tr("¿Restaurar «{0}»?", a.nombre),
+      tr("La carpeta vuelve al registro de proyectos con su historial. Si ya existe otro proyecto con ese nombre, no se mueve nada y te aviso."),
+      tr("Restaurar"),
       false
     );
     if (!seguir) return;
@@ -60,10 +62,10 @@ export default function Archivados() {
         method: 'POST',
         body: JSON.stringify({ carpeta: a.carpeta, enlazada: a.linked, archivo_principal: a.archivo_principal, motor: a.motor }),
       });
-      avisoExito('Proyecto restaurado', `«${a.nombre}» volvió a Mis proyectos.`);
+      avisoExito(tr("Proyecto restaurado"), tr("«{0}» volvió a Mis proyectos.", a.nombre));
       await cargar();
     } catch (error_) {
-      avisoError('No se pudo restaurar', error_ instanceof Error ? error_.message : 'Error inesperado');
+      avisoError(tr("No se pudo restaurar"), error_ instanceof Error ? error_.message : tr("Error inesperado"));
     } finally {
       setOcupado(false);
     }
@@ -72,26 +74,25 @@ export default function Archivados() {
   return (
     <div className="mt-3">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold text-navy-700 dark:text-white">Proyectos archivados</h1>
+        <h1 className="text-3xl font-bold text-navy-700 dark:text-white">{tr("Proyectos archivados")}</h1>
         <Link
           href="/proyectos"
           className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-medium text-navy-700 transition hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
         >
-          ← Mis proyectos
+          {tr("← Mis proyectos")}
         </Link>
       </div>
 
       <p className="mb-6 text-sm text-gray-600 dark:text-gray-400">
-        Archivar no borra nada: la carpeta queda conservada en el registro
-        (<code>.archived/</code>) con su historial. Desde aquí puedes devolver cualquier proyecto a «Mis proyectos».
+        {tr("Archivar no borra nada: la carpeta queda conservada en el registro (")}<code>.archived/</code>{tr(") con su historial. Desde aquí puedes devolver cualquier proyecto a «Mis proyectos».")}
       </p>
 
       {error ? <p className="mb-4 rounded-lg bg-error-100 px-4 py-3 text-sm text-error-600" role="alert">{error}</p> : null}
 
       {archivados.length === 0 && !error ? (
         <div className="rounded-2xl border border-dashed border-gray-300 p-16 text-center dark:border-white/20">
-          <p className="mb-2 text-lg font-medium text-navy-700 dark:text-white">No hay proyectos archivados</p>
-          <p className="text-sm text-gray-600 dark:text-gray-400">Cuando archives uno con 🗃 aparecerá aquí para poder recuperarlo.</p>
+          <p className="mb-2 text-lg font-medium text-navy-700 dark:text-white">{tr("No hay proyectos archivados")}</p>
+          <p className="text-sm text-gray-600 dark:text-gray-400">{tr("Cuando archives uno con 🗃 aparecerá aquí para poder recuperarlo.")}</p>
         </div>
       ) : null}
 
@@ -108,10 +109,10 @@ export default function Archivados() {
               <div className="min-w-0">
                 <h3 className="truncate text-lg font-bold text-navy-700 dark:text-white" title={a.nombre}>{a.nombre}</h3>
                 <p className="text-xs text-gray-600 dark:text-gray-400">
-                  archivado el {fecha(a.archivado_en)}
+                  {tr("archivado el")} {tr(fecha(a.archivado_en, locale))}
                 </p>
                 <p className="text-xs text-gray-600 dark:text-gray-400">
-                  {a.linked ? 'carpeta vinculada' : 'proyecto local'} · {a.archivo_principal} · {a.motor}
+                  {a.linked ? tr("carpeta vinculada") : tr("proyecto local")} · {a.archivo_principal} · {a.motor}
                 </p>
               </div>
             </div>
@@ -120,7 +121,7 @@ export default function Archivados() {
               disabled={ocupado}
               className="mt-auto rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
             >
-              Restaurar
+              {tr("Restaurar")}
             </button>
           </div>
         ))}

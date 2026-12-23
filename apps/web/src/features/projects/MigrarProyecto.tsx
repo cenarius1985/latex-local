@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -17,6 +18,7 @@ const ESTILO_BOTON_SECUNDARIO =
   'rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-navy-700 dark:border-white/20 dark:text-white';
 
 export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: string; abierto: boolean; cerrar: () => void }) {
+  const { tr } = useIdioma();
   const [plan, setPlan] = useState<PlanOrden | null>(null);
   const [incluirSinUso, setIncluirSinUso] = useState<string[]>([]);
   const [ocupado, setOcupado] = useState(false);
@@ -36,7 +38,7 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
     setOcupado(true);
     api<PlanOrden>(`/api/motor/projects/${encodeURIComponent(nombre)}/ordenar/vista`, { method: 'POST', body: JSON.stringify({ incluir_sin_uso: [] }) })
       .then(setPlan)
-      .catch((error_: unknown) => setError(error_ instanceof Error ? error_.message : 'La vista previa falló'))
+      .catch((error_: unknown) => setError(error_ instanceof Error ? error_.message : tr("La vista previa falló")))
       .finally(() => setOcupado(false));
   }, [abierto, nombre]);
 
@@ -47,7 +49,7 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
       setPlan(await api<PlanOrden>(`/api/motor/projects/${encodeURIComponent(nombre)}/ordenar/vista`, { method: 'POST', body: JSON.stringify({ incluir_sin_uso: incluir, perfil: perfilTabla }) }));
       setIncluirSinUso(incluir);
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'La vista previa falló');
+      setError(error_ instanceof Error ? error_.message : tr("La vista previa falló"));
     } finally {
       setOcupado(false);
     }
@@ -80,7 +82,7 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
 
   async function archivarOrdenado(name: string) {
     await api('/api/proyectos/' + encodeURIComponent(name), { method: 'DELETE', body: '{}' }).catch((error_: unknown) =>
-      avisoError('No se pudo archivar', error_ instanceof Error ? error_.message : 'Error inesperado')
+      avisoError(tr("No se pudo archivar"), error_ instanceof Error ? error_.message : tr("Error inesperado"))
     );
   }
 
@@ -89,9 +91,9 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && cerrar()}>
       <div className="my-8 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl dark:!bg-navy-700">
-        <h3 className="mb-1 text-xl font-bold text-navy-700 dark:text-white">Ordenar «{nombre}» a la convención</h3>
+        <h3 className="mb-1 text-xl font-bold text-navy-700 dark:text-white">{tr("Ordenar «")}{nombre}{tr("» a la convención")}</h3>
         <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
-          Nace «{entregado?.name ?? `${nombre}-ordenado`}»; este proyecto queda intacto para comparar.
+          {tr("Nace «")}{entregado?.name ?? `${nombre}-ordenado`}{tr("»; este proyecto queda intacto para comparar.")}
         </p>
 
         {error ? <p className="mb-3 rounded-lg bg-error-100 px-3 py-2 text-sm text-error-600" role="alert">{error}</p> : null}
@@ -102,21 +104,19 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
           </div>
         ) : null}
 
-        {ocupado && !plan ? <p className="text-sm text-gray-600 dark:text-gray-400">Calculando el plan en seco…</p> : null}
+        {ocupado && !plan ? <p className="text-sm text-gray-600 dark:text-gray-400">{tr("Calculando el plan en seco…")}</p> : null}
 
         {plan && !entregado ? (
           <>
             {plan.ya_ordenado ? (
-              <p className="mb-3 text-sm text-navy-700 dark:text-white">Este proyecto ya sigue la convención: no hay nada que cambiar.</p>
+              <p className="mb-3 text-sm text-navy-700 dark:text-white">{tr("Este proyecto ya sigue la convención: no hay nada que cambiar.")}</p>
             ) : (
               <p className="mb-2 text-sm font-medium text-navy-700 dark:text-white">
-                Se mueven {plan.movimientos.length} archivos · Se renombran {plan.movimientos.filter((m) => m.renombrado).length} ·
-                Se reescriben {plan.reescrituras.length} referencias · Dejan fuera {plan.sin_uso.reduce((n, s) => n + s.archivos.length, 0)} ·
-                Sin resolver {plan.no_resueltas.length} · Colisiones {plan.colisiones.length}
+                {tr("Se mueven")} {plan.movimientos.length} {tr("archivos · Se renombran")} {plan.movimientos.filter((m) => m.renombrado).length} {tr("· Se reescriben")} {plan.reescrituras.length} {tr("referencias · Dejan fuera")} {plan.sin_uso.reduce((n, s) => n + s.archivos.length, 0)} {tr("· Sin resolver")} {plan.no_resueltas.length} {tr("· Colisiones")} {plan.colisiones.length}
               </p>
             )}
             <details className="mb-3 text-sm text-gray-600 dark:text-gray-400" open>
-              <summary className="cursor-pointer">Movimientos</summary>
+              <summary className="cursor-pointer">{tr("Movimientos")}</summary>
               <ul className="ml-4 mt-2 max-h-40 list-disc overflow-y-auto text-xs">
                 {plan.movimientos.slice(0, 60).map((m) => (
                   <li key={m.de}>
@@ -128,7 +128,7 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
             </details>
             {plan.sin_uso.length > 0 ? (
               <div className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                <p className="mb-1">Se dejan fuera (el original lo conserva siempre):</p>
+                <p className="mb-1">{tr("Se dejan fuera (el original lo conserva siempre):")}</p>
                 {plan.sin_uso.map((s) => (
                   <label key={s.carpeta} className="ml-2 flex items-center gap-2">
                     <input
@@ -143,19 +143,18 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
                       }}
                       disabled={ocupado}
                     />
-                    <code>{s.carpeta}/</code> ({s.archivos.length} archivos) — incluir en otros/
+                    <code>{s.carpeta}/</code> ({s.archivos.length} {tr("archivos) — incluir en otros/")}
                   </label>
                 ))}
               </div>
             ) : null}
             <SelectorPerfil perfil={perfilTabla} alCambiar={setPerfilTabla} />
             <p className="mb-3 text-xs text-gray-500 dark:text-white/60">
-              Al confirmar se compilan el original (en una copia temporal) y el resultado con el mismo motor y se comparan
-              página a página; si no coinciden, no se entrega nada.
+              {tr("Al confirmar se compilan el original (en una copia temporal) y el resultado con el mismo motor y se comparan página a página; si no coinciden, no se entrega nada.")}
             </p>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={cerrar} className={ESTILO_BOTON_SECUNDARIO}>
-                Cerrar
+                {tr("Cerrar")}
               </button>
               <button
                 type="button"
@@ -163,7 +162,7 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
                 onClick={() => void migrar()}
                 className="rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60"
               >
-                {ocupado ? 'Migrando y verificando…' : 'Migrar'}
+                {ocupado ? tr("Migrando y verificando…") : tr("Migrar")}
               </button>
             </div>
           </>
@@ -173,18 +172,17 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
           <>
             <p className="mb-2 text-lg font-medium text-navy-700 dark:text-white">
               {exito
-                ? `Migración verificada: original ${entregado.informe.compilacion_origen?.paginas ?? '?'} página(s), ordenado ${entregado.informe.compilacion?.paginas ?? '?'} página(s)`
-                : 'La migración no pasó la verificación'}
+                ? tr("Migración verificada: original {0} página(s), ordenado {1} página(s)", entregado.informe.compilacion_origen?.paginas ?? '?', entregado.informe.compilacion?.paginas ?? '?')
+                : tr("La migración no pasó la verificación")}
             </p>
             {(entregado.informe.paginas_distintas?.length ?? 0) > 0 ? (
               <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                Páginas con texto distinto del original (sin bloquear): {entregado.informe.paginas_distintas?.join(', ')}
+                {tr("Páginas con texto distinto del original (sin bloquear):")} {entregado.informe.paginas_distintas?.join(', ')}
               </p>
             ) : null}
             <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-              Principal <code>{entregado.informe.archivo_principal}</code> · motor {entregado.informe.motor} ·
-              {' '}{entregado.informe.movimientos} archivos movidos · {entregado.informe.reescrituras} referencias reescritas.
-              El informe quedó guardado con el proyecto nuevo.
+              {tr("Principal")} <code>{entregado.informe.archivo_principal}</code> {tr("· motor")} {entregado.informe.motor} ·
+              {' '}{entregado.informe.movimientos} {tr("archivos movidos ·")} {entregado.informe.reescrituras} {tr("referencias reescritas. El informe quedó guardado con el proyecto nuevo.")}
             </p>
             <div className="flex flex-wrap justify-end gap-2">
               <button
@@ -192,14 +190,14 @@ export default function MigrarProyecto({ nombre, abierto, cerrar }: { nombre: st
                 onClick={() => void archivarOrdenado(entregado.name).then(() => { cerrar(); })}
                 className={ESTILO_BOTON_SECUNDARIO}
               >
-                Archivar el ordenado
+                {tr("Archivar el ordenado")}
               </button>
               <button
                 type="button"
                 onClick={() => router.push(`/proyectos/${encodeURIComponent(entregado.name)}/editor`)}
                 className="rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white"
               >
-                Abrir el ordenado
+                {tr("Abrir el ordenado")}
               </button>
             </div>
           </>

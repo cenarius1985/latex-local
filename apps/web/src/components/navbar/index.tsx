@@ -1,4 +1,6 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
+import { SelectorIdioma } from '@/i18n/Idioma';
 
 import React from 'react';
 import Campana from './Campana';
@@ -10,6 +12,7 @@ import { api } from '@/lib/client/api';
 /* Barra superior de Horizon UI. Adaptada de components/navbar/index.tsx de
    Datacef/DATA-TRACK (9cfff89). */
 const Navbar = (props: { onOpenSidenav: () => void; brandText: string; abierto?: boolean; compact?: boolean }) => {
+  const { tr } = useIdioma();
   const { onOpenSidenav, brandText, abierto, compact = false } = props;
   const [darkmode, setDarkmode] = React.useState(false);
   const [nombre, setNombre] = React.useState('');
@@ -34,9 +37,10 @@ const Navbar = (props: { onOpenSidenav: () => void; brandText: string; abierto?:
         <p className={`shrink font-bold capitalize text-navy-700 dark:text-white ${compact ? 'text-lg' : 'pt-6 text-[33px]'}`}>{brandText}</p>
       </div>
       <div className={`relative flex w-full flex-grow items-center justify-around gap-2 rounded-full bg-white px-2 shadow-xl shadow-shadow-500 dark:!bg-navy-800 dark:shadow-none md:w-auto md:flex-grow-0 md:gap-1 xl:gap-2 ${compact ? 'h-10 py-1' : 'mt-[3px] h-[61px] py-2'}`}>
+        <SelectorIdioma compacto />
         <Campana />
         <span
-          title={darkmode ? 'Modo claro' : 'Modo oscuro'}
+          title={darkmode ? tr("Modo claro") : tr("Modo oscuro")}
           className="flex cursor-pointer rounded-full p-2 text-xl text-gray-600 transition hover:bg-gray-100 dark:text-white dark:hover:bg-white/10"
           onClick={() => {
             document.body.classList.toggle('dark');
@@ -46,7 +50,7 @@ const Navbar = (props: { onOpenSidenav: () => void; brandText: string; abierto?:
           {darkmode ? <RiSunFill className="h-4 w-4 text-gray-600 dark:text-white" /> : <RiMoonFill className="h-4 w-4 text-gray-600 dark:text-white" />}
         </span>
         <span
-          title={abierto ? 'Cerrar menú lateral' : 'Abrir menú lateral'}
+          title={abierto ? tr("Cerrar menú lateral") : tr("Abrir menú lateral")}
           aria-expanded={abierto}
           className="flex cursor-pointer rounded-full p-2 text-xl text-gray-600 transition hover:bg-gray-100 dark:text-white dark:hover:bg-white/10"
           onClick={onOpenSidenav}
@@ -58,7 +62,7 @@ const Navbar = (props: { onOpenSidenav: () => void; brandText: string; abierto?:
           onClick={salir}
           className="rounded-full bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600"
         >
-          Salir
+          {tr("Salir")}
         </button>
       </div>
     </nav>

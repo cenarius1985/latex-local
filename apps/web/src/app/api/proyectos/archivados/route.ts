@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { csrfValido, exigirSesion } from '@/lib/auth/session';
@@ -14,7 +15,7 @@ interface ArchivadoMotor {
 
 /* Listado de archivados con la fecha en que se archivó cada uno: la guarda la
    base al archivar (la carpeta conservada en .archived/ no la sabe). */
-export async function GET() {
+async function getRoute(_request: Request) {
   try {
     await exigirSesion();
     const archivados = await engine.listarArchivados();
@@ -38,7 +39,7 @@ export async function GET() {
    si la fila no existía, por ejemplo en un proyecto creado solo en el motor).
    Sin fila, el Asistente IA, el Tablero y el Git dirían «Proyecto no
    encontrado» (regla dura aprendida el 2026-12-20). */
-export async function POST(request: Request) {
+async function postRoute(request: Request) {
   if (!(await csrfValido(request))) {
     return NextResponse.json({ detail: 'Solicitud no autorizada' }, { status: 403 });
   }
@@ -66,3 +67,6 @@ export async function POST(request: Request) {
     return errorEngine(error);
   }
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);

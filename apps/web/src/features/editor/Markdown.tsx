@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import ImagenMarkdown, { type SolicitudImagen } from '../markdown/ImagenMarkdown';
@@ -22,16 +23,31 @@ const titulos: Record<string,string> = {
   undo:'Deshacer', redo:'Rehacer', strikethrough:'Tachado',
 };
 
+function actualizarTitulos(root: HTMLElement, traducir: (label: string) => string) {
+  for (const [key, label] of Object.entries(titulos)) {
+    const button = root.querySelector('button.' + key);
+    button?.setAttribute('title', traducir(label));
+    button?.setAttribute('aria-label', traducir(label));
+  }
+}
+
 export default function Markdown({ valor, lector, cambiar, control, salto, ruta, proyecto, refrescar }: {
   proyecto: string; refrescar?: () => void;
   salto: MutableRefObject<{ruta: string; linea: number} | null>; ruta: string;
   valor: string; lector: boolean; cambiar: (v: string) => void;
   control: MutableRefObject<ControlMarkdown | null>;
 }) {
+  const { tr } = useIdioma();
   const host = useRef<HTMLDivElement>(null);
   const actual = useRef({ valor, cambiar, refrescar });
   const [solicitud, abrir] = useState<SolicitudImagen>();
   const editor = useRef<EasyMDE | null>(null);
+  const idiomaActual = useRef(tr);
+  useLayoutEffect(() => {
+    idiomaActual.current = tr;
+    if (host.current) actualizarTitulos(host.current, tr);
+  }, [tr]);
+
   const [error, fallo] = useState(false);
 
   useLayoutEffect(() => {
@@ -66,7 +82,7 @@ export default function Markdown({ valor, lector, cambiar, control, salto, ruta,
         const hasta = inicial ? { line:cursor.line, ch:inicial.hasta } : punto ?? cm.getCursor('to');
         abrir({ inicial:inicial ?? undefined, fichero, insertar(figura,nueva) {
           if (nueva) actual.current.refrescar?.();
-          if (cerrado || cm.getValue() !== contenido) throw Error('El documento cambió. Vuelve a seleccionar la imagen desde el proyecto.');
+          if (cerrado || cm.getValue() !== contenido) throw Error(idiomaActual.current("El documento cambió. Vuelve a seleccionar la imagen desde el proyecto."));
           cm.replaceRange(textoImagen(ruta,figura), desde,hasta,'+input');
         } });
       }
@@ -78,7 +94,7 @@ export default function Markdown({ valor, lector, cambiar, control, salto, ruta,
         toolbar: lector ? ['preview','side-by-side'] : [
           'bold','italic','strikethrough','heading','|','quote','code','unordered-list',
           'ordered-list','check-list','link',
-          { name:'figura', className:'fa fa-picture-o', title:'Insertar o editar imagen', action:() => mostrarImagen() },
+          { name:'figura', className:'fa fa-picture-o', title:idiomaActual.current("Insertar o editar imagen"), action:() => mostrarImagen() },
           'table','|','undo','redo','|','preview','side-by-side',
         ],
         renderingConfig:{ sanitizerFunction: html => vistaPrevia(html,proyecto,ruta,purify.default) },
@@ -108,10 +124,7 @@ export default function Markdown({ valor, lector, cambiar, control, salto, ruta,
         const texto = cm.getValue();
         if (!cerrado && !lector && texto !== actual.current.valor) actual.current.cambiar(texto);
       });
-      for (const [key,label] of Object.entries(titulos)) {
-        const b = root.querySelector('button.' + key);
-        if (b) { b.setAttribute('title', label); b.setAttribute('aria-label', label); }
-      }
+      actualizarTitulos(root, idiomaActual.current);
       control.current = {
         foco: () => cm.focus(), linea: () => cm.getCursor().line + 1,
         ir(n) {
@@ -139,10 +152,10 @@ export default function Markdown({ valor, lector, cambiar, control, salto, ruta,
     };
   }, [control, lector, salto, ruta, proyecto]);
 
-  return error ? <textarea aria-label="Markdown (texto sin formato)" className="h-5/6 w-full text-navy-700"
+  return error ? <textarea aria-label={tr("Markdown (texto sin formato)")} className="h-5/6 w-full text-navy-700"
     value={valor} readOnly={lector} onChange={e => cambiar(e.target.value)}/> :
     <>
-      <div ref={host} className="latex-markdown" aria-label="Editor Markdown"/>
+      <div ref={host} className="latex-markdown" aria-label={tr("Editor Markdown")}/>
       {solicitud && !lector && <ImagenMarkdown proyecto={proyecto} solicitud={solicitud} cerrar={() => {
         abrir(undefined); requestAnimationFrame(() => control.current?.foco());
       }}/>}

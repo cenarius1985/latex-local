@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextRequest, NextResponse } from 'next/server';
 import { MENSAJE_DEBE_CAMBIAR_CLAVE } from '@/lib/auth/cambiar-clave';
 import { sesionActual, csrfValido } from '@/lib/auth/session';
@@ -51,15 +52,20 @@ async function puente(request: NextRequest, contexto: Contexto, metodo: string) 
   return new NextResponse(respuesta.body, { status: respuesta.status, headers: salientes });
 }
 
-export async function GET(request: NextRequest, contexto: Contexto) {
+async function getRoute(request: NextRequest, contexto: Contexto) {
   return puente(request, contexto, 'GET');
 }
-export async function POST(request: NextRequest, contexto: Contexto) {
+async function postRoute(request: NextRequest, contexto: Contexto) {
   return puente(request, contexto, 'POST');
 }
-export async function PUT(request: NextRequest, contexto: Contexto) {
+async function putRoute(request: NextRequest, contexto: Contexto) {
   return puente(request, contexto, 'PUT');
 }
-export async function DELETE(request: NextRequest, contexto: Contexto) {
+async function deleteRoute(request: NextRequest, contexto: Contexto) {
   return puente(request, contexto, 'DELETE');
 }
+
+export const GET = conIdioma(getRoute);
+export const POST = conIdioma(postRoute);
+export const PUT = conIdioma(putRoute);
+export const DELETE = conIdioma(deleteRoute);

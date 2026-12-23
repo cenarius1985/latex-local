@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import React, { useMemo, useRef, useState } from 'react';
 import {
@@ -97,6 +98,7 @@ const nodoDe = (fila: Fila): Nodo => ('propio' in fila ? fila.nodo : fila);
 const hijosDe = (fila: Fila): Fila[] => ('propio' in fila ? fila.hijos : fila.hijos);
 
 export default function ArbolArchivos(props: Props) {
+  const { tr } = useIdioma();
   const { proyecto, archivos, actual, mainFile, onAbrir, onRecargar, renombrar, eliminar, olvidarRutas, esTexto, onBuscar, onReemplazados } = props;
   const base = `/api/motor/projects/${encodeURIComponent(proyecto)}`;
   const [expandidos, setExpandidos] = useState<Set<string>>(new Set());
@@ -128,7 +130,7 @@ export default function ArbolArchivos(props: Props) {
   const bajo = (ruta: string, prefijo: string) => ruta === prefijo || ruta.startsWith(prefijo + '/');
   const carpetaDe = (ruta: string) => ruta.split('/').slice(0, -1).join('/');
   const archivosEn = (prefijo: string) => archivos.filter((a) => a.type !== 'dir' && (!prefijo || bajo(a.path, prefijo))).length;
-  const fallo = (error: unknown, titulo: string) => avisoError(titulo, error instanceof Error ? error.message : 'No se pudo completar.');
+  const fallo = (error: unknown, titulo: string) => avisoError(titulo, error instanceof Error ? error.message : tr("No se pudo completar."));
 
   function expandirHasta(rutas: string[]) {
     setExpandidos((prev) => {
@@ -152,12 +154,12 @@ export default function ArbolArchivos(props: Props) {
 
   async function nuevaCarpeta(destino: string) {
     const ruta = await pedirTexto(
-      'Nueva carpeta',
+      tr("Nueva carpeta"),
       destino
-        ? `Dentro de ${destino}. Puedes crear varios niveles a la vez: teoria/resultados.`
-        : 'En la raíz del proyecto. Puedes crear varios niveles a la vez: capitulos/teoria.',
+        ? tr("Dentro de {0}. Puedes crear varios niveles a la vez: teoria/resultados.", destino)
+        : tr("En la raíz del proyecto. Puedes crear varios niveles a la vez: capitulos/teoria."),
       dentroDe(destino),
-      'Crear',
+      tr("Crear"),
       validarRutaProyecto
     );
     if (!ruta) return;
@@ -166,19 +168,19 @@ export default function ArbolArchivos(props: Props) {
       await onRecargar();
       expandirHasta([ruta]);
       setSeleccionada(ruta);
-      avisoExito('Carpeta creada', ruta);
+      avisoExito(tr("Carpeta creada"), ruta);
     } catch (error) {
-      fallo(error, 'No se pudo crear la carpeta');
+      fallo(error, tr("No se pudo crear la carpeta"));
     }
   }
 
   async function nuevoArchivo(destino: string) {
     const ruta = await pedirTexto(
-      'Nuevo archivo',
+      tr("Nuevo archivo"),
       `Escribe el nombre con su extensión, por ejemplo notas.md o texto.tex.${destino ? ` Dentro de ${destino}.` : ''}`,
       destino ? dentroDe(destino) : 'capitulos/',
-      'Crear',
-      (valor) => validarRutaProyecto(valor) || (extensionAdmitida(valor) ? '' : 'Ese formato no se admite en el proyecto.')
+      tr("Crear"),
+      (valor) => validarRutaProyecto(valor) || (extensionAdmitida(valor) ? '' : tr("Ese formato no se admite en el proyecto."))
     );
     if (!ruta) return;
     try {
@@ -186,18 +188,18 @@ export default function ArbolArchivos(props: Props) {
       await onRecargar();
       expandirHasta([ruta]);
       if (esTexto(ruta)) onAbrir(ruta);
-      avisoExito('Archivo creado', ruta);
+      avisoExito(tr("Archivo creado"), ruta);
     } catch (error) {
-      fallo(error, 'No se pudo crear el archivo');
+      fallo(error, tr("No se pudo crear el archivo"));
     }
   }
 
   async function renombrarArchivo(nodo: Nodo) {
     const destino = await pedirTexto(
-      'Renombrar o mover',
-      'Nombre nuevo o ruta completa: capitulos/teoria.tex lo lleva a esa carpeta.',
+      tr("Renombrar o mover"),
+      tr("Nombre nuevo o ruta completa: capitulos/teoria.tex lo lleva a esa carpeta."),
       nodo.path,
-      'Renombrar',
+      tr("Renombrar"),
       validarRutaProyecto
     );
     if (!destino || destino === nodo.path) return;
@@ -205,21 +207,21 @@ export default function ArbolArchivos(props: Props) {
     if (!respuesta) return;
     expandirHasta([destino]);
     const aviso = textoDeMenciones(respuesta.menciona ?? [], nombreSinExtension(nodo.name));
-    if (aviso) avisoAtencion(`Renombrado a ${destino}`, aviso);
-    else avisoExito('Renombrado', `${nodo.path} → ${destino}`);
+    if (aviso) avisoAtencion(tr("Renombrado a {0}", destino), aviso);
+    else avisoExito(tr("Renombrado"), `${nodo.path} → ${destino}`);
   }
 
   async function eliminarArchivo(nodo: Nodo) {
-    if (!(await confirmarAccion('Eliminar archivo', `¿Eliminar ${nodo.path}? Queda en el historial y se puede restaurar.`, 'Eliminar'))) return;
-    if (await eliminar(nodo.path)) avisoExito('Eliminado', `${nodo.path} queda en el historial.`);
+    if (!(await confirmarAccion(tr("Eliminar archivo"), tr("¿Eliminar {0}? Queda en el historial y se puede restaurar.", nodo.path), tr("Eliminar")))) return;
+    if (await eliminar(nodo.path)) avisoExito(tr("Eliminado"), tr("{0} queda en el historial.", nodo.path));
   }
 
   async function renombrarCarpeta(nodo: Nodo) {
     const destino = await pedirTexto(
-      'Mover o renombrar carpeta',
-      'Lo que contiene cambia de ruta con ella. Escribe la carpeta destino (por ejemplo capitulos/teoria).',
+      tr("Mover o renombrar carpeta"),
+      tr("Lo que contiene cambia de ruta con ella. Escribe la carpeta destino (por ejemplo capitulos/teoria)."),
       nodo.path,
-      'Mover',
+      tr("Mover"),
       validarRutaProyecto
     );
     if (!destino || destino === nodo.path) return;
@@ -234,38 +236,38 @@ export default function ArbolArchivos(props: Props) {
       setExpandidos((prev) => trasladarAbiertas(prev, nodo.path, destino));
       setSeleccionada(destino);
       const aviso = textoDeMenciones(respuesta.menciona ?? [], nodo.name);
-      if (aviso) avisoAtencion(`Carpeta movida a ${destino}`, aviso);
-      else avisoExito('Carpeta movida', `${nodo.path} → ${destino}`);
+      if (aviso) avisoAtencion(tr("Carpeta movida a {0}", destino), aviso);
+      else avisoExito(tr("Carpeta movida"), `${nodo.path} → ${destino}`);
     } catch (error) {
-      fallo(error, 'No se pudo mover la carpeta');
+      fallo(error, tr("No se pudo mover la carpeta"));
     }
   }
 
   async function eliminarCarpeta(nodo: Nodo) {
     const cuantos = archivosEn(nodo.path);
     const detalle = cuantos
-      ? `«${nodo.path}» contiene ${cuantos} ${cuantos === 1 ? 'archivo' : 'archivos'}. Quedan en el historial y se pueden restaurar.`
-      : `«${nodo.path}» está vacía.`;
-    if (!(await confirmarAccion('Eliminar carpeta', detalle, 'Eliminar'))) return;
+      ? tr("«{0}» contiene {1} {2}. Quedan en el historial y se pueden restaurar.", nodo.path, cuantos, cuantos === 1 ? 'archivo' : 'archivos')
+      : tr("«{0}» está vacía.", nodo.path);
+    if (!(await confirmarAccion(tr("Eliminar carpeta"), detalle, tr("Eliminar")))) return;
     try {
       await api(`${base}/folders?${new URLSearchParams({ path: nodo.path, archivos: String(cuantos) })}`, { method: 'DELETE' });
       olvidarRutas(nodo.path);
       await onRecargar();
       if (bajo(seleccionada, nodo.path)) setSeleccionada(carpetaDe(nodo.path));
-      avisoExito('Carpeta eliminada', nodo.path);
+      avisoExito(tr("Carpeta eliminada"), nodo.path);
     } catch (error) {
-      fallo(error, 'No se pudo eliminar la carpeta');
+      fallo(error, tr("No se pudo eliminar la carpeta"));
     }
   }
 
   async function usarComoPrincipal(nodo: Nodo) {
-    if (!(await confirmarAccion('Usar como archivo principal', `A partir de ahora «Compilar» usa ${nodo.path} en vez de ${mainFile}.`, 'Usar', false))) return;
+    if (!(await confirmarAccion(tr("Usar como archivo principal"), tr("A partir de ahora «Compilar» usa {0} en vez de {1}.", nodo.path, mainFile), tr("Usar"), false))) return;
     try {
       await api(`${base}/config`, { method: 'PUT', body: JSON.stringify({ main_file: nodo.path }) });
       await onRecargar();
-      avisoExito('Archivo principal', `Ahora se compila ${nodo.path}.`);
+      avisoExito(tr("Archivo principal"), tr("Ahora se compila {0}.", nodo.path));
     } catch (error) {
-      fallo(error, 'No se pudo cambiar el archivo principal');
+      fallo(error, tr("No se pudo cambiar el archivo principal"));
     }
   }
 
@@ -283,16 +285,16 @@ export default function ArbolArchivos(props: Props) {
   async function subir(seleccion: ArchivoPorSubir[], destino: string) {
     const plan = planificarSubida(seleccion, destino, rutasExistentes);
     if (plan.excede) {
-      avisoError('Demasiados archivos', `Son ${plan.nuevos.length + plan.existentes.length}: se suben hasta ${MAX_ARCHIVOS_POR_SUBIDA} por operación.`);
+      avisoError(tr("Demasiados archivos"), tr("Son {0}: se suben hasta {1} por operación.", plan.nuevos.length + plan.existentes.length, MAX_ARCHIVOS_POR_SUBIDA));
       return;
     }
     let aReemplazar = plan.existentes;
     if (aReemplazar.length) {
       // Una sola pregunta para todos: lo que ya existe no se pisa en silencio.
       const acepta = await confirmarAccion(
-        'Reemplazar archivos',
-        `${aReemplazar.length} ${aReemplazar.length === 1 ? 'archivo ya existe' : 'archivos ya existen'} en el proyecto. ¿Reemplazarlos? La versión anterior queda en el historial.`,
-        'Reemplazar'
+        tr("Reemplazar archivos"),
+        tr("{0} {1} en el proyecto. ¿Reemplazarlos? La versión anterior queda en el historial.", aReemplazar.length, aReemplazar.length === 1 ? tr("archivo ya existe") : tr("archivos ya existen")),
+        tr("Reemplazar")
       );
       if (!acepta) aReemplazar = [];
     }
@@ -301,8 +303,8 @@ export default function ArbolArchivos(props: Props) {
       // Se canceló el reemplazo y no había nada nuevo: se dice que los que ya existían se conservaron.
       if (plan.existentes.length || plan.rechazados.length) {
         const resumen = resumenDeSubida(destino, 0, plan.existentes.length, plan.rechazados);
-        if (plan.rechazados.length) avisoAtencion('Nada que subir', resumen);
-        else avisoExito('Nada que subir', resumen);
+        if (plan.rechazados.length) avisoAtencion(tr("Nada que subir"), resumen);
+        else avisoExito(tr("Nada que subir"), resumen);
       }
       return;
     }
@@ -321,7 +323,7 @@ export default function ArbolArchivos(props: Props) {
         await subirArchivo(`${base}/assets${consulta}`, item.archivo);
         if (reemplaza) reemplazados.push(item.ruta);
       } catch (error) {
-        fallos.push({ ruta: item.ruta, mensaje: error instanceof Error ? error.message : 'no se pudo subir' });
+        fallos.push({ ruta: item.ruta, mensaje: error instanceof Error ? error.message : tr("no se pudo subir") });
       }
     }
     setProgreso(null);
@@ -332,9 +334,9 @@ export default function ArbolArchivos(props: Props) {
     const resumen = resumenDeSubida(destino, pendientes.length - fallos.length, plan.existentes.length - aReemplazar.length, plan.rechazados);
     if (fallos.length) {
       const citados = fallos.slice(0, 4).map((f) => `${f.ruta} (${f.mensaje})`).join('; ');
-      avisoError('Subida con errores', `${resumen} No se subieron bien: ${citados}${fallos.length > 4 ? '; …' : ''}.`);
+      avisoError(tr("Subida con errores"), `${resumen} No se subieron bien: ${citados}${fallos.length > 4 ? '; …' : ''}.`);
     } else {
-      avisoExito('Subida terminada', resumen);
+      avisoExito(tr("Subida terminada"), resumen);
     }
   }
 
@@ -372,26 +374,26 @@ export default function ArbolArchivos(props: Props) {
     >
       {nodo.carpeta ? (
         <>
-          <button className={botonMenu} onClick={() => elegirArchivos(nodo.path)} title="Subir archivos sueltos a esta carpeta">
-            Subir aquí
+          <button className={botonMenu} onClick={() => elegirArchivos(nodo.path)} title={tr("Subir archivos sueltos a esta carpeta")}>
+            {tr("Subir aquí")}
           </button>
           <button className={botonMenu} onClick={() => void nuevaCarpeta(nodo.path)}>
-            Subcarpeta
+            {tr("Subcarpeta")}
           </button>
-          <button className={botonMenu} onClick={() => elegirCarpeta(nodo.path)} title="Subir una carpeta entera, con su estructura, dentro de esta">
-            Subir carpeta
+          <button className={botonMenu} onClick={() => elegirCarpeta(nodo.path)} title={tr("Subir una carpeta entera, con su estructura, dentro de esta")}>
+            {tr("Subir carpeta")}
           </button>
         </>
       ) : nodo.path.toLowerCase().endsWith('.tex') && nodo.path !== mainFile ? (
-        <button className={botonMenu} onClick={() => void usarComoPrincipal(nodo)} title="Es el archivo que se compila">
-          Usar como archivo principal
+        <button className={botonMenu} onClick={() => void usarComoPrincipal(nodo)} title={tr("Es el archivo que se compila")}>
+          {tr("Usar como archivo principal")}
         </button>
       ) : null}
       <button className={botonMenu} onClick={() => void (nodo.carpeta ? renombrarCarpeta(nodo) : renombrarArchivo(nodo))}>
-        {nodo.carpeta ? 'Mover o renombrar' : 'Renombrar o mover'}
+        {nodo.carpeta ? tr("Mover o renombrar") : tr("Renombrar o mover")}
       </button>
       <button className={`${botonMenu} text-error-600`} onClick={() => void (nodo.carpeta ? eliminarCarpeta(nodo) : eliminarArchivo(nodo))}>
-        Eliminar
+        {tr("Eliminar")}
       </button>
     </div>
   );
@@ -442,13 +444,13 @@ export default function ArbolArchivos(props: Props) {
           </span>
           {props.presencia?.(nodo.path)}
           {nodo.path === mainFile ? (
-            <span className="shrink-0 rounded bg-brand-500 px-1 text-[10px] font-semibold uppercase text-white" title="Archivo principal: es el que se compila">
-              principal
+            <span className="shrink-0 rounded bg-brand-500 px-1 text-[10px] font-semibold uppercase text-white" title={tr("Archivo principal: es el que se compila")}>
+              {tr("principal")}
             </span>
           ) : null}
           <button
-            title="Más acciones"
-            aria-label={`Acciones de ${nodo.name}`}
+            title={tr("Más acciones")}
+            aria-label={tr("Acciones de {0}", nodo.name)}
             aria-expanded={menu === nodo.path}
             className="ml-auto hidden rounded p-0.5 text-gray-400 hover:bg-gray-200 focus:block group-hover:block dark:hover:bg-white/20"
             onClick={(e) => {
@@ -472,20 +474,20 @@ export default function ArbolArchivos(props: Props) {
   return (
     <div className="flex h-full flex-col">
       <div className="mb-1 flex items-center gap-0.5">
-        <h4 className="mr-auto text-sm font-bold text-navy-700 dark:text-white">Archivos</h4>
-        <button title="Nuevo archivo" aria-label="Nuevo archivo" disabled={!!progreso} onClick={() => void nuevoArchivo(seleccionada)} className={botonIcono}>
+        <h4 className="mr-auto text-sm font-bold text-navy-700 dark:text-white">{tr("Archivos")}</h4>
+        <button title={tr("Nuevo archivo")} aria-label={tr("Nuevo archivo")} disabled={!!progreso} onClick={() => void nuevoArchivo(seleccionada)} className={botonIcono}>
           <MdInsertDriveFile className="h-4 w-4" />
         </button>
-        <button title="Nueva carpeta" aria-label="Nueva carpeta" disabled={!!progreso} onClick={() => void nuevaCarpeta(seleccionada)} className={botonIcono}>
+        <button title={tr("Nueva carpeta")} aria-label={tr("Nueva carpeta")} disabled={!!progreso} onClick={() => void nuevaCarpeta(seleccionada)} className={botonIcono}>
           <MdCreateNewFolder className="h-4 w-4" />
         </button>
-        <button title="Subir archivos sueltos" aria-label="Subir archivos" disabled={!!progreso} onClick={() => elegirArchivos(seleccionada)} className={botonIcono}>
+        <button title={tr("Subir archivos sueltos")} aria-label={tr("Subir archivos")} disabled={!!progreso} onClick={() => elegirArchivos(seleccionada)} className={botonIcono}>
           <MdUploadFile className="h-4 w-4" />
         </button>
-        <button title="Subir una carpeta entera, con su estructura" aria-label="Subir carpeta" disabled={!!progreso} onClick={() => elegirCarpeta(seleccionada)} className={botonIcono}>
+        <button title={tr("Subir una carpeta entera, con su estructura")} aria-label={tr("Subir carpeta")} disabled={!!progreso} onClick={() => elegirCarpeta(seleccionada)} className={botonIcono}>
           <MdDriveFolderUpload className="h-4 w-4" />
         </button>
-        <button title="Buscar en todo el proyecto (Ctrl+Mayús+F)" aria-label="Buscar en el proyecto" onClick={onBuscar} className={botonIcono}>
+        <button title={tr("Buscar en todo el proyecto (Ctrl+Mayús+F)")} aria-label={tr("Buscar en el proyecto")} onClick={onBuscar} className={botonIcono}>
           <MdSearch className="h-4 w-4" />
         </button>
         <input
@@ -494,7 +496,7 @@ export default function ArbolArchivos(props: Props) {
           accept={EXTENSIONES_ADIMITIDAS.join(',')}
           multiple
           hidden
-          aria-label="Archivos para subir"
+          aria-label={tr("Archivos para subir")}
           onChange={entradasElegidas}
         />
         <input
@@ -503,7 +505,7 @@ export default function ArbolArchivos(props: Props) {
           multiple
           webkitdirectory=""
           hidden
-          aria-label="Carpeta para subir"
+          aria-label={tr("Carpeta para subir")}
           onChange={entradasElegidas}
         />
       </div>
@@ -511,19 +513,19 @@ export default function ArbolArchivos(props: Props) {
         type="search"
         value={filtro}
         onChange={(e) => setFiltro(e.target.value)}
-        placeholder="Filtrar por nombre…"
-        aria-label="Filtrar archivos por nombre"
+        placeholder={tr("Filtrar por nombre…")}
+        aria-label={tr("Filtrar archivos por nombre")}
         className="mb-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm text-navy-700 placeholder:text-gray-400 dark:border-white/20 dark:bg-navy-800 dark:text-white"
       />
       <div
         className="mb-1 flex items-center gap-1 px-1 text-xs text-gray-500 dark:text-white/60"
-        title="Carpeta donde se guardan las subidas y las creaciones nuevas. Elige otra con un clic en una carpeta del árbol."
+        title={tr("Carpeta donde se guardan las subidas y las creaciones nuevas. Elige otra con un clic en una carpeta del árbol.")}
       >
         <span className="truncate">
-          En: <span className="font-medium">{seleccionada || 'raíz del proyecto'}</span>
+          {tr("En:")} <span className="font-medium">{seleccionada || tr("raíz del proyecto")}</span>
         </span>
         {seleccionada ? (
-          <button title="Volver a la raíz del proyecto" aria-label="Volver a la raíz" onClick={() => setSeleccionada('')} className="rounded p-0.5 hover:bg-gray-100 dark:hover:bg-white/10">
+          <button title={tr("Volver a la raíz del proyecto")} aria-label={tr("Volver a la raíz")} onClick={() => setSeleccionada('')} className="rounded p-0.5 hover:bg-gray-100 dark:hover:bg-white/10">
             <MdClose className="h-3.5 w-3.5" />
           </button>
         ) : null}
@@ -550,15 +552,15 @@ export default function ArbolArchivos(props: Props) {
         {raiz.map((entrada) => fila(entrada, 0))}
         {archivos.length === 0 ? (
           <p className="px-2 py-6 text-center text-xs text-gray-500">
-            Sin archivos todavía. Sube archivos o una carpeta con los botones de arriba, o arrástralos hasta aquí.
+            {tr("Sin archivos todavía. Sube archivos o una carpeta con los botones de arriba, o arrástralos hasta aquí.")}
           </p>
         ) : filtrados && !raiz.length ? (
-          <p className="px-2 py-4 text-center text-xs text-gray-500">Nada coincide con «{filtro}».</p>
+          <p className="px-2 py-4 text-center text-xs text-gray-500">{tr("Nada coincide con «")}{filtro}».</p>
         ) : null}
       </div>
       {progreso ? (
         <p role="status" className="mt-1 truncate px-1 text-xs text-gray-500 dark:text-white/60">
-          Subiendo {progreso.hechos}/{progreso.total}: {progreso.actual}
+          {tr("Subiendo")} {progreso.hechos}/{progreso.total}: {progreso.actual}
         </p>
       ) : null}
     </div>

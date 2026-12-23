@@ -1,3 +1,4 @@
+import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { asistir } from '@/lib/ia';
@@ -110,5 +111,8 @@ async function handle(request: Request, ctx: Contexto, pdf: boolean) {
   }
 }
 
-export async function POST(request: Request, ctx: Contexto) { return handle(request, ctx, false); }
-export async function GET(request: Request, ctx: Contexto) { return handle(request, ctx, true); }
+async function postRoute(request: Request, ctx: Contexto) { return handle(request, ctx, false); }
+async function getRoute(request: Request, ctx: Contexto) { return handle(request, ctx, true); }
+
+export const POST = conIdioma(postRoute);
+export const GET = conIdioma(getRoute);

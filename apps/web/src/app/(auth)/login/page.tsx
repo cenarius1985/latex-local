@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { FormEvent, Suspense, useState } from 'react';
 import Link from 'next/link';
@@ -8,6 +9,7 @@ import InputField from '@/components/fields/InputField';
 import { api } from '@/lib/client/api';
 
 function Formulario() {
+  const { tr } = useIdioma();
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const parametros = useSearchParams();
@@ -28,29 +30,29 @@ function Formulario() {
       const destino = respuesta.cambia_clave ? '/cambiar-clave' + volver : siguiente;
       window.location.replace(/^\/(?!\/)/.test(destino) && !destino.includes('\\') ? destino : '/proyectos');
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'No se pudo iniciar sesión');
+      setError(error_ instanceof Error ? error_.message : tr("No se pudo iniciar sesión"));
       setOcupado(false);
     }
   }
 
   return (
-    <AuthLayout titulo="Inicia sesión" subtitulo="Entra con tu correo y tu clave de esta instalación.">
+    <AuthLayout titulo={tr("Inicia sesión")} subtitulo={tr("Entra con tu correo y tu clave de esta instalación.")}>
       <form onSubmit={enviar}>
-        <InputField label="Correo" id="correo" name="correo" type="email" required placeholder="tu@correo.cl" />
-        <InputField label="Clave" id="clave" name="clave" type="password" required placeholder="Tu clave" />
+        <InputField label={tr("Correo")} id="correo" name="correo" type="email" required placeholder="tu@correo.cl" />
+        <InputField label={tr("Clave")} id="clave" name="clave" type="password" required placeholder={tr("Tu clave")} />
         {error ? (
-          <p className="mb-3 rounded-lg bg-error-100 px-3 py-2 text-sm text-error-600" role="alert">{error}</p>
+          <p className="mb-3 rounded-lg bg-error-100 px-3 py-2 text-sm text-error-600" role="alert">{tr(error)}</p>
         ) : null}
         <button
           type="submit"
           disabled={ocupado}
           className="mb-4 w-full rounded-xl bg-brand-500 px-5 py-3 text-base font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
         >
-          {ocupado ? 'Entrando…' : 'Entrar'}
+          {ocupado ? tr("Entrando…") : tr("Entrar")}
         </button>
         <div className="flex items-center justify-between text-sm">
-          <Link href="/recuperar" className="font-medium text-brand-500 hover:underline">Olvidé mi clave</Link>
-          <Link href="/registro" className="font-medium text-gray-600 hover:underline dark:text-gray-400">Crear cuenta</Link>
+          <Link href="/recuperar" className="font-medium text-brand-500 hover:underline">{tr("Olvidé mi clave")}</Link>
+          <Link href="/registro" className="font-medium text-gray-600 hover:underline dark:text-gray-400">{tr("Crear cuenta")}</Link>
         </div>
       </form>
     </AuthLayout>
