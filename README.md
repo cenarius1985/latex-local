@@ -5,9 +5,13 @@
   <img src="docs/capturas/logo-oscuro.png" alt="LaTeX Local" width="340">
 </picture>
 
-**Tus documentos LaTeX, en tu computador y en tu carpeta.**
+# LaTeX Local
 
-Editor LaTeX autoalojado para tesis, artículos y documentos largos: código y PDF juntos, historial de versiones con respaldos verificados, Git, plantillas, tablero de tareas, asistente de IA y herramientas bibliográficas. Se instala con un solo comando y tus archivos nunca salen de tu carpeta.
+**Escribe en LaTeX y Markdown desde tu computador o con tu equipo en una red local.**
+
+LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un ZIP de Overleaf, organizar los proyectos por categoría y revisar una propuesta de cambios antes de incorporarla al documento oficial. Instala la aplicación una vez con Docker. El resto del equipo entra desde el navegador.
+
+¿Buscas la versión administrada con Coolify y Neon? Consulta [Datacef/latex-editor](https://github.com/Datacef/latex-editor).
 
 [![CI](https://github.com/cenarius1985/latex-local/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cenarius1985/latex-local/actions/workflows/ci.yml)
 ![Versión 2.0.0](https://img.shields.io/badge/versi%C3%B3n-2.0.0-422AFB?labelColor=1B254B)
@@ -23,6 +27,9 @@ Editor LaTeX autoalojado para tesis, artículos y documentos largos: código y P
 
 <p>
   <a href="#instalacion"><b>Instalación</b></a> ·
+  <a href="#red">Red local</a> ·
+  <a href="#equipo">Colaboración</a> ·
+  <a href="#cli">MCP y CLI</a> ·
   <a href="#funcionalidades"><b>Funcionalidades</b></a> ·
   <a href="#recorrido">Recorrido</a> ·
   <a href="#configuracion">Configuración</a> ·
@@ -38,8 +45,8 @@ Editor LaTeX autoalojado para tesis, artículos y documentos largos: código y P
 
 <table>
   <tr>
-    <td width="25%" align="center" valign="top"><b>🔒 Tuyo, de verdad</b><br><sub>Tus proyectos son carpetas normales de tu disco. Los documentos no se suben a servidores ajenos y todo funciona sin internet.</sub></td>
-    <td width="25%" align="center" valign="top"><b>🛡 Nada se pierde</b><br><sub>Cada escritura pasa por SafeStore: control de revisión, respaldo verificado y reemplazo atómico, con historial y comparación de versiones.</sub></td>
+    <td width="25%" align="center" valign="top"><b>🔒 Archivos locales</b><br><sub>Los proyectos viven en carpetas del servidor. Tras instalar, puedes editar, compilar y coordinar reuniones sin Internet.</sub></td>
+    <td width="25%" align="center" valign="top"><b>🛡 Revisión editorial</b><br><sub>Trabaja en un borrador, resuelve diferencias y compara los PDF antes de aprobar la integración.</sub></td>
     <td width="25%" align="center" valign="top"><b>🧠 IA a tu manera</b><br><sub>Proveedor principal y de respaldo: Anthropic, OpenAI, Google o cualquier servidor compatible con OpenAI (Ollama, LM Studio…).</sub></td>
     <td width="25%" align="center" valign="top"><b>🔌 Con tus herramientas</b><br><sub>Git por proyecto, ZIP de Overleaf, Neon o Supabase para compartir el avance, CLI y servidor MCP.</sub></td>
   </tr>
@@ -47,7 +54,7 @@ Editor LaTeX autoalojado para tesis, artículos y documentos largos: código y P
 
 ## <a name="instalacion"></a>🚀 Instalación
 
-**Necesitas** Docker con Compose v2 (Docker Desktop en Windows y macOS; Docker Engine con el complemento de Compose en Linux), Python 3 y Git. La primera construcción descarga TeX Live (cerca de 3 GB): ocurre una sola vez.
+Instala **Git, Python 3.10 o superior y Docker con Compose v2 o posterior** en el equipo que alojará los documentos. Puedes usar Docker Desktop en Windows y macOS o Docker Engine con Compose en Linux. La primera construcción necesita Internet para descargar las imágenes y TeX Live. Si tu sistema usa `python3`, sustituye `python` por `python3` en los ejemplos.
 
 ```bash
 git clone https://github.com/cenarius1985/latex-local.git
@@ -55,13 +62,27 @@ cd latex-local
 python coordinador.py 1
 ```
 
-`coordinador.py` usa solo la biblioteca estándar de Python y **lo hace todo**: comprueba Docker, crea `projects/` y `data/`, escribe un `.env` completo con secretos aleatorios, construye las imágenes, levanta los servicios, espera a que estén sanos y crea la cuenta inicial.
+El coordinador verifica Docker, prepara las carpetas y el archivo `.env`, construye las imágenes y comprueba que la base, el motor y la web respondan.
 
-| Al terminar | |
+En una instalación nueva, abre [LaTeX Local](http://127.0.0.1:8765) **en el servidor**. Entra con `admin@latex.cl` y la clave inicial `latexlocal`. La clave es pública y debes cambiarla antes de compartir el acceso.
+
+| Quiero… | Siguiente paso |
 |---|---|
-| Abre | **http://127.0.0.1:8765** |
-| Usuario | `admin@latex.cl` |
-| Clave | `latexlocal` — es pública, así que la aplicación te pide cambiarla antes de hacer nada más |
+| Escribir o importar mi primer artículo | [Primeros pasos](#primeros-pasos) |
+| Entrar desde otro computador o celular | [Configurar la red local](#red) |
+| Invitar a alguien a un solo proyecto | [Invitaciones y permisos](#equipo) |
+| Editar archivos desde un cliente de IA | [Configurar el MCP por proyecto](#cli) |
+
+### Actualizar una instalación existente
+
+Desde la raíz del repositorio, con tus cambios locales guardados y la rama `main` activa, ejecuta lo siguiente.
+
+```bash
+git pull --ff-only origin main
+python coordinador.py 1
+```
+
+El coordinador conserva los valores existentes del `.env`. Al iniciar, la web aplica las migraciones pendientes. Comprueba el resultado con `python coordinador.py 5`. Antes de actualizar, conserva un [respaldo de los datos](#respaldos).
 
 <details>
 <summary><b>Operación diaria: el menú del coordinador</b></summary>
@@ -77,8 +98,9 @@ python coordinador.py 1 --si   # instalación completa sin preguntas
 | 1 | **Instalación completa**: Docker → `.env` y carpetas → build → arranque → salud → verificación → cuenta inicial. También sirve para **actualizar** después de un `git pull` |
 | 2 | Reiniciar los servicios y esperar a que la web responda |
 | 3 | Restablecer la clave del dueño con `SUPER_ADMIN_LATEX_USER` / `SUPER_ADMIN_LATEX_PASS` del `.env` |
-| 4 | **Eliminar volúmenes**: borra datos reales de la base, de Gitea y de Ollama. Exige escribir `BORRAR`. Tus carpetas `projects/` y `data/` no se tocan |
-| 5 | Estado y diagnóstico: contenedores, salud de los tres servicios, migraciones y cuentas |
+| 4 | **Eliminar volúmenes**. Exige escribir `BORRAR`. Puedes perder cuentas, datos de PostgreSQL y volúmenes de servicios opcionales. Las carpetas `projects/` y `data/` se conservan. |
+| 5 | Consultar el estado, las migraciones y, en modo LAN por HTTP, la IPv4 de acceso detectada |
+| 6 | Configurar el acceso por HTTP o HTTPS en la red local, o volver al modo local |
 
 </details>
 
@@ -98,7 +120,7 @@ Por esta vía la cuenta del dueño se crea con el primer registro, o con `python
 
 </details>
 
-### Primeros pasos
+### <a name="primeros-pasos"></a>Primeros pasos
 
 1. Entra y cambia la clave inicial.
 2. **Nuevo proyecto → Desde una plantilla** (Básico, Artículo, Presentación o Vacío), o abre **Plantillas** y usa una de las demostraciones.
@@ -120,7 +142,54 @@ python -m pip install -r apps/latex-engine/requirements.txt
 
 </details>
 
+## <a name="red"></a>🌐 Acceso desde otros equipos
+
+El servidor debe permanecer encendido con Docker activo. Elige **una** modalidad y sustituye `editor.local` por un nombre que los dispositivos de tu red puedan resolver. El coordinador configura Caddy y los enlaces de la aplicación. La resolución del nombre depende del DNS de la red o de mDNS.
+
+| Modalidad | Comando en el servidor | Acceso del equipo |
+|---|---|---|
+| HTTPS con certificado local | `python coordinador.py 6 https://editor.local:8766` | `https://editor.local:8766/proyectos` |
+| HTTP en una red de confianza | `python coordinador.py 6 http://editor.local:8766` | `http://editor.local:8766/proyectos` |
+| Desactivar el acceso LAN | `python coordinador.py 6 local` | El servidor conserva el acceso por `http://127.0.0.1:8765` |
+
+> [!WARNING]
+> HTTP transmite credenciales y documentos sin cifrar. Usa HTTPS para trabajar con información sensible. Limita el puerto LAN a tu subred en el firewall y mantén PostgreSQL y el motor LaTeX dentro de Docker.
+
+### Confiar en el certificado HTTPS
+
+Después de activar HTTPS, exporta el certificado público de la autoridad local desde el servidor.
+
+```bash
+docker compose --profile lan cp lan:/data/caddy/pki/authorities/local/root.crt ./latex-local-ca.crt
+```
+
+Distribuye únicamente el certificado público por un canal de confianza. Verifica su huella con el administrador antes de instalarlo en cada dispositivo. La clave privada permanece en el volumen `lan-tls`. Abre la dirección con el nombre configurado para el certificado.
+
+### Si el celular no conecta
+
+| Síntoma | Qué comprobar |
+|---|---|
+| El navegador muestra `DNS_PROBE_FINISHED_NXDOMAIN` | Comprueba que el móvil resuelva el nombre del servidor. En HTTP, ejecuta `python coordinador.py 5` y prueba la URL por IP que muestra. |
+| La dirección por IP abre el inicio de sesión | La conexión funciona. Revisa DNS o mDNS. Si usas DHCP, la IP puede cambiar. |
+| La IP también da `ERR_ADDRESS_UNREACHABLE` o se agota el tiempo | Compara la subred y la puerta de enlace de ambos equipos. Revisa la red de invitados, el aislamiento Wi-Fi, la VPN y el permiso de entrada al puerto LAN. |
+| El servidor tiene varias interfaces | Comprueba que la IPv4 detectada pertenezca a la red del móvil. Puedes elegir una interfaz con `LATEX_LAN_BIND`. |
+
 ## <a name="funcionalidades"></a>✨ Funcionalidades
+
+### 📂 Mis proyectos
+
+- **Vista previa** muestra la primera página del PDF. **Detalles** añade archivo principal, motor y fecha del último PDF. **Lista** concentra los proyectos y sus acciones en filas compactas.
+- Busca por nombre, archivo, motor o categoría. Ordena los resultados y elige entre 4, 8, 12, 24 o 48 proyectos por página.
+- Marca varios proyectos y pulsa **Nueva categoría**. Usa **Organizar** para añadirlos o quitarlos de otras categorías. Pulsa una categoría para filtrar, renombrarla o eliminarla.
+- **Agrupar por categoría** organiza la página actual. Un proyecto puede aparecer en varios grupos y cuenta una sola vez al paginar. Las categorías son personales y conservan las carpetas y permisos originales.
+
+Si un proyecto ya existe en disco y aparece **Registrar para el equipo**, usa esa acción para incorporarlo al catálogo local y habilitar las funciones compartidas.
+
+### 📝 Markdown e imágenes
+
+Abre **Markdown** en el menú lateral, selecciona un proyecto y pulsa **Nuevo archivo** o abre un `.md` existente. Guarda con <kbd>Ctrl</kbd>+<kbd>S</kbd>. También puedes abrir Markdown desde el árbol del editor LaTeX.
+
+En el selector de imágenes, busca un archivo del proyecto o arrastra, pega o sube una imagen PNG, JPEG o WebP de hasta 50 MB. Ajusta el texto alternativo, el ancho y la alineación. Las rutas son relativas al archivo Markdown. La vista previa bloquea recursos externos.
 
 ### ✍️ Editor y PDF, juntos
 
@@ -131,40 +200,64 @@ python -m pip install -r apps/latex-engine/requirements.txt
 - **Guardado sin sorpresas**: cada escritura comprueba la revisión del archivo; si cambió en el disco, la aplicación muestra tu borrador junto al del servidor y tú decides.
 - Acentos y ñ al escribir, y conversión de los ya escritos con vista previa. Diagnóstico de problemas de compilación en el propio editor.
 
-### 🛡 Historial y respaldos
+### <a name="respaldos"></a>🛡 Historial y respaldos
 
 - **Historial por archivo**: cada escritura conserva la versión anterior; el historial compara líneas agregadas y eliminadas y restaura con respaldo del estado previo.
 - **Respaldo completo en ZIP**, verificado al crearlo y con manifiesto de integridad: se genera al abrir un proyecto que cambió desde el último respaldo y en cada operación que reordena sus archivos (ramas, fusiones y vueltas atrás de Git, migración, archivado, carga de un proyecto existente). Desde **Historial** puedes crear uno cuando quieras, descargar cualquiera o llevarte el proyecto entero en un ZIP.
-- Todo vive en `.latex-local/`, **dentro de la carpeta del proyecto**: el historial viaja con tu carpeta.
+- El historial de cada proyecto se guarda en su carpeta `.latex-local/`. Los borradores y las revisiones del equipo se guardan por separado en `projects/.reviews/`.
+- Para respaldar la instalación completa, conserva `projects/` con sus carpetas ocultas, `data/`, la base PostgreSQL y las claves de cifrado mediante un gestor seguro. El worker conserva los siete respaldos diarios más recientes de la base en `data/backups/`. Incluye también los volúmenes opcionales que uses.
 
 ### 🌿 Git, sin salir del editor
 
 - Un repositorio Git por proyecto, activado con un clic: **hitos** con mensaje, ramas, restauración de un archivo o vuelta a un punto anterior.
 - Remotos por HTTPS (GitHub, GitLab, Bitbucket…) y un **Gitea local** opcional para trabajar en red sin salir de tu computador. Clona proyectos desde una URL.
-- **Equipo**: invitaciones por correo y dos roles (líder y miembro) para colaborar en un proyecto.
+- El módulo Git distingue entre líder y miembro. Para trabajar con borradores y aprobar cambios desde la interfaz, usa **Revisiones**.
 
-### Equipo local y reuniones
+## <a name="equipo"></a>👥 Colaboración por proyecto
 
-Instala una vez en el servidor Docker con `python coordinador.py 1` y cambia la contraseña inicial desde el servidor. Los demás equipos solo necesitan navegador. PostgreSQL, los borradores y las reuniones se mantienen en esa instalación. Neon y Supabase siguen siendo opcionales para la sincronización existente.
+### Invitar a una persona
 
-1. Elige un nombre que resuelvan los demás equipos en tu DNS local o mediante mDNS. Sustituye `editor.local` en los ejemplos. El coordinador no crea registros DNS. Con DHCP usa un nombre que se actualice al cambiar la dirección.
-2. Para una red de confianza ejecuta `python coordinador.py 6 http://editor.local:8766`. La web original sigue en el puerto 8765 de localhost. Si el teléfono no resuelve el nombre, consulta la IPv4 actual con `python coordinador.py 5`. La dirección alternativa solo se habilita en HTTP. En servidores con varias redes verifica que la IP corresponda a la red del móvil. El perfil LAN de Caddy escucha por IPv4 en el puerto elegido, verifica el nombre y solo atiende direcciones privadas. Limita el puerto a tu subred en el firewall del servidor, especialmente si Docker usa NAT. Puedes fijar una interfaz con `LATEX_LAN_BIND` en el entorno. HTTP transmite las credenciales sin cifrar.
-3. Para HTTPS ejecuta `python coordinador.py 6 https://editor.local:8766`. Obtén el certificado público con `docker compose --profile lan cp lan:/data/caddy/pki/authorities/local/root.crt ./latex-local-ca.crt`. Distribuye solo ese certificado mediante el administrador de la red y verifica su huella antes de confiar en él. La clave privada queda dentro del volumen `lan-tls`. También puedes usar tu proxy con TLS y configurar `LATEX_URL` con el dominio. No publiques la base ni el motor.
-4. Para desactivar la publicación ejecuta `python coordinador.py 6 local`. Si cambias de servidor vuelve a configurar el nombre antes de compartir enlaces.
+En **Mis proyectos**, pulsa **Invitar a colaborar** en la fila o tarjeta del proyecto. Elige el método e introduce el correo. Si la persona ya tiene cuenta, conserva su contraseña al recibir acceso a otro proyecto.
 
-En **Proyectos**, usa **Registrar para el equipo** cuando una carpeta existente aún no esté en la base. **Invitar a colaborar** asigna el proyecto si la cuenta existe. Para una cuenta nueva comparte por privado el enlace y el código de un uso válido por siete días. La persona debe registrarse con el correo indicado. El código general de Ajustes mantiene el acceso de instalación y los usuarios anteriores conservan sus permisos.
+| Método | Qué recibe la persona |
+|---|---|
+| Código de registro | Le compartes el enlace y un código de un solo uso. Dispone de siete días para registrarse con el correo indicado y elegir su clave. |
+| Clave provisional | Le compartes por privado el enlace y la clave. Tiene siete días para entrar y cambiarla. Tras la cuenta regresiva, debe ingresar de nuevo. |
+| Enviar por correo | El servidor envía las instrucciones personalizadas. Esta opción aparece al habilitar [SMTP y HTTPS](#correo). |
 
-En **Reuniones** elige el proyecto y las fechas. Los participantes reciben avisos en la campana al entrar en el servidor. Pueden marcar su disponibilidad y ver coincidencias. El organizador o el dueño confirma o cancela. **Compartir enlace** permite enviar la convocatoria manualmente. Por defecto las reuniones funcionan sin correo ni Internet.
+> [!IMPORTANT]
+> Las cuentas creadas mediante **Invitar a colaborar** ven los proyectos que se les asignan. **Ajustes → Crear código general** da acceso a todos los proyectos de la instalación. Las cuentas generales existentes conservan su alcance.
 
-**Contraseña provisional.** Desde Mis proyectos también puedes elegir una clave provisional en lugar de un código. Comparte esa clave en privado. Vence en siete días y debe cambiarse al entrar. Una segunda asignación no reemplaza la clave vigente.
+### Revisar y publicar cambios
 
-**Correo opcional.** Configura una URL HTTPS accesible por el equipo. Para habilitar SMTP establece `LATEX_SMTP_ACTIVO=1`, `LATEX_SMTP_HOST`, `LATEX_SMTP_USER` (remitente), `LATEX_SMTP_PASS` y `LATEX_SMTP_PORT` en el .env del servidor. El puerto 465 usa TLS directo y el 587 requiere STARTTLS. Para una autoridad privada puedes indicar `LATEX_SMTP_CA_BASE64`. Aplica los cambios con `python coordinador.py 1`. Las convocatorias se encolan automáticamente para los demás miembros del proyecto. Para altas individuales elige **Enviar por correo**.
+El dueño edita la versión oficial y administra los permisos en **Revisiones → Permisos del equipo**. El lector consulta el documento. Los miembros y revisores trabajan en borradores privados. Pasa el cursor sobre un avatar para ver quién está conectado, qué archivo tiene abierto y en qué línea trabaja.
 
-**Acceso de terminal.** El dueño crea una clave revocable en Ajustes → Claves API para MCP. Consulta la [skill local](skills/latex-local-proyecto/SKILL.md) para conectar el cliente al servidor. Usa HTTPS para administrar o usar claves desde otros equipos. La configuración de Coolify se mantiene separada.
+1. El colaborador guarda su borrador, pulsa **Enviar a revisión** y resume los cambios.
+2. El dueño u otro revisor compara los archivos, deja comentarios y resuelve los conflictos. También puede pedir correcciones.
+3. Pulsa **Compilar integración**, compara los PDF y elige **Aprobar y fusionar**. Si cambia la propuesta o el documento oficial, vuelve a revisar y compilar.
 
-Consulta el [registro de migración por commit](docs/migracion-coolify-local.md) para ver el alcance y las pruebas.
+Consulta la [guía de revisión editorial](docs/revision-editorial.md) para conocer el flujo de aprobación y reversión.
 
-**Markdown** permite editar archivos e imágenes del proyecto. **Proyectos** incluye búsqueda, categorías personales, selección múltiple, paginación y vistas previa, lista y detalles. La [revisión editorial](docs/revision-editorial.md) detalla la presencia, los borradores y la aprobación con compilación.
+### Coordinar reuniones
+
+Abre **Reuniones → Nueva reunión**, elige el proyecto, las fechas, el intervalo horario y la duración. Pulsa **Convocar al equipo**. Cada integrante marca sus bloques y elige **Guardar disponibilidad** o **No puedo en estos horarios**. El organizador o el dueño puede confirmar un horario o cancelar la convocatoria.
+
+La campana reúne las convocatorias, las confirmaciones, las cancelaciones y los cambios pendientes de revisión. **Compartir enlace** permite distribuir la convocatoria manualmente. Estas funciones operan dentro de la red local aunque el correo esté desactivado.
+
+### <a name="correo"></a>Correo opcional
+
+Para enviar invitaciones y avisos de reunión, configura una URL HTTPS accesible por el equipo y completa estas variables en el `.env` del servidor.
+
+| Variable | Valor |
+|---|---|
+| `LATEX_SMTP_ACTIVO` | `1` para habilitar el envío. Por defecto está desactivado. |
+| `LATEX_SMTP_HOST` y `LATEX_SMTP_PORT` | Servidor SMTP y puerto. Usa `465` para TLS directo o `587` para STARTTLS. |
+| `LATEX_SMTP_USER` y `LATEX_SMTP_PASS` | Dirección del remitente y contraseña SMTP |
+| `LATEX_SMTP_CA_BASE64` | Certificado de la autoridad privada en base64, si corresponde |
+
+Aplica los cambios con `python coordinador.py 1`. Las convocatorias se encolan automáticamente para los demás integrantes activos del proyecto. Para una invitación individual, elige **Enviar por correo**.
+
+## Herramientas de investigación
 
 ### 🗂 Tablero de tareas
 
@@ -227,15 +320,16 @@ Consulta el [registro de migración por commit](docs/migracion-coolify-local.md)
 
 ## <a name="configuracion"></a>⚙️ Configuración
 
-Toda la configuración vive en `.env`, que **nunca se versiona**. El coordinador lo escribe completo con secretos generados en tu equipo; a mano, parte de [`.env.example`](.env.example).
+El coordinador genera el `.env` del servidor. Consulta [las variables disponibles](.env.example). Desde **Ajustes** puedes configurar los proveedores de IA y la sincronización opcional con Neon o Supabase. La colaboración en una misma instalación utiliza PostgreSQL local.
 
-| Variable | Para qué | Valor de ejemplo |
+| Variable | Para qué| Variable | Para qué | Valor de ejemplo |
 |---|---|---|
 | `LATEX_PORT` | Puerto de la interfaz | `8765` |
 | `LATEX_BIND` | Interfaz de escucha: `127.0.0.1` solo en este computador | `127.0.0.1` |
 | `LATEX_URL` | URL con la que llega el navegador (cookies seguras) | `http://localhost:8765` |
-| `LATEX_ALLOWED_HOSTS` | Hosts adicionales aceptados por el motor | — |
-| `POSTGRES_USER` · `POSTGRES_PASSWORD` · `POSTGRES_DB` | Base de datos local | `latex` · — · `latex_local` |
+| `LATEX_LAN_URL` · `LATEX_LAN_PORT` | Dirección y puerto del equipo, gestionados con la opción 6 | `https://editor.local:8766` · `8766` |
+| `LATEX_LAN_BIND` | Interfaz IPv4 del perfil LAN | `0.0.0.0` |
+| `POSTGRES_USER`| `POSTGRES_USER` · `POSTGRES_PASSWORD` · `POSTGRES_DB` | Base de datos local | `latex` · — · `latex_local` |
 | `APP_ENCRYPTION_KEY` | Clave maestra que cifra las credenciales guardadas | 32 caracteres o 32 bytes en base64 |
 | `LATEX_ENGINE_TOKEN` | Token de servicio entre la web y el motor | secreto |
 | `LATEX_PROJECTS_DIR` | Carpeta del host con los proyectos | `./projects` |
@@ -250,7 +344,7 @@ Toda la configuración vive en `.env`, que **nunca se versiona**. El coordinador
 <summary><b>Opcionales: Gitea local y Ollama</b></summary>
 <br>
 
-Compose trae dos perfiles que no se levantan por defecto:
+Compose incluye tres perfiles opcionales. El coordinador administra `lan` con la opción 6. Puedes activar los otros dos por separado.
 
 ```bash
 docker compose --profile team up -d      # Gitea local: Git en tu propia red
@@ -263,49 +357,29 @@ El perfil `local-ai` publica Ollama en `127.0.0.1:11434`; añade el proveedor en
 
 ## <a name="arquitectura"></a>🧱 Arquitectura
 
-```
-                      navegador  →  http://127.0.0.1:8765
-                          │
-┌─────────────────────────▼──────────────────────────────────────────────┐
-│  Docker Compose                                                         │
-│                                                                         │
-│   ┌──────────────────────┐          ┌───────────────────────────────┐   │
-│   │  web · Next.js 16    │   SQL    │  db · PostgreSQL 17           │   │
-│   │  React 19 · Horizon  │◄────────►│  cuentas · tableros · papers  │   │
-│   └──────────┬───────────┘          └───────────────▲───────────────┘   │
-│              │ token de servicio                    │ SQL               │
-│              ▼                                      │                   │
-│   ┌──────────────────────┐          ┌───────────────┴───────────────┐   │
-│   │  latex-engine        │          │  worker                       │   │
-│   │  FastAPI · SafeStore │          │  respaldos de la base         │   │
-│   │  SyncTeX · BibTeX    │          │  commits automáticos          │   │
-│   │  Git · TeX Live      │          │  sincronización con la nube   │   │
-│   └──────────┬───────────┘          └───────────────────────────────┘   │
-│              │                                                           │
-└──────────────┼───────────────────────────────────────────────────────────┘
-               │ bind mounts
-    ┌──────────┴──────────────┐
-    ▼                         ▼
- projects/                  data/
- un proyecto por carpeta     plantillas/ · papers/ · backups/
- └─ .latex-local/            (+ la base vive en un volumen)
-     historial · ZIP · build
-```
+~~~text
+Navegador local ────────────────────┐
+                                    ├─ web ── latex-engine ── projects/
+Navegador del equipo ── Caddy (LAN) ┘   │
+                                        ├─ PostgreSQL ── worker
+                                        └─ data/          └─ respaldos, Git y avisos
+~~~
 
 | Pieza | Tecnología | Qué hace |
 |---|---|---|
-| `web` | Next.js 16 · React 19 · Horizon UI | La aplicación: cuentas, editor, tablero, Git, plantillas, IA |
-| `latex-engine` | Python · FastAPI · TeX Live | Guarda, compila y sincroniza los documentos; es el único que escribe en los proyectos |
-| `worker` | Node.js | Trabajos en segundo plano: respaldo diario de la base, política de commits, sincronización |
-| `db` | PostgreSQL 17 | Datos de la aplicación; se respalda a diario con siete días de retención |
+| `web` | Next.js 16 · React 19 | Cuentas, proyectos, edición, revisiones, reuniones y API de terminal |
+| `latex-engine` | Python · FastAPI · TeX Live | Escritura de documentos, compilación, SyncTeX y comparación de borradores |
+| `worker` | Node.js | Respaldos, commits automáticos, sincronización y cola de correo opcional |
+| `db` | PostgreSQL 17 | Cuentas, permisos, categorías, reuniones y datos de la aplicación |
+| `lan` | Caddy | Acceso opcional desde otros equipos por HTTP o HTTPS |
 
 **SafeStore** es la puerta única a los archivos del proyecto: comprueba la revisión antes de escribir, guarda el respaldo de cada versión y reemplaza el archivo de forma atómica. Un conflicto nunca provoca una sobrescritura silenciosa.
 
 ## <a name="privacidad"></a>🔒 Privacidad y seguridad
 
-- **Local por defecto.** La interfaz escucha en `127.0.0.1`; para publicarla en un dominio, ponla detrás de un proxy con TLS (`LATEX_BIND=0.0.0.0` y `LATEX_URL`).
-- **Sin CDN.** Las fuentes, el editor y el visor PDF se sirven desde tu propia instalación: funciona sin conexión.
-- **Tus archivos no salen.** Solo se envía afuera lo que tú decidas: un DOI al consultar Crossref o DataCite, o el texto que mandas a un proveedor de IA. Con un modelo local, nada sale.
+- **Local por defecto.** La web escucha en `127.0.0.1`. Usa la [opción de red](#red) para compartir el acceso.
+- **Sin CDN.** Las fuentes, el editor y el visor PDF se sirven desde tu instalación.
+- **Servicios opcionales.** Las consultas de DOI, la IA remota, Git remoto, el correo y la sincronización externa pueden enviar datos a los servicios configurados. Revisa sus permisos antes de compartir documentos sensibles.
 - **Los PDF de Papers se guardan solo en tu disco**, nunca en la nube.
 - **Secretos en sitio.** El `.env` se genera en tu equipo, está en `.gitignore` y no se copia a ningún otro archivo. Las llaves de IA y de nube se cifran en la base local.
 - **Historial portátil.** Cada proyecto es una carpeta con su `.latex-local/`: puedes copiarla, sincronizarla con tu disco externo o versionarla como quieras.
@@ -319,28 +393,36 @@ El perfil `local-ai` publica Ollama en `127.0.0.1:11434`; añade el proveedor en
 ./latex-cli compile MiDocumento
 ```
 
-Con Docker: `make cli CMD="list"`. El servidor MCP opcional permite leer, escribir y compilar desde tu cliente de IA favorito: [docs/mcp.md](docs/mcp.md).
+Con Docker puedes usar `make cli CMD="list"`. El [MCP del motor clásico](docs/mcp.md) y el [MCP por proyecto](skills/latex-local-proyecto/SKILL.md) ofrecen dos formas de integración.
+
+### MCP por proyecto
+
+1. Como dueño, abre **Ajustes → Claves API para MCP**, elige un proyecto registrado y crea una clave. Se muestra una sola vez y puedes revocarla desde el mismo panel.
+2. En el equipo donde se ejecuta tu cliente MCP, instala `python -m pip install "mcp[cli]==2.4.0"`. Configura el cliente para ejecutar `python` con la ruta absoluta de [tools/mcp_local.py](tools/mcp_local.py).
+3. Define `LATEX_LOCAL_API_KEY` en el entorno del cliente. En Windows también puedes usar la credencial genérica `latex-local-proyecto` con `win32cred` disponible. El destino predeterminado es `http://127.0.0.1:8765`. Desde otro equipo define `LATEX_LOCAL_URL` con HTTPS y un certificado de confianza.
+
+El cliente lee la revisión antes de guardar y compila el archivo principal configurado. Consulta la [skill y el ejemplo de configuración](skills/latex-local-proyecto/SKILL.md) para usar las seis herramientas.
 
 ## <a name="desarrollo"></a>🧑‍💻 Desarrollo
 
-Monorepo con tres aplicaciones y cuatro paquetes compartidos:
+El repositorio organiza las aplicaciones y sus módulos compartidos de esta forma.
 
 ```
 apps/latex-engine   motor: backend/, editor clásico, CLI, MCP y pruebas
 apps/web            aplicación Next.js (features/ por módulo, app/api/ por recurso)
 apps/worker         trabajos en segundo plano
-packages/           contracts · latex-logic · sync · tablero-logic
+packages/           contracts · latex-logic · sync · tablero-logic · correo
 infra/              Dockerfiles y composición
 coordinador.py      instalación y operación de toda la pila
 ```
 
 ```bash
-npm install                                                             # web y paquetes
-npm run typecheck                                                       # TypeScript
-npm test                                                                # vitest
-docker compose build latex-engine
-docker compose run --rm --no-deps latex-engine bash scripts/test.sh    # motor: pytest + interfaz
-./scripts/test.sh                                                       # coordinador + motor, sin Docker (Python, Node y TeX)
+npm ci
+npm run typecheck
+npm test
+bash scripts/test.sh                 # coordinador y motor con Python, Node y TeX
+node scripts/test-equipo.cjs         # PostgreSQL temporal en Docker y correo simulado
+python scripts/test-mcp-local.py     # cliente MCP frente a un servidor de prueba
 ```
 
 La CI ejecuta la suite en Ubuntu con TeX Live instalado y construye la imagen del motor en cada cambio. Las reglas del proyecto: todo guardado pasa por `SafeStore`, las pruebas usan carpetas temporales y datos sintéticos, las dependencias de interfaz se sirven localmente y nunca se incorporan documentos personales al repositorio. Detalle en [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -351,6 +433,9 @@ La CI ejecuta la suite en Ubuntu con TeX Live instalado y construye la imagen de
 |---|---|
 | [docs/planificacion/](docs/planificacion/README.md) | Planificación completa del rediseño 2.0: visión, arquitectura, decisiones (ADR), riesgos, PRD por etapa y registro de actualizaciones |
 | [docs/funcionalidades.md](docs/funcionalidades.md) | Demostraciones animadas de las herramientas bibliográficas y del historial |
+| [Revisión editorial](docs/revision-editorial.md) | Permisos, conflictos, aprobación y reversión |
+| [Migración desde Coolify](docs/migracion-coolify-local.md) | Adaptaciones por commit y pruebas reproducibles |
+| [MCP por proyecto](skills/latex-local-proyecto/SKILL.md) | Cliente con clave revocable |
 | [docs/mcp.md](docs/mcp.md) | Servidor MCP |
 | [docs/catalog.md](docs/catalog.md) | Catálogo opcional de referencias BibTeX |
 | [docs/privacy.md](docs/privacy.md) · [docs/publishing.md](docs/publishing.md) | Revisión de privacidad de la distribución y guía para publicar tu propia copia |
@@ -361,7 +446,7 @@ La CI ejecuta la suite en Ubuntu con TeX Live instalado y construye la imagen de
 - **Emilio ([@efloresaraya](https://github.com/efloresaraya))** tuvo la idea de LaTeX Local y construyó el proyecto original, [`efloresaraya/latex-local`](https://github.com/efloresaraya/latex-local): el motor en Python, el editor clásico, SafeStore, las herramientas bibliográficas y sus demostraciones animadas. Este repositorio parte de ahí y conserva su licencia. **Gracias, Emilio: sin tu idea nada de esto existiría.**
 - **Fernando Ramírez ([@cenarius1985](https://github.com/cenarius1985))** mantiene este fork: el rediseño 2.0 (Docker, plataforma web, Git, plantillas, tablero, asistente de IA, carga y migración de proyectos, Papers) y su documentación de planificación.
 - El validador de DOI proviene del proyecto **Validador DOI2BIB** (MIT).
-- LaTeX Local se apoya en el trabajo de muchas comunidades: [TeX Live](https://www.tug.org/texlive/) y `latexmk`, [CodeMirror 6](https://codemirror.net/), [PDF.js](https://mozilla.github.io/pdf.js/), [Next.js](https://nextjs.org/), [React](https://react.dev/), [Horizon UI](https://horizon-ui.com/), [Tailwind CSS](https://tailwindcss.com/), [FastAPI](https://fastapi.tiangolo.com/), [PostgreSQL](https://www.postgresql.org/), [Docker](https://www.docker.com/), [PyMuPDF](https://pymupdf.readthedocs.io/), [SweetAlert2](https://sweetalert2.github.io/), [Crossref](https://www.crossref.org/) y [DataCite](https://datacite.org/), [Neon](https://neon.tech/), [Supabase](https://supabase.com/), [Gitea](https://gitea.com/) y [Ollama](https://ollama.com/).
+- LaTeX Local se apoya en el trabajo de muchas comunidades: [TeX Live](https://www.tug.org/texlive/) y `latexmk`, [CodeMirror 6](https://codemirror.net/), [PDF.js](https://mozilla.github.io/pdf.js/), [Next.js](https://nextjs.org/), [React](https://react.dev/), [Horizon UI](https://horizon-ui.com/), [Tailwind CSS](https://tailwindcss.com/), [FastAPI](https://fastapi.tiangolo.com/), [PostgreSQL](https://www.postgresql.org/), [Docker](https://www.docker.com/), [PyMuPDF](https://pymupdf.readthedocs.io/), [SweetAlert2](https://sweetalert2.github.io/), [Crossref](https://www.crossref.org/) y [DataCite](https://datacite.org/), [Neon](https://neon.tech/), [Supabase](https://supabase.com/), [Gitea](https://gitea.com/), [Ollama](https://ollama.com/), [Caddy](https://caddyserver.com/) y [EasyMDE](https://github.com/Ionaru/easy-markdown-editor).
 
 ## 📄 Licencia
 
