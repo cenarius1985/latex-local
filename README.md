@@ -9,7 +9,7 @@
 
 **Escribe en LaTeX y Markdown desde tu computador o con tu equipo en una red local.**
 
-LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un ZIP de Overleaf, organizar los proyectos por categoría y revisar una propuesta de cambios antes de incorporarla al documento oficial. Instala la aplicación una vez con Docker. El resto del equipo entra desde el navegador.
+LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un ZIP de Overleaf, organizar los proyectos por categoría y revisar una propuesta de cambios antes de incorporarla al documento oficial. En Windows puedes usar el instalador con Kiri. Para compartir la instalación con tu equipo, configura el acceso por red.
 
 ¿Buscas la versión administrada con Coolify y Neon? Consulta [Datacef/latex-editor](https://github.com/Datacef/latex-editor).
 
@@ -53,6 +53,16 @@ LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un
 </table>
 
 ## <a name="instalacion"></a>🚀 Instalación
+
+### Windows 11 x64 con Kiri · versión de prueba
+
+Abre `LaTeX-Local-Setup.exe`, elige una carpeta local vacía o conserva la sugerida, acepta los componentes y pulsa **Instalar**. Windows puede solicitar permisos y un reinicio para habilitar WSL2. La primera instalación descarga Ubuntu, Kiri y los componentes del editor, incluido TeX Live.
+
+Abre **LaTeX Local** desde el escritorio para iniciar los servicios y entrar en [Proyectos](http://localhost:18765/proyectos). El acceso inicial es local. La carpeta elegida conserva los documentos, respaldos, cuentas y el disco de Linux al desinstalar. Para recuperar la instalación, selecciona esa misma carpeta.
+
+Consulta [cómo obtener el instalador, conservar los datos y volver a instalar](windows/README.md).
+
+### Instalación manual con Docker
 
 Instala **Git, Python 3.10 o superior y Docker con Compose v2 o posterior** en el equipo que alojará los documentos. Puedes usar Docker Desktop en Windows y macOS o Docker Engine con Compose en Linux. La primera construcción necesita Internet para descargar las imágenes y TeX Live. Si tu sistema usa `python3`, sustituye `python` por `python3` en los ejemplos.
 

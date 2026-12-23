@@ -1,0 +1,237 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using Microsoft.Win32;
+
+static class Runtime
+{
+    const string Name = "LaTeX-Local";
+    const string Target = "--distribution " + Name + " --user root ";
+    static readonly string Wsl = Path.Combine(Environment.SystemDirectory, "wsl.exe");
+    public static Action<string> Report = delegate {};
+    static string stage;
+
+    static void Step(string message)
+    {
+        stage = message;
+        Report(message);
+    }
+
+    static void Extract(string name, string dir)
+    {
+        using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+        using (var output = File.Create(Path.Combine(dir, name))) input.CopyTo(output);
+    }
+
+    public static void CheckPackage()
+    {
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
+        using (var zip = new ZipArchive(stream))
+        {
+            foreach (var name in new [] { "docker-compose.yml", "coordinador.py", ".env.example",
+                "configure.py", "apps/web/package.json", "infra/docker/web.Dockerfile" })
+                if (zip.GetEntry(name) == null) throw new InvalidDataException(name);
+            foreach (var entry in zip.Entries)
+                if (entry.FullName.Contains("../") || entry.Name == ".env" ||
+                    entry.FullName.StartsWith("projects/") || entry.FullName.StartsWith("data/"))
+                    throw new InvalidDataException(entry.FullName);
+        }
+    }
+
+    static void Download(string url, string file, string hash)
+    {
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+        using (var client = new WebClient())
+        {
+            client.DownloadProgressChanged += (s,e) => Report(stage + "   " + e.BytesReceived / 1048576 + " MB");
+            client.DownloadFileTaskAsync(new Uri(url), file).GetAwaiter().GetResult();
+        }
+        using (var sha = SHA256.Create())
+        using (var input = File.OpenRead(file))
+            if (BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant() != hash)
+                throw new InvalidDataException("La descarga no superó la comprobación SHA-256.");
+    }
+
+    static ProcessStartInfo Command(string args)
+    {
+        return new ProcessStartInfo(Wsl, args) { UseShellExecute = false, CreateNoWindow = true };
+    }
+
+    static int Run(string args)
+    {
+        var info = Command(args);
+        info.RedirectStandardInput = true;
+        info.RedirectStandardOutput = info.RedirectStandardError = true;
+        info.StandardOutputEncoding = info.StandardErrorEncoding = Encoding.UTF8;
+        using (var proc = new Process { StartInfo = info })
+        {
+            // El coordinador puede imprimir credenciales. Mostrar solo etapas conocidas.
+            proc.OutputDataReceived += (s,e) => {
+                if (e.Data == null) return;
+                if (e.Data.StartsWith("@@ ")) Step(e.Data.Substring(3));
+                var match = System.Text.RegularExpressions.Regex.Match(e.Data, @"Paso ([1-7]) de 7");
+                if (match.Success) Step(new [] { "", "Comprobando Kiri", "Preparando carpetas",
+                    "Construyendo imágenes y TeX Live. Puede tardar varios minutos",
+                    "Levantando contenedores", "Verificando servicios", "Validando el compilador",
+                    "Verificando la cuenta del propietario" }[int.Parse(match.Groups[1].Value)] + "…");
+            };
+            proc.ErrorDataReceived += delegate {};
+            proc.Start();
+            proc.StandardInput.Close();
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+            proc.WaitForExit();
+            return proc.ExitCode;
+        }
+    }
+
+    static void Require(string args)
+    {
+        int result = Run(args);
+        if (result != 0) throw new Exception(stage + "\nWSL devolvió el código " + result +
+            ". Revisa la conexión, la virtualización y el espacio libre. Puedes volver a intentar con la misma carpeta.");
+    }
+
+    static string Registered()
+    {
+        using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss"))
+        {
+            if (key == null) return null;
+            foreach (string id in key.GetSubKeyNames())
+            using (var item = key.OpenSubKey(id))
+                if (item != null && Name.Equals(item.GetValue("DistributionName") as string, StringComparison.OrdinalIgnoreCase))
+                    return ((string)item.GetValue("BasePath")).Replace(@"\\?\", "").TrimEnd('\\');
+        }
+        return null;
+    }
+
+    static string Disk(string root) { return Path.Combine(root, "SistemaWSL"); }
+    static string Marker(string root) { return Path.Combine(root, ".latex-local-wsl"); }
+    static bool Own(string root)
+    {
+        return String.Equals(Disk(root), Registered(), StringComparison.OrdinalIgnoreCase)
+            && File.Exists(Marker(root)) && File.ReadAllText(Marker(root)) == Name
+            && File.Exists(Path.Combine(Disk(root), "ext4.vhdx"));
+    }
+
+    public static void Stop(string root)
+    {
+        if (Own(root))
+        {
+            Step("Deteniendo la distribución privada…");
+            // Permitir que PostgreSQL cierre antes de detener el disco de WSL.
+            Require(Target + "--exec /bin/bash -c \"if test -f /opt/latex-local/docker-compose.yml && systemctl is-active --quiet kiri; then cd /opt/latex-local && DOCKER_HOST=unix:///run/kiri/docker.sock /usr/libexec/kiri/bin/docker compose stop --timeout 45; fi\"");
+            Require("--terminate " + Name);
+        }
+    }
+
+    public static string VerifyPath(string input)
+    {
+        if (String.IsNullOrWhiteSpace(input) || !System.Text.RegularExpressions.Regex.IsMatch(input, @"^[a-zA-Z]:\\"))
+            throw new Exception("Elige una carpeta en un disco local.");
+        string root = Path.GetFullPath(input).TrimEnd('\\');
+        var drive = new DriveInfo(root.Substring(0, 1));
+        if (root.Length < 4 || root.Length > 190 || drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS")
+            throw new Exception("Selecciona una subcarpeta en un disco NTFS local.");
+        if (Registered() != null && !Own(root))
+            throw new Exception("Ya existe LaTeX-Local en WSL. Usa la carpeta original. No se reemplazará su disco.");
+        if (File.Exists(Path.Combine(Disk(root), "ext4.vhdx")) &&
+            (!Directory.Exists(Path.Combine(root, "projects")) || !Directory.Exists(Path.Combine(root, "data"))))
+            throw new Exception("Faltan las carpetas originales projects o data. Comprueba el disco antes de continuar.");
+        if (Directory.Exists(root) && Directory.GetFileSystemEntries(root).Length > 0 &&
+            (!File.Exists(Marker(root)) || File.ReadAllText(Marker(root)) != Name))
+            throw new Exception("Usa una carpeta vacía o la carpeta original de esta instalación.");
+        return root;
+    }
+
+    static void Prepare(string root, string dir)
+    {
+        if (!File.Exists(Wsl) || Run("--version") != 0 || Run("--status") != 0)
+        {
+            Step("Habilitando WSL2. Acepta el permiso de Windows…");
+            if (!File.Exists(Wsl)) throw new Exception("Actualiza Windows para disponer de WSL2.");
+            var info = new ProcessStartInfo(Wsl, "--install --no-distribution") { Verb = "runas", UseShellExecute = true };
+            using (var proc = Process.Start(info))
+            {
+                proc.WaitForExit();
+                if (proc.ExitCode != 0 && proc.ExitCode != 3010)
+                    throw new Exception("Windows no pudo habilitar WSL2. Comprueba Windows Update y la virtualización.");
+            }
+            throw new RestartRequired();
+        }
+        if (Registered() == null)
+        {
+            if (Array.Exists(System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners(),
+                endpoint => endpoint.Port == 18765))
+                throw new Exception("El puerto local 18765 está ocupado. Libéralo y vuelve a instalar.");
+            Directory.CreateDirectory(root);
+            if (!File.Exists(Marker(root))) File.WriteAllText(Marker(root), Name);
+            foreach (string folder in new [] { "projects", "data" }) Directory.CreateDirectory(Path.Combine(root, folder));
+            string disk = Path.Combine(Disk(root), "ext4.vhdx");
+            if (File.Exists(disk))
+            {
+                Step("Reconectando el disco existente…");
+                Require("--import-in-place " + Name + " \"" + disk + "\"");
+            }
+            else
+            {
+                if (Directory.Exists(Disk(root)) && Directory.GetFileSystemEntries(Disk(root)).Length != 0)
+                    throw new Exception("Comprueba la carpeta SistemaWSL. No se sobrescribirá.");
+                string tar = Path.Combine(dir, "ubuntu.tar.gz");
+                Step("Descargando Ubuntu 24.04…");
+                Download("https://releases.ubuntu.com/24.04.5/ubuntu-24.04.5-wsl-amd64.wsl", tar,
+                    "bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e");
+                Step("Creando la distribución privada de WSL2…");
+                Require("--import " + Name + " \"" + Disk(root) + "\" \"" + tar + "\" --version 2");
+                File.Delete(tar);
+            }
+        }
+        if (!Own(root)) throw new Exception("No se pudo verificar el disco privado de LaTeX Local.");
+        CheckPackage();
+        Extract("payload.zip", dir);
+        Extract("bootstrap.sh", dir);
+        Step("Descargando Kiri para Linux…");
+        Download("https://download.runkiri.com/kiri_0.3.4_amd64.deb", Path.Combine(dir, "kiri.deb"),
+            "e24797d0a8b37a54eced6e838103cee1b60815418ffd52a71b850d192198e444");
+    }
+
+    public static void Start(string root, string dir, bool setup)
+    {
+        if (setup) Prepare(root, dir);
+        if (!Own(root)) throw new Exception("No se encuentra la instalación original. Comprueba el disco.");
+        string script = "/mnt/" + Char.ToLowerInvariant(dir[0]) + dir.Substring(2).Replace('\\','/') + "/bootstrap.sh";
+        string bash = Target + "--cd \"" + root + "\" --exec /bin/bash \"" + script + "\" ";
+        if (setup)
+        {
+            Step("Configurando el arranque de Linux…");
+            Require(bash + "configure");
+            Stop(root);
+        }
+        Step("Arrancando WSL2…");
+        // systemd por sí solo no mantiene viva una instancia WSL.
+        Process.Start(Command(Target + "--exec /usr/bin/flock -n /run/latex-keep.lock /usr/bin/sleep infinity")).Dispose();
+        Require(bash + (setup ? "install" : "open"));
+        if (setup) File.Delete(Path.Combine(dir,"kiri.deb"));
+        Step("Comprobando el acceso desde Windows…");
+        for (int attempt = 0; attempt < 45; attempt++)
+        {
+            var request = (HttpWebRequest)WebRequest.Create("http://localhost:18765/api/sesion");
+            request.Timeout = 1500;
+            request.Proxy = null;
+            request.AllowAutoRedirect = false;
+            try { using (var response = (HttpWebResponse)request.GetResponse())
+                if (response.StatusCode == HttpStatusCode.OK) return; }
+            catch (WebException) {}
+            Thread.Sleep(1000);
+        }
+        throw new Exception("Comprueba que WSL reenvía localhost y que el puerto 18765 está libre en Windows.");
+    }
+}
+
+class RestartRequired : Exception {}

@@ -1,0 +1,27 @@
+name: Instalador de Windows
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compilar y verificar el instalador
+        shell: powershell
+        run: ./windows/build.ps1
+      - name: Probar la reinstalación en una carpeta temporal
+        run: python windows/test_package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaTeX-Local-Windows
+          path: dist/windows/LaTeX-Local-Setup.exe
+          if-no-files-found: error
