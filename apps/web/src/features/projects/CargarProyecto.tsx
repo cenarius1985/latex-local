@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -48,6 +49,7 @@ const ESTILO_ENTRADA =
 const ESTILO_ETIQUETA = 'mb-2 block text-sm font-medium text-navy-700 dark:text-white';
 
 export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abierto: boolean; cerrar: () => void; alTerminar: () => void }) {
+  const { tr } = useIdioma();
   const [camino, setCamino] = useState<Camino>('plantilla');
   const [origen, setOrigen] = useState<'zip' | 'equipo' | 'servidor'>('zip');
   const [paso, setPaso] = useState<'origen' | 'subiendo' | 'elegir' | 'plan' | 'resultado'>('origen');
@@ -106,7 +108,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
     setOcupado(true);
     setError(null);
     setPaso('subiendo');
-    setProgreso('Subiendo el ZIP…');
+    setProgreso(tr("Subiendo el ZIP…"));
     try {
       const llegada = await subirArchivo<{ token: string; archivos: string[]; excluidos: { ruta: string; motivo: string }[]; desdoblada: boolean }>(
         '/api/motor/cargar/zip',
@@ -118,7 +120,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
       );
       presentar(visto, archivo.name.replace(/\.zip$/i, ''));
     } catch (error_) {
-      fallo(error_, 'La carga del ZIP falló');
+      fallo(error_, tr("La carga del ZIP falló"));
     } finally {
       setOcupado(false);
     }
@@ -131,7 +133,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
       return !descartado(rel) && Boolean(rutaDentroDeCarpeta(rel));
     });
     if (archivos.length === 0) {
-      setError('Esa carpeta no trae archivos que se puedan cargar (ocultos y generados se dejan fuera).');
+      setError(tr("Esa carpeta no trae archivos que se puedan cargar (ocultos y generados se dejan fuera)."));
       return;
     }
     setOcupado(true);
@@ -142,14 +144,14 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
       for (let i = 0; i < archivos.length; i += 1) {
         const f = archivos[i];
         const rel = rutaDentroDeCarpeta((f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name);
-        setProgreso(`Subiendo ${i + 1} de ${archivos.length}: ${rel}`);
+        setProgreso(tr("Subiendo {0} de {1}: {2}", i + 1, archivos.length, rel));
         await subirArchivoA(`/api/motor/cargar/${encodeURIComponent(token)}/archivo`, f, rel);
       }
       const visto = await api<Analisis>(`/api/motor/cargar/${encodeURIComponent(token)}/analizar`, { method: 'POST', body: '{}' });
       const raizRelativa = archivos[0].webkitRelativePath?.split('/')[0] ?? '';
       presentar(visto, raizRelativa);
     } catch (error_) {
-      fallo(error_, 'La carga de la carpeta falló');
+      fallo(error_, tr("La carga de la carpeta falló"));
     } finally {
       setOcupado(false);
     }
@@ -158,7 +160,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
   function presentar(visto: Analisis, nombrePropuesto: string) {
     if (visto.archivos.length === 0) {
       void descartarZona(visto.token);
-      setError('No hay archivos que cargar: todo el contenido se dejó fuera (generados, respaldos u ocultos).');
+      setError(tr("No hay archivos que cargar: todo el contenido se dejó fuera (generados, respaldos u ocultos)."));
       setPaso('origen');
       return;
     }
@@ -172,8 +174,8 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
   }
 
   function fallo(error_: unknown, titulo: string) {
-    setError(error_ instanceof Error ? error_.message : 'Error inesperado');
-    avisoError(titulo, error_ instanceof Error ? error_.message : 'Error inesperado');
+    setError(error_ instanceof Error ? error_.message : tr("Error inesperado"));
+    avisoError(titulo, error_ instanceof Error ? error_.message : tr("Error inesperado"));
     setPaso('origen');
   }
 
@@ -198,7 +200,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
       setResultado(respuesta.informe ?? {});
       setPaso('resultado');
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'La carga falló');
+      setError(error_ instanceof Error ? error_.message : tr("La carga falló"));
     } finally {
       setOcupado(false);
     }
@@ -215,7 +217,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
       setIncluirSinUso(incluir);
       setPaso('plan');
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'La vista previa falló');
+      setError(error_ instanceof Error ? error_.message : tr("La vista previa falló"));
     } finally {
       setOcupado(false);
     }
@@ -275,7 +277,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
       const fallo_ = error_ as Error & { candidatos?: string[] };
       if (Array.isArray(fallo_.candidatos) && fallo_.candidatos.length > 0) {
         setCandidatosServidor(fallo_.candidatos);
-        setError('Hay varios candidatos a archivo principal: elige cuál es el de este proyecto.');
+        setError(tr("Hay varios candidatos a archivo principal: elige cuál es el de este proyecto."));
       } else {
         setError(fallo_.message);
       }
@@ -299,7 +301,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
       cerrarTodo();
       router.push(`/proyectos/${encodeURIComponent(respuesta.nombre)}/editor`);
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : 'No se pudo crear el proyecto');
+      setError(error_ instanceof Error ? error_.message : tr("No se pudo crear el proyecto"));
       setOcupado(false);
     }
   }
@@ -309,15 +311,15 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && cerrarTodo()}>
       <div className="my-8 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl dark:!bg-navy-700">
-        <h3 className="mb-4 text-xl font-bold text-navy-700 dark:text-white">Nuevo proyecto</h3>
+        <h3 className="mb-4 text-xl font-bold text-navy-700 dark:text-white">{tr("Nuevo proyecto")}</h3>
 
         {paso !== 'resultado' ? (
           <div className="mb-4 flex flex-wrap gap-2">
             {(
               [
-                ['plantilla', 'Desde una plantilla'],
-                ['existente', 'Cargar un proyecto existente'],
-                ['migrar', 'Migrar y ordenar'],
+                ['plantilla', tr("Desde una plantilla")],
+                ['existente', tr("Cargar un proyecto existente")],
+                ['migrar', tr("Migrar y ordenar")],
               ] as [Camino, string][]
             ).map(([valor, texto]) => (
               <button
@@ -348,16 +350,16 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
               crearDePlantilla(new FormData(e.currentTarget));
             }}
           >
-            <label className={ESTILO_ETIQUETA}>Nombre</label>
-            <input name="nombre" required className={ESTILO_ENTRADA} placeholder="MiTesis" />
-            <label className={ESTILO_ETIQUETA}>Plantilla</label>
+            <label className={ESTILO_ETIQUETA}>{tr("Nombre")}</label>
+            <input name="nombre" required className={ESTILO_ENTRADA} placeholder={tr("MiTesis")} />
+            <label className={ESTILO_ETIQUETA}>{tr("Plantilla")}</label>
             <select name="plantilla" className="mb-4 h-11 w-full rounded-xl border bg-white p-3 text-sm text-navy-700 outline-none dark:bg-navy-800 dark:text-white">
-              <option value="basic">Básico</option>
-              <option value="article">Artículo</option>
-              <option value="beamer">Presentación (beamer)</option>
-              <option value="blank">Vacío</option>
+              <option value="basic">{tr("Básico")}</option>
+              <option value="article">{tr("Artículo")}</option>
+              <option value="beamer">{tr("Presentación (beamer)")}</option>
+              <option value="blank">{tr("Vacío")}</option>
             </select>
-            <Acciones onCancel={cerrarTodo} ocupado={ocupado} texto="Crear" />
+            <Acciones onCancel={cerrarTodo} ocupado={ocupado} texto={tr("Crear")} />
           </form>
         ) : null}
 
@@ -368,13 +370,13 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
               cargarServidor(new FormData(e.currentTarget));
             }}
           >
-            <label className={ESTILO_ETIQUETA}>Origen</label>
+            <label className={ESTILO_ETIQUETA}>{tr("Origen")}</label>
             <div className="mb-3 flex flex-wrap gap-2">
               {(
                 [
-                  ['zip', 'Un ZIP'],
-                  ['equipo', 'Carpeta de mi equipo'],
-                  ['servidor', 'Carpeta del servidor'],
+                  ['zip', tr("Un ZIP")],
+                  ['equipo', tr("Carpeta de mi equipo")],
+                  ['servidor', tr("Carpeta del servidor")],
                 ] as ['zip' | 'equipo' | 'servidor', string][]
               ).map(([valor, texto]) => (
                 <button
@@ -394,35 +396,34 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
 
             {origen === 'zip' ? (
               <p className="mb-3 text-xs text-gray-600 dark:text-gray-400">
-                Se valida todo antes de escribir nada; los generados, respaldos y ocultos se dejan fuera y quedan anotados.
+                {tr("Se valida todo antes de escribir nada; los generados, respaldos y ocultos se dejan fuera y quedan anotados.")}
               </p>
             ) : null}
             {origen === 'equipo' ? (
               <p className="mb-3 text-xs text-gray-600 dark:text-gray-400">
-                Se sube conservando las subcarpetas; la carpeta de tu equipo no se modifica.
+                {tr("Se sube conservando las subcarpetas; la carpeta de tu equipo no se modifica.")}
               </p>
             ) : null}
             {origen === 'servidor' ? (
               <>
-                <label className={ESTILO_ETIQUETA}>Carpeta dentro de projects/</label>
-                <input name="carpeta" required className={ESTILO_ENTRADA} placeholder="MiTesis" />
+                <label className={ESTILO_ETIQUETA}>{tr("Carpeta dentro de projects/")}</label>
+                <input name="carpeta" required className={ESTILO_ENTRADA} placeholder={tr("MiTesis")} />
                 <p className="mb-3 text-xs text-gray-600 dark:text-gray-400">
-                  Ruta relativa a la carpeta montada. Con «copiar» nace un proyecto nuevo y la carpeta queda intacta; con
-                  «vincular» se usa tal cual está.
+                  {tr("Ruta relativa a la carpeta montada. Con «copiar» nace un proyecto nuevo y la carpeta queda intacta; con «vincular» se usa tal cual está.")}
                 </p>
                 <div className="mb-3 flex gap-4 text-sm text-navy-700 dark:text-white">
                   <label className="flex items-center gap-2">
-                    <input type="radio" name="modo" value="vincular" defaultChecked /> Vincular
+                    <input type="radio" name="modo" value="vincular" defaultChecked /> {tr("Vincular")}
                   </label>
                   <label className="flex items-center gap-2">
-                    <input type="radio" name="modo" value="copiar" /> Copiar a un proyecto nuevo
+                    <input type="radio" name="modo" value="copiar" /> {tr("Copiar a un proyecto nuevo")}
                   </label>
                 </div>
-                <label className={ESTILO_ETIQUETA}>Nombre del proyecto nuevo (al copiar)</label>
-                <input name="nombre" className={ESTILO_ENTRADA} placeholder="MiTesis-ordenado" />
+                <label className={ESTILO_ETIQUETA}>{tr("Nombre del proyecto nuevo (al copiar)")}</label>
+                <input name="nombre" className={ESTILO_ENTRADA} placeholder={tr("MiTesis-ordenado")} />
                 {candidatosServidor.length > 0 ? (
                   <>
-                    <label className={ESTILO_ETIQUETA}>Archivo principal ({candidatosServidor.length} candidatos)</label>
+                    <label className={ESTILO_ETIQUETA}>{tr("Archivo principal (")}{candidatosServidor.length} {tr("candidatos)")}</label>
                     <select name="principal_servidor" className="mb-3 h-11 w-full rounded-xl border bg-white p-3 text-sm text-navy-700 outline-none dark:bg-navy-800 dark:text-white">
                       {candidatosServidor.map((c) => (
                         <option key={c} value={c}>
@@ -434,7 +435,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
                 ) : null}
               </>
             ) : null}
-            <Acciones onCancel={cerrarTodo} ocupado={ocupado} texto="Continuar" />
+            <Acciones onCancel={cerrarTodo} ocupado={ocupado} texto={tr("Continuar")} />
             {origen === 'zip' ? (
               <input
                 ref={entradaZip}
@@ -470,7 +471,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
                   onClick={() => (origen === 'zip' ? entradaZip.current?.click() : entradaCarpeta.current?.click())}
                   className="rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60"
                 >
-                  {origen === 'zip' ? 'Elegir ZIP…' : 'Elegir carpeta…'}
+                  {origen === 'zip' ? tr("Elegir ZIP…") : tr("Elegir carpeta…")}
                 </button>
               </div>
             ) : null}
@@ -484,20 +485,19 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
         {camino === 'existente' && paso === 'elegir' && analisis ? (
           <div>
             <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-              {analisis.archivos.length} archivos en la zona de espera
-              {analisis.desdoblada ? ' (la carpeta contenedora del ZIP se desdobló)' : ''} · {analisis.excluidos.length} dejados fuera
-              (generados, respaldos u ocultos).
+              {analisis.archivos.length} {tr("archivos en la zona de espera")}
+              {analisis.desdoblada ? tr(" (la carpeta contenedora del ZIP se desdobló)") : ''} · {analisis.excluidos.length} {tr("dejados fuera (generados, respaldos u ocultos).")}
             </p>
-            <label className={ESTILO_ETIQUETA}>Nombre del proyecto</label>
+            <label className={ESTILO_ETIQUETA}>{tr("Nombre del proyecto")}</label>
             <input
               value={nombreCarga}
               onChange={(e) => setNombreCarga(e.target.value)}
               required
               className={ESTILO_ENTRADA}
-              placeholder="mi-articulo"
+              placeholder={tr("mi-articulo")}
             />
             <label className={ESTILO_ETIQUETA}>
-              Archivo principal {analisis.candidatos.length > 1 ? `(${analisis.candidatos.length} candidatos)` : ''}
+              {tr("Archivo principal")} {analisis.candidatos.length > 1 ? `(${analisis.candidatos.length} candidatos)` : ''}
             </label>
             <select
               value={principal}
@@ -510,7 +510,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
                 </option>
               ))}
             </select>
-            <label className={ESTILO_ETIQUETA}>Motor</label>
+            <label className={ESTILO_ETIQUETA}>{tr("Motor")}</label>
             <select
               value={motor}
               onChange={(e) => setMotor(e.target.value)}
@@ -523,11 +523,11 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
               ))}
             </select>
             {rutas.length > 0 ? (
-              <p className="mb-3 text-xs text-gray-600 dark:text-gray-400">Rutas de búsqueda propuestas: {rutas.join(', ')}</p>
+              <p className="mb-3 text-xs text-gray-600 dark:text-gray-400">{tr("Rutas de búsqueda propuestas:")} {rutas.join(', ')}</p>
             ) : null}
             {analisis.excluidos.length > 0 ? (
               <details className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                <summary className="cursor-pointer">Dejados fuera ({analisis.excluidos.length})</summary>
+                <summary className="cursor-pointer">{tr("Dejados fuera (")}{analisis.excluidos.length})</summary>
                 <ul className="ml-4 mt-2 max-h-40 list-disc overflow-y-auto text-xs">
                   {analisis.excluidos.map((e) => (
                     <li key={e.ruta}>
@@ -539,7 +539,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
             ) : null}
             <label className="mb-3 flex items-center gap-2 text-sm text-navy-700 dark:text-white">
               <input type="checkbox" checked={migrar} onChange={(e) => setMigrar(e.target.checked)} />
-              Migrar y ordenar a la convención (con vista previa y verificación por compilación)
+              {tr("Migrar y ordenar a la convención (con vista previa y verificación por compilación)")}
             </label>
             <div className="flex justify-end gap-2">
               <button
@@ -552,7 +552,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
                 }}
                 className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-navy-700 dark:border-white/20 dark:text-white"
               >
-                Cancelar
+                {tr("Cancelar")}
               </button>
               <button
                 type="button"
@@ -560,7 +560,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
                 onClick={() => (migrar ? void verPlan() : void confirmarCarga())}
                 className="rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60"
               >
-                {ocupado ? 'Trabajando…' : migrar ? 'Vista previa de la migración' : 'Cargar proyecto'}
+                {ocupado ? tr("Trabajando…") : migrar ? tr("Vista previa de la migración") : tr("Cargar proyecto")}
               </button>
             </div>
           </div>
@@ -570,17 +570,15 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
           <div>
             {plan.ya_ordenado ? (
               <p className="mb-3 text-sm text-navy-700 dark:text-white">
-                El proyecto ya sigue la convención: no hay nada que cambiar (CP-E8-28).
+                {tr("El proyecto ya sigue la convención: no hay nada que cambiar (CP-E8-28).")}
               </p>
             ) : (
               <p className="mb-2 text-sm font-medium text-navy-700 dark:text-white">
-                Se mueven {plan.movimientos.length} archivos · Se renombran {plan.movimientos.filter((m) => m.renombrado).length} ·
-                Se reescriben {plan.reescrituras.length} referencias · Dejan fuera {plan.sin_uso.reduce((n, s) => n + s.archivos.length, 0)} ·
-                Sin resolver {plan.no_resueltas.length} · Colisiones {plan.colisiones.length}
+                {tr("Se mueven")} {plan.movimientos.length} {tr("archivos · Se renombran")} {plan.movimientos.filter((m) => m.renombrado).length} {tr("· Se reescriben")} {plan.reescrituras.length} {tr("referencias · Dejan fuera")} {plan.sin_uso.reduce((n, s) => n + s.archivos.length, 0)} {tr("· Sin resolver")} {plan.no_resueltas.length} {tr("· Colisiones")} {plan.colisiones.length}
               </p>
             )}
             <details className="mb-3 text-sm text-gray-600 dark:text-gray-400" open>
-              <summary className="cursor-pointer">Movimientos y cambios de nombre</summary>
+              <summary className="cursor-pointer">{tr("Movimientos y cambios de nombre")}</summary>
               <ul className="ml-4 mt-2 max-h-40 list-disc overflow-y-auto text-xs">
                 {plan.movimientos.slice(0, 60).map((m) => (
                   <li key={m.de}>
@@ -592,7 +590,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
             </details>
             {plan.reescrituras.length > 0 ? (
               <details className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                <summary className="cursor-pointer">Referencias que se reescriben ({plan.reescrituras.length})</summary>
+                <summary className="cursor-pointer">{tr("Referencias que se reescriben (")}{plan.reescrituras.length})</summary>
                 <ul className="ml-4 mt-2 max-h-40 list-disc overflow-y-auto text-xs">
                   {plan.reescrituras.slice(0, 60).map((r, i) => (
                     <li key={`${r.archivo}-${r.linea}-${i}`}>
@@ -604,7 +602,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
             ) : null}
             {plan.no_resueltas.length > 0 ? (
               <details className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                <summary className="cursor-pointer">Sin resolver ({plan.no_resueltas.length})</summary>
+                <summary className="cursor-pointer">{tr("Sin resolver (")}{plan.no_resueltas.length})</summary>
                 <ul className="ml-4 mt-2 max-h-40 list-disc overflow-y-auto text-xs">
                   {plan.no_resueltas.map((n, i) => (
                     <li key={`${n.archivo}-${n.linea}-${i}`}>
@@ -617,7 +615,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
             <SelectorPerfil perfil={perfilTabla} alCambiar={setPerfilTabla} />
             {plan.sin_uso.length > 0 ? (
               <div className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                <p className="mb-1">Se dejan fuera (el original lo conserva siempre):</p>
+                <p className="mb-1">{tr("Se dejan fuera (el original lo conserva siempre):")}</p>
                 {plan.sin_uso.map((s) => (
                   <label key={s.carpeta} className="ml-2 flex items-center gap-2">
                     <input
@@ -632,14 +630,13 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
                       }}
                       disabled={ocupado}
                     />
-                    <code>{s.carpeta}/</code> ({s.archivos.length} archivos) — incluir en otros/
+                    <code>{s.carpeta}/</code> ({s.archivos.length} {tr("archivos) — incluir en otros/")}
                   </label>
                 ))}
               </div>
             ) : null}
             <p className="mb-3 text-xs text-gray-500 dark:text-white/60">
-              Al confirmar se compilan el original (en una copia temporal) y el resultado con el mismo motor y se comparan
-              página a página. El original no se modifica: el resultado es un proyecto nuevo.
+              {tr("Al confirmar se compilan el original (en una copia temporal) y el resultado con el mismo motor y se comparan página a página. El original no se modifica: el resultado es un proyecto nuevo.")}
             </p>
             {falloMigracion ? (
               <div className="mb-3 rounded-lg bg-error-100 px-3 py-2 text-sm text-error-600" role="alert">
@@ -661,7 +658,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
                 }}
                 className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-navy-700 dark:border-white/20 dark:text-white"
               >
-                Cancelar
+                {tr("Cancelar")}
               </button>
               <button
                 type="button"
@@ -669,7 +666,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
                 onClick={() => void confirmarCarga()}
                 className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
               >
-                Cargar sin ordenar
+                {tr("Cargar sin ordenar")}
               </button>
               <button
                 type="button"
@@ -677,7 +674,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
                 onClick={() => void migrarAhora()}
                 className="rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60"
               >
-                {ocupado ? 'Migrando y verificando…' : 'Migrar'}
+                {ocupado ? tr("Migrando y verificando…") : tr("Migrar")}
               </button>
             </div>
           </div>
@@ -688,22 +685,21 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
             <p className="mb-2 text-lg font-medium text-navy-700 dark:text-white">
               {resultado.tipo === 'migración'
                 ? exito
-                  ? `Migración verificada: original ${resultado.compilacion_origen?.paginas ?? '?'} página(s), ordenado ${resultado.compilacion?.paginas ?? '?'} página(s)`
-                  : 'La migración no pasó la verificación'
+                  ? tr("Migración verificada: original {0} página(s), ordenado {1} página(s)", resultado.compilacion_origen?.paginas ?? '?', resultado.compilacion?.paginas ?? '?')
+                  : tr("La migración no pasó la verificación")
                 : exito
-                  ? `Compilado: ${resultado.compilacion?.paginas ?? '?'} página(s) en ${resultado.compilacion?.duracion ?? '?'} s`
-                  : 'El proyecto se cargó, pero la compilación falla'}
+                  ? tr("Compilado: {0} página(s) en {1} s", resultado.compilacion?.paginas ?? '?', resultado.compilacion?.duracion ?? '?')
+                  : tr("El proyecto se cargó, pero la compilación falla")}
             </p>
             {resultado.tipo === 'migración' && (resultado.paginas_distintas?.length ?? 0) > 0 ? (
               <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                Páginas con texto distinto del original (sin bloquear): {resultado.paginas_distintas?.join(', ')}
+                {tr("Páginas con texto distinto del original (sin bloquear):")} {resultado.paginas_distintas?.join(', ')}
               </p>
             ) : null}
             <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-              Proyecto «{nombreResultado}» · principal <code>{resultado.archivo_principal}</code> · motor {resultado.motor} ·{' '}
-              {resultado.archivos} archivos
-              {resultado.excluidos && resultado.excluidos.length > 0 ? ` · ${resultado.excluidos.length} dejados fuera` : ''}. El
-              informe quedó guardado con el proyecto.
+              {tr("Proyecto «")}{nombreResultado}{tr("» · principal")} <code>{resultado.archivo_principal}</code> {tr("· motor")} {resultado.motor} ·{' '}
+              {resultado.archivos} {tr("archivos")}
+              {resultado.excluidos && resultado.excluidos.length > 0 ? ` · ${resultado.excluidos.length} dejados fuera` : ''}{tr(". El informe quedó guardado con el proyecto.")}
             </p>
             {!exito && resultado.compilacion?.log ? (
               <pre className="mb-3 max-h-48 overflow-auto rounded-xl bg-gray-100 p-3 text-xs dark:bg-navy-800 dark:text-white/80">
@@ -716,14 +712,14 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
                 onClick={cerrarTodo}
                 className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-navy-700 dark:border-white/20 dark:text-white"
               >
-                Cerrar
+                {tr("Cerrar")}
               </button>
               <button
                 type="button"
                 onClick={() => router.push(`/proyectos/${encodeURIComponent(nombreResultado)}/editor`)}
                 className="rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white"
               >
-                Abrir editor
+                {tr("Abrir editor")}
               </button>
             </div>
           </div>
@@ -731,7 +727,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
 
         {camino === 'migrar' && paso !== 'resultado' ? (
           <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-            La migración con vista previa y verificación por compilación se activa al terminar las etapas 2 y 3 del PRD 24.
+            {tr("La migración con vista previa y verificación por compilación se activa al terminar las etapas 2 y 3 del PRD 24.")}
           </p>
         ) : null}
       </div>
@@ -740,6 +736,7 @@ export default function CargarProyecto({ abierto, cerrar, alTerminar }: { abiert
 }
 
 function Acciones({ onCancel, ocupado, texto }: { onCancel: () => void; ocupado: boolean; texto: string }) {
+  const { tr } = useIdioma();
   return (
     <div className="flex justify-end gap-2">
       <button
@@ -747,10 +744,10 @@ function Acciones({ onCancel, ocupado, texto }: { onCancel: () => void; ocupado:
         onClick={onCancel}
         className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-navy-700 dark:border-white/20 dark:text-white"
       >
-        Cancelar
+        {tr("Cancelar")}
       </button>
       <button type="submit" disabled={ocupado} className="rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60">
-        {ocupado ? 'Trabajando…' : texto}
+        {ocupado ? tr("Trabajando…") : texto}
       </button>
     </div>
   );

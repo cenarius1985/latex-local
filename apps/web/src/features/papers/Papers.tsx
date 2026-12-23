@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useState } from 'react';
 import { MdAdd } from 'react-icons/md';
@@ -14,6 +15,7 @@ import PaperDetalles from './PaperDetalles';
 type Vista = 'lista' | 'crear' | 'editar' | 'detalles';
 
 export default function Papers() {
+  const { tr } = useIdioma();
   const [vista, setVista] = useState<Vista>('lista');
   const [seleccionado, setSeleccionado] = useState<Paper | null>(null);
   const [recargar, setRecargar] = useState(0);
@@ -27,7 +29,7 @@ export default function Papers() {
   return (
     <div className="mt-3">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold text-navy-700 dark:text-white">Papers</h1>
+        <h1 className="text-3xl font-bold text-navy-700 dark:text-white">{tr("Papers")}</h1>
         {vista === 'lista' ? (
           <button
             onClick={() => {
@@ -36,7 +38,7 @@ export default function Papers() {
             }}
             className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-brand-600"
           >
-            <MdAdd className="h-4 w-4" /> Nuevo paper
+            <MdAdd className="h-4 w-4" /> {tr("Nuevo paper")}
           </button>
         ) : null}
       </div>

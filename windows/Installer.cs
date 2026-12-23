@@ -26,7 +26,7 @@ class Installer : Form
     {
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         if (File.Exists(Link) && !String.Equals(shell.CreateShortcut(Link).TargetPath, Exe, StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Ya existe otro acceso directo llamado LaTeX Local en el escritorio. Renómbralo para continuar.");
+            throw new IOException(Language.Pick("Ya existe otro acceso directo llamado LaTeX Local en el escritorio. Renómbralo para continuar.", "A different LaTeX Local shortcut already exists. Rename it to continue."));
         dynamic link = shell.CreateShortcut(Link);
         link.TargetPath = Exe;
         link.Arguments = "/open";
@@ -47,7 +47,7 @@ class Installer : Form
     {
         if (!String.Equals(Application.ExecutablePath, Exe, StringComparison.OrdinalIgnoreCase)) return;
         string root = PathSetting();
-        if (MessageBox.Show("¿Detener LaTeX Local y quitar el programa y su acceso directo?\n\nSe conservan la distribución WSL, Kiri y todos los datos en\n" + root,
+        if (MessageBox.Show(Language.Pick("¿Detener LaTeX Local y quitar el programa y su acceso directo?\n\nSe conservan la distribución WSL, Kiri y todos los datos en\n", "Stop LaTeX Local and remove the program and its shortcut?\n\nThe WSL distribution, Kiri and all data will be kept in\n") + root,
             Product, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         Runtime.Stop(root);
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -63,6 +63,15 @@ class Installer : Form
             { UseShellExecute = false, CreateNoWindow = true };
         cleanup.EnvironmentVariables["LATEX_LAUNCHER"] = Exe;
         Process.Start(cleanup).Dispose();
+    }
+
+    readonly ComboBox wizardLanguage = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+    readonly ComboBox appLanguage = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+    static string Saved(string key)
+    {
+        var fallback = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
+        string value = Registry.GetValue(@"HKEY_CURRENT_USER\" + Settings, key, null) as string;
+        return value == "es" || value == "en" ? value : fallback;
     }
 
     TextBox folder = new TextBox();
@@ -86,6 +95,7 @@ class Installer : Form
         mode = arg;
         Font = new Font("Segoe UI", 10);
         AutoScaleMode = AutoScaleMode.Font;
+        Language.English = Saved("WizardLanguage") == "en";
         Text = Product;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
@@ -93,20 +103,39 @@ class Installer : Form
         ForeColor = Color.FromArgb(29,38,72);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
-        ClientSize = new Size(612, 370);
+        ClientSize = new Size(612, 454);
         Place(new Label(), "∫   LaTeX Local", 26, 20, 540, 50).Font = new Font(Font.FontFamily, 21, FontStyle.Bold);
         bool interactive = mode == "";
         if (interactive)
         {
-            Place(new Label(), "Carpeta de proyectos y datos", 30, 85, 540, 25).Font = new Font(Font, FontStyle.Bold);
-            Place(folder, PathSetting(), 30, 115, 437, 30);
-            Place(browse, "Elegir…", 478, 112, 100, 32).Click += delegate {
-                using (var pick = new FolderBrowserDialog { Description = "Elige una carpeta local vacía o la instalación anterior", SelectedPath = folder.Text })
+            Place(new Label(), "Idioma del instalador / Setup language", 30, 77, 280, 25);
+            var appLabel = Place(new Label(), "", 315, 77, 280, 25);
+            Place(wizardLanguage, "", 30, 105, 262, 30);
+            Place(appLanguage, "", 315, 105, 263, 30);
+            foreach (var combo in new[] { wizardLanguage, appLanguage })
+                combo.Items.AddRange(new object[] { "Español", "English" });
+            appLanguage.SelectedIndex = Saved("AppLanguage") == "en" ? 1 : 0;
+            var heading = Place(new Label(), "", 30, 160, 540, 25);
+            heading.Font = new Font(Font, FontStyle.Bold);
+            Place(folder, PathSetting(), 30, 192, 437, 30);
+            Place(browse, "", 478, 189, 100, 32).Click += delegate {
+                using (var pick = new FolderBrowserDialog { Description = Language.Pick("Elige una carpeta local vacía o la instalación anterior", "Choose an empty local folder or your previous installation"), SelectedPath = folder.Text })
                     if (pick.ShowDialog() == DialogResult.OK) folder.Text = pick.SelectedPath;
             };
-            Place(new Label(), "Aquí se guardarán los proyectos, las cuentas, los respaldos y el disco de Linux. Se conservarán al desinstalar.", 30, 155, 550, 54);
-            Place(consent, "Acepto instalar WSL2, Ubuntu, Kiri y los componentes de LaTeX Local. Requiere Internet y Windows puede pedir un reinicio.", 30, 212, 550, 64);
-            Place(install, "Instalar", 435, 300, 143, 42);
+            var details = Place(new Label(), "", 30, 230, 550, 54);
+            Place(consent, "", 30, 284, 550, 64);
+            Place(install, "", 435, 380, 143, 42);
+            wizardLanguage.SelectedIndexChanged += delegate {
+                Language.English = wizardLanguage.SelectedIndex == 1;
+                appLabel.Text = Language.Pick("Idioma inicial de la aplicación", "Default app language");
+                heading.Text = Language.Pick("Carpeta de proyectos y datos", "Projects and data folder");
+                browse.Text = Language.Pick("Elegir…", "Browse…");
+                details.Text = Language.Pick("Aquí se guardarán los proyectos, las cuentas, los respaldos y el disco de Linux. Se conservarán al desinstalar.", "Projects, accounts, backups and the Linux disk will be stored here and kept when you uninstall.");
+                consent.Text = Language.Pick("Acepto instalar WSL2, Ubuntu, Kiri y los componentes de LaTeX Local. Requiere Internet y Windows puede pedir un reinicio.", "I agree to install WSL2, Ubuntu, Kiri and LaTeX Local components. Internet access is required. Windows may ask you to restart.");
+                install.Text = Language.Pick("Instalar", "Install");
+                status.Text = "";
+            };
+            wizardLanguage.SelectedIndex = Language.English ? 1 : 0;
             install.BackColor = Color.FromArgb(70,47,225);
             install.ForeColor = Color.White;
             install.FlatStyle = FlatStyle.Flat;
@@ -121,8 +150,8 @@ class Installer : Form
             ClientSize = new Size(612,170);
             Shown += delegate { Begin(); };
         }
-        Place(status, "", 30, interactive ? 285 : 78, interactive ? 390 : 550, 48);
-        Place(bar, "", 30, interactive ? 338 : 130, interactive ? 386 : 546, 6).Visible = false;
+        Place(status, "", 30, interactive ? 365 : 78, interactive ? 390 : 550, 48);
+        Place(bar, "", 30, interactive ? 418 : 130, interactive ? 386 : 546, 6).Visible = false;
         FormClosing += (s,e) => { if (busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
         Runtime.Report = message => BeginInvoke((Action)(() => status.Text = message));
     }
@@ -132,36 +161,44 @@ class Installer : Form
         bool setup = mode != "/open";
         busy = bar.Visible = true;
         bar.Style = ProgressBarStyle.Marquee;
-        install.Enabled = browse.Enabled = consent.Enabled = folder.Enabled = false;
+        wizardLanguage.Enabled = appLanguage.Enabled = install.Enabled = browse.Enabled = consent.Enabled = folder.Enabled = false;
         try
         {
             string root = Runtime.VerifyPath(folder.Text);
             if (root.Equals(Home, StringComparison.OrdinalIgnoreCase) || root.StartsWith(Home + "\\", StringComparison.OrdinalIgnoreCase))
-                throw new Exception("La carpeta de datos debe estar fuera del programa.");
+                throw new Exception(Language.Pick("La carpeta de datos debe estar fuera del programa.", "The data folder must be outside the program folder."));
             if (setup)
             {
                 Directory.CreateDirectory(Home);
                 if (!String.Equals(Application.ExecutablePath, Exe, StringComparison.OrdinalIgnoreCase))
                     File.Copy(Application.ExecutablePath, Exe, true);
-                using (var settings = Registry.CurrentUser.CreateSubKey(Settings)) settings.SetValue("Folder", root);
+                using (var settings = Registry.CurrentUser.CreateSubKey(Settings))
+                {
+                    settings.SetValue("Folder", root);
+                    if (mode == "")
+                    {
+                        settings.SetValue("WizardLanguage", Language.English ? "en" : "es");
+                        settings.SetValue("AppLanguage", appLanguage.SelectedIndex == 1 ? "en" : "es");
+                    }
+                }
             }
-            await Task.Run(() => Runtime.Start(root, Home, setup));
+            await Task.Run(() => Runtime.Start(root, Home, setup, Saved("AppLanguage")));
             if (setup) Register();
             Process.Start("http://localhost:18765/proyectos");
-            if (setup) MessageBox.Show("En una instalación nueva entra con admin@latex.cl y la clave latexlocal. Deberás cambiarla al ingresar.\n\nSi ya tenías cuenta, conserva tu contraseña.", Product);
+            if (setup) MessageBox.Show(Language.Pick("En una instalación nueva entra con admin@latex.cl y la clave latexlocal. Deberás cambiarla al ingresar.\n\nSi ya tenías cuenta, conserva tu contraseña.", "For a new installation, sign in with admin@latex.cl and the password latexlocal. You must change it when you sign in.\n\nExisting passwords are unchanged."), Product);
         }
         catch (RestartRequired)
         {
             if (mode == "/resume")
             {
-                MessageBox.Show("WSL2 sigue sin estar disponible. Comprueba la virtualización y Windows Update.", Product);
+                MessageBox.Show(Language.Pick("WSL2 sigue sin estar disponible. Comprueba la virtualización y Windows Update.", "WSL2 is still unavailable. Check virtualization and Windows Update."), Product);
                 busy = false;
                 Close();
                 return;
             }
             using (var key = Registry.CurrentUser.CreateSubKey(Settings)) key.SetValue("Resume", 1);
             using (var key = Registry.CurrentUser.CreateSubKey(Once)) key.SetValue("LaTeXLocal", "\"" + Exe + "\" /resume");
-            MessageBox.Show("Reinicia Windows para completar WSL2. La instalación continuará al iniciar sesión.", Product);
+            MessageBox.Show(Language.Pick("Reinicia Windows para completar WSL2. La instalación continuará al iniciar sesión.", "Restart Windows to finish enabling WSL2. Setup will resume when you sign in."), Product);
         }
         catch (Exception ex)
         {
@@ -169,8 +206,8 @@ class Installer : Form
             if (mode == "")
             {
                 busy = bar.Visible = false;
-                install.Enabled = browse.Enabled = consent.Enabled = folder.Enabled = true;
-                status.Text = "Puedes reintentar la instalación.";
+                wizardLanguage.Enabled = appLanguage.Enabled = install.Enabled = browse.Enabled = consent.Enabled = folder.Enabled = true;
+                status.Text = Language.Pick("Puedes reintentar la instalación.", "You can retry the installation.");
                 return;
             }
             Environment.ExitCode = 1;
@@ -196,6 +233,12 @@ class Installer : Form
                     using (var form = new Installer(""))
                     {
                         if (form.install.Enabled) return 3;
+                        form.appLanguage.SelectedIndex = 0;
+                        form.wizardLanguage.SelectedIndex = 1;
+                        if (form.install.Text != "Install" || form.appLanguage.SelectedIndex != 0) return 6;
+                        form.appLanguage.SelectedIndex = 1;
+                        form.wizardLanguage.SelectedIndex = 0;
+                        if (form.install.Text != "Instalar" || form.appLanguage.SelectedIndex != 1) return 7;
                         form.consent.Checked = true;
                         if (!form.install.Enabled) return 4;
                     }
@@ -215,6 +258,7 @@ class Installer : Form
                 }
             }
             else if (mode != "" && mode != "/open" && mode != "/uninstall") return 3;
+            Language.English = Saved("WizardLanguage") == "en";
             if (mode == "/uninstall")
             {
                 try { Uninstall(); }

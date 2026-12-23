@@ -67,6 +67,7 @@ services:
       LATEX_ENGINE_TOKEN: ${LATEX_ENGINE_TOKEN}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?Define APP_ENCRYPTION_KEY en .env}
       LATEX_LAN_URL: ${LATEX_LAN_URL:-}
+      LATEX_LANGUAGE: ${LATEX_LANGUAGE:-es}
       LATEX_URL: ${LATEX_URL:-http://localhost:8765}
       LATEX_DATA_DIR: /data
       TZ: ${TZ:-UTC}

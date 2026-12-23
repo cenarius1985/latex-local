@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as pdfjs from 'pdfjs-dist';
@@ -29,6 +30,7 @@ export default function VisorPdf(props: {
   irA: Zona | null;
   onDobleClic: (pagina: number, x: number, y: number) => void;
 }) {
+  const { tr } = useIdioma();
   const { proyecto, clave, irA, onDobleClic } = props;
   const lienzoRef = useRef<HTMLCanvasElement>(null);
   const zonaRef = useRef<HTMLDivElement>(null);
@@ -204,31 +206,31 @@ export default function VisorPdf(props: {
         <button
           onClick={() => setZoom((z) => acotar(z / PASO, ZOOM_MIN, ZOOM_MAX))}
           className={boton}
-          title="Alejar"
-          aria-label="Alejar"
+          title={tr("Alejar")}
+          aria-label={tr("Alejar")}
         >
           <MdZoomOut className={icono} />
         </button>
         <button
           onClick={() => setZoom((z) => acotar(z * PASO, ZOOM_MIN, ZOOM_MAX))}
           className={boton}
-          title="Acercar"
-          aria-label="Acercar"
+          title={tr("Acercar")}
+          aria-label={tr("Acercar")}
         >
           <MdZoomIn className={icono} />
         </button>
-        <button onClick={() => setZoom(1)} className={boton} title="Ajustar al ancho" aria-label="Ajustar al ancho">
+        <button onClick={() => setZoom(1)} className={boton} title={tr("Ajustar al ancho")} aria-label={tr("Ajustar al ancho")}>
           <MdFitScreen className={icono} />
         </button>
         {total > 0 ? (
           <>
-            <div className="flex items-center gap-1" role="group" aria-label="Paginación del PDF">
+            <div className="flex items-center gap-1" role="group" aria-label={tr("Paginación del PDF")}>
               <button
                 onClick={() => setPagina(1)}
                 disabled={pagina <= 1}
                 className={`${boton} disabled:opacity-40`}
-                title="Primera página"
-                aria-label="Primera página"
+                title={tr("Primera página")}
+                aria-label={tr("Primera página")}
               >
                 <MdFirstPage className={icono} />
               </button>
@@ -236,13 +238,13 @@ export default function VisorPdf(props: {
                 onClick={() => setPagina((p) => Math.max(1, p - 1))}
                 disabled={pagina <= 1}
                 className={`${boton} disabled:opacity-40`}
-                title="Página anterior (hoja por hoja)"
-                aria-label="Página anterior"
+                title={tr("Página anterior (hoja por hoja)")}
+                aria-label={tr("Página anterior")}
               >
                 <MdChevronLeft className={icono} />
               </button>
               <span className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-white/70">
-                Página
+                {tr("Página")}
                 <input
                   value={paginaTexto}
                   onChange={(e) => irAPaginaEscrita(e.target.value)}
@@ -252,17 +254,17 @@ export default function VisorPdf(props: {
                   }}
                   inputMode="numeric"
                   className="h-7 w-12 rounded-lg border bg-white p-1 text-center text-xs text-navy-700 outline-none focus:border-brand-500 dark:bg-navy-800 dark:text-white"
-                  title="Escribe el número y salta a esa página al instante"
-                  aria-label="Número de página"
+                  title={tr("Escribe el número y salta a esa página al instante")}
+                  aria-label={tr("Número de página")}
                 />
-                de {total}
+                {tr("de")} {total}
               </span>
               <button
                 onClick={() => setPagina((p) => Math.min(total, p + 1))}
                 disabled={pagina >= total}
                 className={`${boton} disabled:opacity-40`}
-                title="Página siguiente (hoja por hoja)"
-                aria-label="Página siguiente"
+                title={tr("Página siguiente (hoja por hoja)")}
+                aria-label={tr("Página siguiente")}
               >
                 <MdChevronRight className={icono} />
               </button>
@@ -270,13 +272,13 @@ export default function VisorPdf(props: {
                 onClick={() => setPagina(total)}
                 disabled={pagina >= total}
                 className={`${boton} disabled:opacity-40`}
-                title="Última página"
-                aria-label="Última página"
+                title={tr("Última página")}
+                aria-label={tr("Última página")}
               >
                 <MdLastPage className={icono} />
               </button>
             </div>
-            <span className="text-xs text-gray-500 dark:text-white/70" title="100 %: hoja ajustada al ancho del panel">
+            <span className="text-xs text-gray-500 dark:text-white/70" title={tr("100 %: hoja ajustada al ancho del panel")}>
               · {Math.round(zoom * 100)} %
             </span>
           </>
@@ -287,7 +289,7 @@ export default function VisorPdf(props: {
       <div ref={zonaRef} className="flex-1 overflow-auto rounded-xl bg-gray-100 p-3 dark:bg-navy-800">
         {paginas.length === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-white/60">
-            Aún no hay un PDF compilado. Compila el proyecto para verlo aquí.
+            {tr("Aún no hay un PDF compilado. Compila el proyecto para verlo aquí.")}
           </div>
         ) : (
           <canvas
@@ -296,7 +298,7 @@ export default function VisorPdf(props: {
                lienzo cuando el body lleva .dark (el papel blanco quema de noche). */
             className="hoja-pdf mx-auto block bg-white shadow-lg"
             onDoubleClick={dobleClic}
-            title="Doble clic: ir a la fuente (SyncTeX)"
+            title={tr("Doble clic: ir a la fuente (SyncTeX)")}
           />
         )}
       </div>

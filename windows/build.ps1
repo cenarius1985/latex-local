@@ -1,3 +1,4 @@
+param([switch]$I18n)
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot)
 try {
@@ -5,7 +6,7 @@ try {
     $out = [IO.Directory]::CreateDirectory("$PWD\dist\windows").FullName
     $compiler = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
     $zip = "$out\payload.zip"
-    $exe = "$out\LaTeX-Local-Setup.exe"
+    $exe = if ($I18n) { "$out\LaTeX-Local-Setup-i18n.exe" } else { "$out\LaTeX-Local-Setup.exe" }
     git archive --format=zip "--output=$zip" HEAD -- apps packages infra docker-compose.yml .env.example .dockerignore package.json package-lock.json coordinador.py VERSION LICENSE THIRD_PARTY_NOTICES.md
     if ($LASTEXITCODE) { throw 'git archive failed' }
     $archive = [IO.Compression.ZipFile]::Open($zip,'Update')

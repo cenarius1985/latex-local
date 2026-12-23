@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -82,6 +83,7 @@ interface InformeValidacion {
 /* Módulo de referencias: catálogo local, búsqueda de DOI, incorporación al
    .bib con control de revisión y organización de la bibliografía. */
 export default function Referencias(props: { nombre: string; limitado?: boolean }) {
+  const { tr } = useIdioma();
   const { nombre } = props;
   const proyectoCod = encodeURIComponent(nombre);
   const [modelo, setModelo] = useState<Modelo | null>(null);
@@ -126,7 +128,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
         tipo: 'ok',
       });
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'La validación falló', tipo: 'error' });
+      setAviso({ texto: error instanceof Error ? error.message : tr("La validación falló"), tipo: 'error' });
     } finally {
       setValidando(false);
     }
@@ -151,9 +153,9 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
       );
       setDecisiones((prev) => ({ ...prev, ...respuesta.decisiones }));
       setMotivosArbitro(respuesta.motivos);
-      setAviso({ texto: `Árbitro (${respuesta.modelo}) resolvió ${Object.keys(respuesta.decisiones).length} de ${validacion.borde.length} casos de borde. Aplica las decisiones para ver el informe final.`, tipo: 'ok' });
+      setAviso({ texto: tr("Árbitro ({0}) resolvió {1} de {2} casos de borde. Aplica las decisiones para ver el informe final.", respuesta.modelo, Object.keys(respuesta.decisiones).length, validacion.borde.length), tipo: 'ok' });
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'El árbitro falló', tipo: 'error' });
+      setAviso({ texto: error instanceof Error ? error.message : tr("El árbitro falló"), tipo: 'error' });
     } finally {
       setArbitrando(false);
     }
@@ -166,9 +168,9 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
         method: 'POST',
         body: JSON.stringify({ accion: 'corregido', corregido_bib: validacion.corregido_bib }),
       });
-      setAviso({ texto: 'referencias-corregidas.bib guardado con respaldo. El .bib original no se tocó.', tipo: 'ok' });
+      setAviso({ texto: tr("referencias-corregidas.bib guardado con respaldo. El .bib original no se tocó."), tipo: 'ok' });
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'No se pudo guardar el corregido', tipo: 'error' });
+      setAviso({ texto: error instanceof Error ? error.message : tr("No se pudo guardar el corregido"), tipo: 'error' });
     }
   }
 
@@ -181,7 +183,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
       if (datos.bibs.length) setDestino((prev) => prev || datos.bibs[0].path);
       return datos;
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'No se pudieron cargar las referencias', tipo: 'error' });
+      setAviso({ texto: error instanceof Error ? error.message : tr("No se pudieron cargar las referencias"), tipo: 'error' });
       return null;
     }
   }
@@ -214,9 +216,9 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
       proyecto, ya con la nueva; null si se canceló o el motor no pudo. */
   async function crearBibliografia(): Promise<Modelo['bibs'] | null> {
     const acepta = await confirmarAccion(
-      'Crear referencias.bib',
-      'El documento principal no declara una bibliografía .bib. Se crea referencias.bib a su lado y se declara en el documento antes de \\end{document} (con respaldo). El estilo se cambia después editando esa línea.',
-      'Crear',
+      tr("Crear referencias.bib"),
+      tr("El documento principal no declara una bibliografía .bib. Se crea referencias.bib a su lado y se declara en el documento antes de \\end{document} (con respaldo). El estilo se cambia después editando esa línea."),
+      tr("Crear"),
       false
     );
     if (!acepta) return null;
@@ -226,10 +228,10 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
       const datos = await api<Modelo>(`/api/motor/projects/${proyectoCod}/references`);
       setModelo(datos);
       setDestino(datos.bibs[0]?.path ?? '');
-      setAviso({ texto: `Bibliografía creada: ${datos.bibs[0]?.path ?? 'referencias.bib'} ya está declarado en el documento principal.`, tipo: 'ok' });
+      setAviso({ texto: tr("Bibliografía creada: {0} ya está declarado en el documento principal.", datos.bibs[0]?.path ?? 'referencias.bib'), tipo: 'ok' });
       return datos.bibs;
     } catch (error) {
-      avisoError('No se pudo crear la bibliografía', error instanceof Error ? error.message : 'No se pudo completar.');
+      avisoError(tr("No se pudo crear la bibliografía"), error instanceof Error ? error.message : tr("No se pudo completar."));
       return null;
     } finally {
       setOcupado(false);
@@ -255,15 +257,15 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
       });
       setAviso({
         texto: respuesta.added
-          ? `Referencia incorporada a ${respuesta.path} con respaldo. Ya puedes citarla: \\cite{${respuesta.key}}`
-          : 'Ya existía en el proyecto: se usa su clave sin duplicar.',
+          ? tr("Referencia incorporada a {0} con respaldo. Ya puedes citarla: \\cite{{1}}", respuesta.path, respuesta.key)
+          : tr("Ya existía en el proyecto: se usa su clave sin duplicar."),
         tipo: 'ok',
       });
       setManual('');
       setResultadoDoi(null);
       await cargar();
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'No se pudo incorporar', tipo: 'error' });
+      setAviso({ texto: error instanceof Error ? error.message : tr("No se pudo incorporar"), tipo: 'error' });
     } finally {
       setOcupado(false);
     }
@@ -281,7 +283,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
         })
       );
     } catch (error) {
-      setAviso({ texto: error instanceof Error ? error.message : 'La búsqueda falló', tipo: 'error' });
+      setAviso({ texto: error instanceof Error ? error.message : tr("La búsqueda falló"), tipo: 'error' });
     } finally {
       setOcupado(false);
     }
@@ -302,15 +304,15 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
     <div className="mt-3">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-navy-700 dark:text-white">Referencias de {nombre}</h1>
+          <h1 className="text-3xl font-bold text-navy-700 dark:text-white">{tr("Referencias de")} {nombre}</h1>
           <p className="text-sm text-gray-600 dark:text-gray-400">
             {modelo
               ? `${modelo.catalog.length} referencias en el catálogo local · ${faltantes} faltan en tu bibliografía · ${modelo.bibs.reduce((n, b) => n + b.count, 0)} entradas en ${modelo.bibs.map((b) => b.path).join(', ') || '—'}.`
-              : 'Cargando…'}
+              : tr("Cargando…")}
           </p>
         </div>
         <Link href={`/proyectos/${proyectoCod}/editor`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white">
-          ← Volver al editor
+          {tr("← Volver al editor")}
         </Link>
       </div>
 
@@ -318,15 +320,14 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
       {modelo && !modelo.bibs.length ? (
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-4 text-sm dark:border-brand-500/30 dark:bg-navy-800">
           <p className="text-brand-600 dark:text-white/80">
-            El documento principal no declara una bibliografía .bib todavía. Al crearla se declara <code>referencias.bib</code> en el documento y las
-            referencias que incorpores van ahí.
+            {tr("El documento principal no declara una bibliografía .bib todavía. Al crearla se declara")} <code>{'referencias.bib'}</code> {tr("en el documento y las referencias que incorpores van ahí.")}
           </p>
           <button
             onClick={() => void crearBibliografia()}
             disabled={ocupado}
             className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
           >
-            Crear referencias.bib
+            {tr("Crear referencias.bib")}
           </button>
         </div>
       ) : null}
@@ -335,7 +336,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
       {modelo && modelo.bibs.length > 0 ? (
         <details className="mb-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
           <summary className="cursor-pointer text-sm font-bold text-navy-700 dark:text-white">
-            Tu bibliografía: {modelo.bibs.reduce((n, b) => n + b.count, 0)} entradas en {modelo.bibs.map((b) => b.path).join(', ')}
+            {tr("Tu bibliografía:")} {modelo.bibs.reduce((n, b) => n + b.count, 0)} {tr("entradas en")} {modelo.bibs.map((b) => b.path).join(', ')}
           </summary>
           <ul className="mt-3 flex max-h-64 flex-wrap gap-1.5 overflow-y-auto text-xs">
             {modelo.keys.map((k) => {
@@ -349,15 +350,14 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
                       ? 'bg-orange-100 text-orange-600 dark:bg-navy-800 dark:text-orange-300'
                       : 'bg-gray-100 text-gray-600 dark:bg-navy-800 dark:text-white/60';
               return (
-                <li key={k} className={`rounded-lg px-2 py-0.5 font-mono ${color}`} title={estado ? `Validación: ${estado}` : 'Sin validar todavía'}>
+                <li key={k} className={`rounded-lg px-2 py-0.5 font-mono ${color}`} title={estado ? tr("Validación: {0}", estado) : tr("Sin validar todavía")}>
                   {k}
                 </li>
               );
             })}
           </ul>
           <p className="mt-2 text-xs text-gray-500 dark:text-white/50">
-            La validación determinística corre sola al abrir esta página (sin modelo de IA); los casos de borde dudosos
-            quedan pendientes del árbitro solo si lo consultas.
+            {tr("La validación determinística corre sola al abrir esta página (sin modelo de IA); los casos de borde dudosos quedan pendientes del árbitro solo si lo consultas.")}
           </p>
         </details>
       ) : null}
@@ -366,11 +366,9 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
       <div className="mb-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h4 className="text-sm font-bold text-navy-700 dark:text-white">Validar DOIs contra Crossref/DataCite</h4>
+            <h4 className="text-sm font-bold text-navy-700 dark:text-white">{tr("Validar DOIs contra Crossref/DataCite")}</h4>
             <p className="text-xs text-gray-500 dark:text-white/60">
-              Compara título, autores, año, journal, volumen y páginas de tus .bib con el registro oficial.
-              Ideal tras importar un proyecto de otra procedencia. Nada se inventa: solo se aceptan DOIs que
-              resolvieron en la autoridad, y el .bib original nunca se modifica.
+              {tr("Compara título, autores, año, journal, volumen y páginas de tus .bib con el registro oficial. Ideal tras importar un proyecto de otra procedencia. Nada se inventa: solo se aceptan DOIs que resolvieron en la autoridad, y el .bib original nunca se modifica.")}
             </p>
           </div>
           <button
@@ -378,7 +376,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
             disabled={validando}
             className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
           >
-            {validando ? 'Validando…' : 'Validar DOIs'}
+            {validando ? tr("Validando…") : tr("Validar DOIs")}
           </button>
         </div>
 
@@ -399,24 +397,24 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
                 </span>
               ))}
               <span className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-600 dark:bg-white/10 dark:text-white/70">
-                {validacion.validadas} de {validacion.total} consultadas
+                {validacion.validadas} {tr("de")} {validacion.total} {tr("consultadas")}
               </span>
             </div>
 
             {validacion.borde.length > 0 ? (
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
                 <p className="mb-2 text-sm font-bold text-navy-700 dark:text-white">
-                  {validacion.borde.length} caso(s) de borde: el modelo decide si es el mismo trabajo
+                  {validacion.borde.length} {tr("caso(s) de borde: el modelo decide si es el mismo trabajo")}
                 </p>
                 {!props.limitado && <div className="mb-2 flex flex-wrap items-center gap-2">
                   <select
                     value={proveedorArbitro}
                     onChange={(e) => setProveedorArbitro(e.target.value)}
                     className="h-9 rounded-lg border bg-white p-2 text-xs dark:bg-navy-800 dark:text-white"
-                    title="Automático usa el proveedor principal y, si falla, el de respaldo (se configuran en Ajustes › IA)"
+                    title={tr("Automático usa el proveedor principal y, si falla, el de respaldo (se configuran en Ajustes › IA)")}
                   >
-                    {proveedores.length === 0 ? <option value="">Sin proveedores configurados</option> : null}
-                    {proveedores.length > 0 ? <option value="">Automático: principal → respaldo</option> : null}
+                    {proveedores.length === 0 ? <option value="">{tr("Sin proveedores configurados")}</option> : null}
+                    {proveedores.length > 0 ? <option value="">{tr("Automático: principal → respaldo")}</option> : null}
                     {proveedores.map((p) => (
                       <option key={p.id} value={p.id}>{p.nombre}</option>
                     ))}
@@ -424,7 +422,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
                   <input
                     value={modeloArbitro}
                     onChange={(e) => setModeloArbitro(e.target.value)}
-                    placeholder="modelo (vacío = el predeterminado)"
+                    placeholder={tr("modelo (vacío = el predeterminado)")}
                     className="h-9 w-56 rounded-lg border bg-white/0 p-2 text-xs dark:bg-white/5 dark:text-white"
                   />
                   <button
@@ -432,14 +430,14 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
                     disabled={arbitrando || proveedores.length === 0}
                     className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-60"
                   >
-                    {arbitrando ? 'Consultando…' : 'Adjudicar con IA'}
+                    {arbitrando ? tr("Consultando…") : tr("Adjudicar con IA")}
                   </button>
                 </div>}
                 <ul className="space-y-1 text-xs">
                   {validacion.borde.map((c) => (
                     <li key={c.clave} className="text-navy-700 dark:text-white/80">
-                      <b>{c.clave}</b> · sim {c.similitud} · {(c.detalles ?? []).join('; ') || 'diferencias menores'}
-                      {motivosArbitro[c.clave] ? <span className="text-brand-600"> — árbitro: {motivosArbitro[c.clave]}</span> : null}
+                      <b>{c.clave}</b> {tr("· sim")} {c.similitud} · {(c.detalles ?? []).join('; ') || tr("diferencias menores")}
+                      {motivosArbitro[c.clave] ? <span className="text-brand-600"> {tr("— árbitro:")} {motivosArbitro[c.clave]}</span> : null}
                       {decisiones[c.clave] ? <span className="font-bold"> → {decisiones[c.clave]}</span> : null}
                     </li>
                   ))}
@@ -450,7 +448,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
                     disabled={validando}
                     className="mt-2 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-60"
                   >
-                    Aplicar decisiones y revalidar
+                    {tr("Aplicar decisiones y revalidar")}
                   </button>
                 ) : null}
               </div>
@@ -460,7 +458,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-gray-200 dark:border-white/10">
-                    {['Clave', 'Estado', 'DOI', 'Detalle'].map((t) => (
+                    {[tr("Clave"), tr("Estado"), 'DOI', tr("Detalle")].map((t) => (
                       <th key={t} className="py-1 pr-2 font-bold text-navy-700 dark:text-white">{t}</th>
                     ))}
                   </tr>
@@ -478,14 +476,14 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
                         }>
                           {e.estado}
                         </span>
-                        {e.arbitraje ? <span className="ml-1 text-brand-600">(árbitro: {e.arbitraje})</span> : null}
+                        {e.arbitraje ? <span className="ml-1 text-brand-600">{tr("(árbitro:")} {e.arbitraje})</span> : null}
                       </td>
                       <td className="py-1 pr-2 text-gray-500 dark:text-white/60">{e.doi ?? e.arxiv ?? '—'}</td>
                       <td className="py-1 pr-2 text-gray-600 dark:text-white/70">
                         {(e.detalles ?? []).join('; ') || e.motivo || '—'}
                         {e.candidatos?.length ? (
                           <details className="mt-1">
-                            <summary className="cursor-pointer text-brand-500">{e.candidatos.length} candidatos de Crossref</summary>
+                            <summary className="cursor-pointer text-brand-500">{e.candidatos.length} {tr("candidatos de Crossref")}</summary>
                             <ul className="mt-1">
                               {e.candidatos.map((c) => (
                                 <li key={c.doi}>
@@ -507,12 +505,12 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
                 onClick={guardarCorregido}
                 disabled={!validacion.corregido_bib}
                 className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-                title="Escribe referencias-corregidas.bib con las entradas WARN reparadas desde la autoridad; claves conservadas para no romper \cite"
+                title={tr("Escribe referencias-corregidas.bib con las entradas WARN reparadas desde la autoridad; claves conservadas para no romper \\cite")}
               >
-                Guardar referencias-corregidas.bib
+                {tr("Guardar referencias-corregidas.bib")}
               </button>
               <span className="text-xs text-gray-500 dark:text-white/60">
-                El .bib original no se modifica; el archivo corregido se guarda con respaldo en el historial.
+                {tr("El .bib original no se modifica; el archivo corregido se guarda con respaldo en el historial.")}
               </span>
             </div>
           </div>
@@ -525,7 +523,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
-          <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">Buscar un DOI</h4>
+          <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">{tr("Buscar un DOI")}</h4>
           <form onSubmit={buscarDoi} className="flex gap-2">
             <input
               value={doi}
@@ -534,22 +532,22 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
               className="h-11 flex-1 rounded-xl border bg-white/0 p-3 text-navy-700 outline-none dark:bg-white/5 dark:text-white"
             />
             <button disabled={ocupado} className="rounded-xl bg-brand-500 px-4 text-sm font-medium text-white disabled:opacity-60">
-              Buscar
+              {tr("Buscar")}
             </button>
           </form>
           <label className="mt-2 flex items-center gap-2 text-xs text-gray-600 dark:text-white/70">
             <input type="checkbox" checked={externo} onChange={(e) => setExterno(e.target.checked)} />
-            Consultar Crossref/DataCite si no está en los .bib locales (se envía solo el DOI)
+            {tr("Consultar Crossref/DataCite si no está en los .bib locales (se envía solo el DOI)")}
           </label>
           {resultadoDoi ? (
             <div className="mt-3 rounded-xl border border-gray-200 p-3 dark:border-white/10">
               <p className="text-sm font-bold text-navy-700 dark:text-white">{resultadoDoi.title}</p>
               <p className="text-xs text-gray-500 dark:text-white/60">
-                {[resultadoDoi.author, resultadoDoi.year].filter(Boolean).join(' · ')} · {resultadoDoi.doi} · fuente {resultadoDoi.source}
+                {[resultadoDoi.author, resultadoDoi.year].filter(Boolean).join(' · ')} · {resultadoDoi.doi} {tr("· fuente")} {resultadoDoi.source}
               </p>
               {resultadoDoi.matches.length ? (
                 <p className="mt-1 text-xs text-green-700">
-                  ✓ {resultadoDoi.matches.map((m) => `${m.path} · clave ${m.key}${m.active ? ' · bibliografía activa' : ''}`).join('; ')}
+                  ✓ {resultadoDoi.matches.map((m) => tr("{0} · clave {1}{2}", m.path, m.key, m.active ? tr(" · bibliografía activa") : '')).join('; ')}
                 </p>
               ) : null}
               <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-gray-100 p-2 text-xs dark:bg-navy-800 dark:text-white/80">{resultadoDoi.bibtex}</pre>
@@ -559,7 +557,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
                   disabled={ocupado}
                   className="mt-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
                 >
-                  Añadir al .bib
+                  {tr("Añadir al .bib")}
                 </button>
               ) : null}
             </div>
@@ -567,7 +565,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
         </div>
 
         <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
-          <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">Incorporar BibTeX manual</h4>
+          <h4 className="mb-3 text-sm font-bold text-navy-700 dark:text-white">{tr("Incorporar BibTeX manual")}</h4>
           <textarea
             value={manual}
             onChange={(e) => setManual(e.target.value)}
@@ -577,7 +575,7 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
           <div className="mb-3 flex items-center gap-2">
             <select value={destino} onChange={(e) => setDestino(e.target.value)} className="h-10 flex-1 rounded-lg border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white">
               {(modelo?.bibs ?? []).map((b) => (
-                <option key={b.path} value={b.path}>{b.path} · {b.count} entradas</option>
+                <option key={b.path} value={b.path}>{b.path} · {b.count} {tr("entradas")}</option>
               ))}
             </select>
             <button
@@ -585,22 +583,22 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
               disabled={ocupado || !manual.trim()}
               className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
             >
-              Añadir
+              {tr("Añadir")}
             </button>
           </div>
           <p className="text-xs text-gray-500 dark:text-white/60">
-            La entrada se incorpora al final del .bib conservando el contenido. La numeración final la decide el estilo bibliográfico.
+            {tr("La entrada se incorpora al final del .bib conservando el contenido. La numeración final la decide el estilo bibliográfico.")}
           </p>
         </div>
       </div>
 
       <div className="mt-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-sm font-bold text-navy-700 dark:text-white">Catálogo de los artículos locales</h4>
+          <h4 className="text-sm font-bold text-navy-700 dark:text-white">{tr("Catálogo de los artículos locales")}</h4>
           <input
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por título, clave, alias o DOI…"
+            placeholder={tr("Buscar por título, clave, alias o DOI…")}
             className="h-10 w-72 rounded-xl border bg-white/0 p-3 text-sm text-navy-700 outline-none dark:bg-white/5 dark:text-white"
           />
         </div>
@@ -610,9 +608,9 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
               <p className="text-xs text-gray-500 dark:text-white/60">{r.sources.join(' · ')}</p>
               <p className="font-bold text-navy-700 dark:text-white">{r.key}</p>
               <p className="text-xs text-gray-600 dark:text-white/70">{r.title}</p>
-              {r.dois.length ? <p className="text-xs text-gray-400">DOI: {r.dois.join(' · ')}</p> : null}
+              {r.dois.length ? <p className="text-xs text-gray-400">{tr("DOI:")} {r.dois.join(' · ')}</p> : null}
               {r.present_key ? (
-                <p className="mt-2 text-xs text-green-700">✓ ya está en el proyecto · clave {r.present_key}</p>
+                <p className="mt-2 text-xs text-green-700">{tr("✓ ya está en el proyecto · clave")} {r.present_key}</p>
               ) : (
                 <div className="mt-2">
                   <code className="text-xs text-brand-500">{'\\cite{' + r.key + '}'}</code>
@@ -621,20 +619,20 @@ export default function Referencias(props: { nombre: string; limitado?: boolean 
                     disabled={ocupado || Boolean(r.conflict)}
                     className="ml-2 rounded-lg bg-brand-500 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
                   >
-                    + Añadir al .bib
+                    {tr("+ Añadir al .bib")}
                   </button>
                   {r.conflict ? <p className="mt-1 text-xs text-red-600">{r.conflict}</p> : null}
                 </div>
               )}
               <details className="mt-2">
-                <summary className="cursor-pointer text-xs text-gray-500 dark:text-white/60">Ver entrada BibTeX</summary>
+                <summary className="cursor-pointer text-xs text-gray-500 dark:text-white/60">{tr("Ver entrada BibTeX")}</summary>
                 <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-gray-100 p-2 text-xs dark:bg-navy-800 dark:text-white/80">{r.bibtex}</pre>
               </details>
             </article>
           ))}
           {modelo && filtradas().length === 0 ? (
             <p className="text-xs text-gray-500 dark:text-white/60">
-              {busqueda ? 'Sin coincidencias en el catálogo.' : 'Todo el catálogo ya está en tu bibliografía.'}
+              {busqueda ? tr("Sin coincidencias en el catálogo.") : tr("Todo el catálogo ya está en tu bibliografía.")}
             </p>
           ) : null}
         </div>

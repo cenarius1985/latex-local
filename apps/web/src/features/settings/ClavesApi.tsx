@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/client/api';
@@ -14,6 +15,7 @@ interface Clave {
 }
 
 export default function ClavesApi() {
+  const { tr } = useIdioma();
   const [claves, setClaves] = useState<Clave[]>([]);
   const [proyectos, setProyectos] = useState<string[]>([]);
   const [claveNueva, setClaveNueva] = useState('');
@@ -45,7 +47,7 @@ export default function ClavesApi() {
       (evento.target as HTMLFormElement).reset();
       await cargar();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo crear la clave');
+      setError(e instanceof Error ? e.message : tr("No se pudo crear la clave"));
     }
   }
   async function revocar(id: string) {
@@ -54,23 +56,22 @@ export default function ClavesApi() {
       setClaveNueva('');
       await cargar();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo revocar');
+      setError(e instanceof Error ? e.message : tr("No se pudo revocar"));
     }
   }
   return (
     <div className="space-y-3 text-sm">
       <p className="text-gray-600 dark:text-white/70">
-        Cada clave permite leer, editar y compilar un solo proyecto desde MCP. Se muestra una vez y puedes
-        revocarla aquí.
+        {tr("Cada clave permite leer, editar y compilar un solo proyecto desde MCP. Se muestra una vez y puedes revocarla aquí.")}
       </p>
-      {!proyectos.length && <p>Registra un proyecto disponible desde Mis proyectos para generar su clave.</p>}
+      {!proyectos.length && <p>{tr("Registra un proyecto disponible desde Mis proyectos para generar su clave.")}</p>}
       {error && <p className="text-red-600">{error}</p>}
       <form onSubmit={crear} className="flex flex-wrap gap-2">
         <input
           name="nombre"
           required
           maxLength={80}
-          placeholder="Nombre de la clave"
+          placeholder={tr("Nombre de la clave")}
           className="h-10 rounded-xl border bg-transparent px-3 dark:text-white"
         />
         <select
@@ -88,15 +89,15 @@ export default function ClavesApi() {
           disabled={!proyectos.length}
           className="rounded-xl bg-brand-500 px-4 py-2 text-white disabled:opacity-50"
         >
-          Crear clave
+          {tr("Crear clave")}
         </button>
       </form>
       {claveNueva && (
         <div className="rounded-xl border border-brand-300 bg-brand-50 p-3 text-navy-700">
-          <p className="font-semibold">Copia esta clave ahora; no volverá a mostrarse.</p>
+          <p className="font-semibold">{tr("Copia esta clave ahora; no volverá a mostrarse.")}</p>
           <code className="block break-all select-all font-mono">{claveNueva}</code>
           <button type="button" onClick={() => setClaveNueva('')} className="mt-2 underline">
-            Ya la guardé
+            {tr("Ya la guardé")}
           </button>
         </div>
       )}
@@ -112,7 +113,7 @@ export default function ClavesApi() {
                 <b>{c.nombre}</b> · {c.proyecto} · <code>{c.prefijo}…</code>
               </span>
               <button type="button" onClick={() => revocar(c.id)} className="text-red-600 underline">
-                Revocar
+                {tr("Revocar")}
               </button>
             </li>
           ))}

@@ -1,4 +1,5 @@
 "use client";
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useMemo, useRef } from "react";
 import { formatDateHeader, timesOfDay, zonedToUtc } from "./slots";
@@ -36,6 +37,7 @@ export function AvailabilityGrid({
   showNumbers = true,
   disabled = false,
 }: AvailabilityGridProps) {
+  const { tr, locale } = useIdioma();
   const times = useMemo(() => timesOfDay(config), [config]);
   const stroke = useRef<Stroke | null>(null);
   const cellRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -121,20 +123,20 @@ export function AvailabilityGrid({
       onPointerUp={endStroke}
       onPointerCancel={endStroke}
       role="group"
-      aria-label="Grilla de disponibilidad"
+      aria-label={tr("Grilla de disponibilidad")}
     >
       <table className="border-separate border-spacing-0">
         <thead>
           <tr>
             <th className={`${cornerClasses} min-w-[3.5rem] border-b border-r border-gray-200 bg-white p-1 text-[10px] font-normal text-gray-400`}>
-              hora
+              {tr("hora")}
             </th>
             {config.dates.map((d) => (
               <th
                 key={d}
                 className="sticky top-0 z-20 min-w-[4.2rem] border-b border-r border-gray-200 bg-white p-1.5 text-xs font-semibold text-gray-700"
               >
-                {formatDateHeader(d)}
+                {formatDateHeader(d, locale)}
               </th>
             ))}
           </tr>
@@ -155,7 +157,7 @@ export function AvailabilityGrid({
               </th>
               {config.dates.map((d, di) => {
                 const iso = isos[ti][di];
-                const label = `${formatDateHeader(d)}, ${t} (hora del evento)`;
+                const label = `${formatDateHeader(d, locale)}, ${t} (${tr("hora del evento")})`;
                 if (mode === "heatmap") {
                   const count = counts?.get(iso) ?? 0;
                   const intensity = maxCount > 0 ? count / maxCount : 0;
@@ -164,9 +166,9 @@ export function AvailabilityGrid({
                     <td
                       key={d}
                       data-slot={iso}
-                      title={count > 0 ? `${count} disponible(s)` : "sin disponibilidad"}
+                      title={count > 0 ? `${count} disponible(s)` : tr("sin disponibilidad")}
                       className={`h-7 w-11 border-b border-r border-gray-100 p-0 text-center text-[10px] font-semibold md:h-8 ${
-                        isBest ? "outline outline-2 -outline-offset-2 outline-green-500" : ""
+                        isBest ? tr("outline outline-2 -outline-offset-2 outline-green-500") : ""
                       }`}
                       style={{
                         backgroundColor:

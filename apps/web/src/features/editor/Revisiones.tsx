@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -69,15 +70,16 @@ export function useEquipo(nombre: string, enabled: boolean, archivo: string, vis
 }
 
 export function Avatares({ personas, mini = false }: { personas: Persona[]; mini?: boolean }) {
+  const { tr } = useIdioma();
   return <span className={styles.fila}>
     {personas.slice(0, mini ? 2 : 5).map(p => {
       const n = parseInt(p.id.slice(0, 7), 16);
-      const info = [p.nombre, p.actividad, p.archivo, p.linea ? 'Línea ' + p.linea : ''].filter(Boolean).join(' · ');
+      const info = [p.nombre, tr(p.actividad), p.archivo, p.linea ? tr("Línea") + " " + p.linea : ''].filter(Boolean).join(' · ');
       return <span key={p.id} tabIndex={0} aria-label={info} title={info} className={mini ? styles.mini : styles.avatar}
         style={{ background: colores[n % colores.length] }}>
         {animales[n % animales.length]}
         {!mini && <><i style={{ background: p.actividad === 'Inactivo' ? '#f59e0b' : '#10b981' }} />
-          <span className={styles.tip}><b>{p.nombre}</b><br/>{p.actividad}<br/>{p.archivo} {p.linea ? ' · L' + p.linea : ''}</span></>}
+          <span className={styles.tip}><b>{p.nombre}</b><br/>{tr(p.actividad)}<br/>{p.archivo} {p.linea ? ' · L' + p.linea : ''}</span></>}
       </span>;
     })}
     {personas.length > (mini ? 2 : 5) && <small title={personas.map(p => p.nombre).join(', ')}>+{personas.length - (mini ? 2 : 5)}</small>}
@@ -87,48 +89,50 @@ export function Avatares({ personas, mini = false }: { personas: Persona[]; mini
 function Comparar({ cambio: c, valor, elegir, editable, imagen, sugerir }: {
   cambio: Cambio; valor?: Solucion; elegir: (v: Solucion) => void; editable: boolean; imagen: string; sugerir?: () => void;
 }) {
+  const { tr } = useIdioma();
   const result = valor?.choice === 'manual' ? valor.text : valor?.choice === 'official' ? c.official :
     valor?.choice === 'proposed' ? c.proposed : c.merged;
   return <section className={styles.caja}>
     <div className={styles.fila}><strong>{c.path}</strong>
       <span className={c.conflict && !valor ? styles.alerta : styles.etiqueta}>
-        {c.conflict ? valor ? 'Resuelto' : 'Conflicto' : c.deleted ? 'Eliminado' : c.added ? 'Nuevo' : 'Modificado'}
+        {c.conflict ? valor ? tr("Resuelto") : tr("Conflicto") : c.deleted ? tr("Eliminado") : c.added ? tr("Nuevo") : tr("Modificado")}
       </span>
     </div>
-    {c.patch && <details open><summary>Diferencias por línea</summary><pre>{c.patch.split('\n').map((l,i) =>
+    {c.patch && <details open><summary>{tr("Diferencias por línea")}</summary><pre>{c.patch.split('\n').map((l,i) =>
       <span key={i} style={{ display: 'block', background: l.startsWith('+') ? '#10b98126' : l.startsWith('-') ? '#ef444427' : undefined }}>{l}</span>)}</pre></details>}
-    {c.numbers && <p className={styles.alerta}>Hay cambios en cifras. Comprueba los valores antes de aprobar.</p>}
+    {c.numbers && <p className={styles.alerta}>{tr("Hay cambios en cifras. Comprueba los valores antes de aprobar.")}</p>}
     {c.binary && /\.(png|webp|jpe?g)$/i.test(c.path) && editable && <div className={styles.columnas}>
-      {!c.added && <img src={imagen + '&oficial=1'} alt="Figura oficial"/>}
-      {!c.deleted && <img src={imagen} alt="Figura propuesta"/>}
+      {!c.added && <img src={imagen + '&oficial=1'} alt={tr("Figura oficial")}/>}
+      {!c.deleted && <img src={imagen} alt={tr("Figura propuesta")}/>}
     </div>}
-    {c.binary ? <p>Archivo binario o de más de 1 MB. Selecciona la versión completa.</p> : <>
-      <details><summary>Versión común</summary><pre>{c.base ?? 'Sin archivo'}</pre></details>
+    {c.binary ? <p>{tr("Archivo binario o de más de 1 MB. Selecciona la versión completa.")}</p> : <>
+      <details><summary>{tr("Versión común")}</summary><pre>{c.base ?? tr("Sin archivo")}</pre></details>
       <div className={styles.columnas}>
-        <div><b>Versión oficial</b><pre>{c.official ?? 'Sin archivo'}</pre></div>
-        <div><b>Propuesta</b><pre>{c.proposed ?? 'Sin archivo'}</pre></div>
+        <div><b>{tr("Versión oficial")}</b><pre>{c.official ?? tr("Sin archivo")}</pre></div>
+        <div><b>{tr("Propuesta")}</b><pre>{c.proposed ?? tr("Sin archivo")}</pre></div>
       </div>
     </>}
     {editable && <>
       <div className={styles.fila}>
-        <button aria-pressed={valor?.choice === 'official'} onClick={() => elegir({ choice: 'official' })}>Usar oficial</button>
-        <button aria-pressed={valor?.choice === 'proposed'} onClick={() => elegir({ choice: 'proposed' })}>Usar propuesta</button>
-        {!c.binary && <button aria-pressed={valor?.choice === 'manual'} onClick={() => elegir({ choice: 'manual', text: result ?? c.official ?? c.proposed ?? '' })}>Combinar y editar</button>}
+        <button aria-pressed={valor?.choice === 'official'} onClick={() => elegir({ choice: 'official' })}>{tr("Usar oficial")}</button>
+        <button aria-pressed={valor?.choice === 'proposed'} onClick={() => elegir({ choice: 'proposed' })}>{tr("Usar propuesta")}</button>
+        {!c.binary && <button aria-pressed={valor?.choice === 'manual'} onClick={() => elegir({ choice: 'manual', text: result ?? c.official ?? c.proposed ?? '' })}>{tr("Combinar y editar")}</button>}
       </div>
-      {sugerir && c.conflict && !c.binary && !c.numbers && <button onClick={sugerir}>Sugerir con IA</button>}
+      {sugerir && c.conflict && !c.binary && !c.numbers && <button onClick={sugerir}>{tr("Sugerir con IA")}</button>}
       {c.numbers && <label className={styles.fila}>
         <input style={{width: 'auto'}} type="checkbox" checked={!!valor?.checked} disabled={c.conflict && !valor}
           onChange={e => elegir({ ...(valor ?? {choice: 'manual' as const, text: c.merged ?? ''}), checked: e.target.checked })}/>
-        Revisé las cifras del resultado
+        {tr("Revisé las cifras del resultado")}
       </label>}
       {valor?.choice === 'manual' ? <textarea aria-label={'Resultado para ' + c.path} rows={10} value={valor.text}
         onChange={e => elegir({ choice: 'manual', text: e.target.value })}/> :
-        !c.binary && (!c.conflict || valor) && <details><summary>Resultado de la integración</summary><pre>{result ?? 'Se eliminará el archivo'}</pre></details>}
+        !c.binary && (!c.conflict || valor) && <details><summary>{tr("Resultado de la integración")}</summary><pre>{result ?? tr("Se eliminará el archivo")}</pre></details>}
     </>}
   </section>;
 }
 
 export function Revisiones({ equipo, nombre, sucio }: { equipo: ReturnType<typeof useEquipo>; nombre: string; sucio: boolean }) {
+  const { tr, locale } = useIdioma();
   const { url, role, user, online, items, recargar } = equipo;
   const [abierto, setAbierto] = useState(false);
   const [equipoLista, setEquipoLista] = useState<Integrante[]>([]);
@@ -151,7 +155,7 @@ export function Revisiones({ equipo, nombre, sucio }: { equipo: ReturnType<typeo
   const faltan = diff?.changes.filter(c => (c.conflict && !resolutions[c.path]) || (c.numbers && !resolutions[c.path]?.checked)).length ?? 0;
   async function tarea(fn: () => Promise<void>) {
     setBusy(true); setError(''); setAviso('');
-    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : 'No se completó la acción.'); }
+    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : tr("No se completó la acción.")); }
     finally { setBusy(false); }
   }
   async function miembros(action = 'people', data = {}) {
@@ -178,7 +182,7 @@ export function Revisiones({ equipo, nombre, sucio }: { equipo: ReturnType<typeo
     window.history.replaceState(window.history.state, '', link);
     setAbierto(true);
     seleccionar(target);
-    if (role === 'dueno') void miembros().catch(() => setError('No se pudo consultar el equipo.'));
+    if (role === 'dueno') void miembros().catch(() => setError(tr("No se pudo consultar el equipo.")));
     // Solo al llegar desde la campana.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, role, abierto]);
@@ -189,16 +193,16 @@ export function Revisiones({ equipo, nombre, sucio }: { equipo: ReturnType<typeo
         setPreview(await llamar<Vista>(url, action, { id, version: diff?.version, resolutions }));
         return;
       }
-      if (action === 'approve' && !window.confirm('¿Aprobar esta integración y actualizar el documento oficial?')) return;
-      if (action === 'revert' && !window.confirm('¿Preparar una propuesta para revertir esta integración?')) return;
+      if (action === 'approve' && !window.confirm(tr("¿Aprobar esta integración y actualizar el documento oficial?"))) return;
+      if (action === 'revert' && !window.confirm(tr("¿Preparar una propuesta para revertir esta integración?"))) return;
       await llamar(url, action, { id: id || undefined, title: titulo, text: comentario,
         token: preview?.token, path: archivo, line: Number(linea) || 0 });
       window.dispatchEvent(new Event('actualizar-avisos'));
       setComentario(''); setTitulo('');
       if (action !== 'comment') reiniciar();
-      setAviso(action === 'submit' ? 'Propuesta enviada. La versión oficial sigue intacta.' :
-        action === 'approve' ? 'Integración aprobada y publicada.' :
-        action === 'revert' ? 'Reversión preparada para revisión.' : 'Decisión o comentario registrado.');
+      setAviso(action === 'submit' ? tr("Propuesta enviada. La versión oficial sigue intacta.") :
+        action === 'approve' ? tr("Integración aprobada y publicada.") :
+        action === 'revert' ? tr("Reversión preparada para revisión.") : tr("Decisión o comentario registrado."));
       await recargar();
       if (action === 'approve' && role === 'dueno' && !sucio) window.location.reload();
     });
@@ -206,53 +210,53 @@ export function Revisiones({ equipo, nombre, sucio }: { equipo: ReturnType<typeo
   return <div className={styles.fila} onClick={e => e.stopPropagation()}>
     <Avatares personas={online} />
     <button className={styles.abrir} onClick={entrar}>
-      {role ? roles[role] + ' · ' : ''}{role === 'miembro' ? 'Enviar a revisión' : 'Revisiones'} {pendiente || ''}
+      {role ? tr(roles[role]) + ' · ' : ''}{role === 'miembro' ? tr("Enviar a revisión") : tr("Revisiones")} {pendiente || ''}
     </button>
-    {abierto && createPortal(<dialog ref={dialog} className={styles.panel} aria-label="Revisión editorial"
+    {abierto && createPortal(<dialog ref={dialog} className={styles.panel} aria-label={tr("Revisión editorial")}
       onCancel={e => { if (busy) e.preventDefault(); }} onClose={() => setAbierto(false)}>
-      <header className={styles.fila}><strong>Revisión editorial · {nombre}</strong>
-        <button className={styles.cerrar} disabled={busy} onClick={() => dialog.current?.close()}>Cerrar ×</button>
+      <header className={styles.fila}><strong>{tr("Revisión editorial ·")} {nombre}</strong>
+        <button className={styles.cerrar} disabled={busy} onClick={() => dialog.current?.close()}>{tr("Cerrar ×")}</button>
       </header>
       <div className={styles.contenido}>
         {aviso && <p role="status" className={styles.etiqueta}>{aviso}</p>}
         {error && <p role="alert" className={styles.alerta}>{error}</p>}
-        {busy && <p role="status" className={styles.etiqueta}>Procesando…</p>}
+        {busy && <p role="status" className={styles.etiqueta}>{tr("Procesando…")}</p>}
         <fieldset disabled={busy}>
           {!item ? <>
-            <div className={styles.fila}><Avatares personas={online} /><span>{online.length} en línea</span></div>
+            <div className={styles.fila}><Avatares personas={online} /><span>{online.length} {tr("en línea")}</span></div>
             {(role === 'miembro' || role === 'revisor') && <section className={styles.caja}>
-              <h3>Enviar mi borrador</h3>
-              <p>Tu edición y tu PDF son privados. Si sigues editando después de enviar, vuelve a presentar los cambios para que puedan aprobarse.</p>
-              <input placeholder="Resumen de los cambios" maxLength={160} value={titulo} onChange={e => setTitulo(e.target.value)}/>
+              <h3>{tr("Enviar mi borrador")}</h3>
+              <p>{tr("Tu edición y tu PDF son privados. Si sigues editando después de enviar, vuelve a presentar los cambios para que puedan aprobarse.")}</p>
+              <input placeholder={tr("Resumen de los cambios")} maxLength={160} value={titulo} onChange={e => setTitulo(e.target.value)}/>
               <button className={styles.primario} disabled={!titulo.trim() || sucio} onClick={() => accion('submit')}>
-                {sucio ? 'Guarda los cambios primero' : 'Enviar a revisión'}</button>
+                {sucio ? tr("Guarda los cambios primero") : tr("Enviar a revisión")}</button>
             </section>}
-            <h3>Propuestas · {pendiente} pendientes</h3>
-            {!items.length && <p>Aún no hay propuestas para revisar.</p>}
+            <h3>{tr("Propuestas ·")} {pendiente} {tr("pendientes")}</h3>
+            {!items.length && <p>{tr("Aún no hay propuestas para revisar.")}</p>}
             {items.map(i => <button key={i.id} className={styles.item} onClick={() => seleccionar(i)}>
-              <span><strong>{i.title}</strong><br/><small>{i.author} · {new Date(i.created).toLocaleString()}</small></span>
+              <span><strong>{i.title}</strong><br/><small>{i.author} · {new Date(i.created).toLocaleString(locale)}</small></span>
               <span className={styles.etiqueta}>{i.status}</span>
             </button>)}
-            {role === 'dueno' && <details className={styles.caja}><summary>Permisos del equipo</summary>
+            {role === 'dueno' && <details className={styles.caja}><summary>{tr("Permisos del equipo")}</summary>
               {equipoLista.map(p => <label key={p.id} className={styles.fila}>{p.correo}
                 <select value={p.permiso} onChange={e => {
                   const permission = e.target.value;
                   void tarea(() => miembros('role', { id: p.id, permission }));
-                }}><option value="miembro">Colaborador</option><option value="revisor">Revisor</option><option value="lector">Lector</option></select>
+                }}><option value="miembro">{tr("Colaborador")}</option><option value="revisor">{tr("Revisor")}</option><option value="lector">{tr("Lector")}</option></select>
               </label>)}
-              {!equipoLista.length && <p>Invita colaboradores desde Mis proyectos.</p>}
+              {!equipoLista.length && <p>{tr("Invita colaboradores desde Mis proyectos.")}</p>}
             </details>}
           </> : <>
-            <button onClick={reiniciar}>← Todas las propuestas</button>
+            <button onClick={reiniciar}>{tr("← Todas las propuestas")}</button>
             <h3>{item.title}</h3>
             <p>{item.author} · {item.status} {item.by && ' · ' + item.by}</p>
             {item.reason && <p>{item.reason}</p>}
-            {item.status === 'aprobada' && role === 'dueno' && <button onClick={() => accion('revert')}>Preparar reversión</button>}
-            {diff && <p>{diff.changes.length} archivos diferentes · {faltan} pendientes de resolver o verificar</p>}
+            {item.status === 'aprobada' && role === 'dueno' && <button onClick={() => accion('revert')}>{tr("Preparar reversión")}</button>}
+            {diff && <p>{diff.changes.length} {tr("archivos diferentes ·")} {faltan} {tr("pendientes de resolver o verificar")}</p>}
             {diff?.changes.map(c => <Comparar key={c.path} cambio={c} valor={resolutions[c.path]} editable={decide}
               imagen={url + '?id=' + id + '&image=' + encodeURIComponent(c.path)}
               sugerir={role !== 'dueno' ? undefined : () => {
-                if (!window.confirm('¿Enviar las tres versiones de este archivo al proveedor de IA autorizado para documentos? Revisa la sugerencia antes de compilar.')) return;
+                if (!window.confirm(tr("¿Enviar las tres versiones de este archivo al proveedor de IA autorizado para documentos? Revisa la sugerencia antes de compilar."))) return;
                 void tarea(async () => {
                   const res = await llamar<{ text: string }>(url, 'suggest', { id, path: c.path });
                   setPreview(undefined);
@@ -261,33 +265,33 @@ export function Revisiones({ equipo, nombre, sucio }: { equipo: ReturnType<typeo
               }}
               elegir={v => { setPreview(undefined); setResolutions(prev => ({ ...prev, [c.path]: v })); }}/>)}
             {decide && diff && <>
-              <button className={styles.primario} disabled={!!faltan || !diff.changes.length || sucio} onClick={() => accion('preview')}>Compilar integración</button>
-              {sucio && <p>Guarda el documento antes de revisar.</p>}
+              <button className={styles.primario} disabled={!!faltan || !diff.changes.length || sucio} onClick={() => accion('preview')}>{tr("Compilar integración")}</button>
+              {sucio && <p>{tr("Guarda el documento antes de revisar.")}</p>}
               {preview && <>
-                <p>Compilación correcta · {preview.warnings.length} avisos mostrados</p>
+                <p>{tr("Compilación correcta ·")} {preview.warnings.length} {tr("avisos mostrados")}</p>
                 {preview.warnings.map((w, i) => <p key={i}>{w.message}</p>)}
                 <div className={styles.columnas}>
-                  <div><b>PDF oficial</b><iframe title="PDF oficial" src={url + '?id=' + id + '&oficial=1'} /></div>
-                  <div><b>PDF de la integración</b><iframe title="PDF de la integración" src={url + '?id=' + id + '&v=' + preview.token} /></div>
+                  <div><b>{tr("PDF oficial")}</b><iframe title={tr("PDF oficial")} src={url + '?id=' + id + '&oficial=1'} /></div>
+                  <div><b>{tr("PDF de la integración")}</b><iframe title={tr("PDF de la integración")} src={url + '?id=' + id + '&v=' + preview.token} /></div>
                 </div>
-                <button disabled={sucio} className={styles.primario} onClick={() => accion('approve')}>Aprobar y fusionar</button>
+                <button disabled={sucio} className={styles.primario} onClick={() => accion('approve')}>{tr("Aprobar y fusionar")}</button>
               </>}
             </>}
-            <h3>Comentarios</h3>
+            <h3>{tr("Comentarios")}</h3>
             {item.comments.map((c, i) => <div className={styles.caja} key={i}>
-              <b>{c.author}</b> · {new Date(c.created).toLocaleString()} {c.path} {c.line ? 'L' + c.line : ''}
+              <b>{c.author}</b> · {new Date(c.created).toLocaleString(locale)} {c.path} {c.line ? 'L' + c.line : ''}
               <p>{c.text}</p>
             </div>)}
             <div className={styles.fila}>
-              <select value={archivo} onChange={e => setArchivo(e.target.value)}><option value="">Comentario general</option>
+              <select value={archivo} onChange={e => setArchivo(e.target.value)}><option value="">{tr("Comentario general")}</option>
                 {diff?.changes.map(c => <option key={c.path}>{c.path}</option>)}</select>
-              {archivo && <input type="number" min={1} placeholder="Línea" value={linea} onChange={e => setLinea(e.target.value)}/>}
+              {archivo && <input type="number" min={1} placeholder={tr("Línea")} value={linea} onChange={e => setLinea(e.target.value)}/>}
             </div>
-            <textarea placeholder="Escribe un comentario o el motivo de tu decisión" maxLength={3000} value={comentario} onChange={e => setComentario(e.target.value)} />
+            <textarea placeholder={tr("Escribe un comentario o el motivo de tu decisión")} maxLength={3000} value={comentario} onChange={e => setComentario(e.target.value)} />
             <div className={styles.fila}>
-              <button disabled={!comentario.trim()} onClick={() => accion('comment')}>Comentar</button>
-              {decide && <><button disabled={!comentario.trim()} onClick={() => accion('return')}>Pedir correcciones</button>
-                <button disabled={!comentario.trim()} onClick={() => accion('reject')}>Rechazar</button></>}
+              <button disabled={!comentario.trim()} onClick={() => accion('comment')}>{tr("Comentar")}</button>
+              {decide && <><button disabled={!comentario.trim()} onClick={() => accion('return')}>{tr("Pedir correcciones")}</button>
+                <button disabled={!comentario.trim()} onClick={() => accion('reject')}>{tr("Rechazar")}</button></>}
             </div>
           </>}
         </fieldset>

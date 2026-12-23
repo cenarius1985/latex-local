@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/client/api';
@@ -26,6 +27,7 @@ export interface PerfilGuardado {
 }
 
 export default function SelectorPerfil({ perfil, alCambiar }: { perfil: PerfilConvencion; alCambiar: (perfil: PerfilConvencion) => void }) {
+  const { tr } = useIdioma();
   const [guardados, setGuardados] = useState<PerfilGuardado[]>([]);
   const [abierto, setAbierto] = useState(false);
 
@@ -44,31 +46,31 @@ export default function SelectorPerfil({ perfil, alCambiar }: { perfil: PerfilCo
 
   async function guardar() {
     const nombre = await pedirTexto(
-      'Guardar como perfil',
-      'La tabla tal como está quedará disponible en tus próximas migraciones.',
+      tr("Guardar como perfil"),
+      tr("La tabla tal como está quedará disponible en tus próximas migraciones."),
       '',
-      'Guardar'
+      tr("Guardar")
     );
     if (!nombre) return;
     try {
       await api('/api/ajustes/perfiles', { method: 'POST', body: JSON.stringify({ nombre, perfil }) });
-      avisoExito('Perfil guardado', `«${nombre}» estará en tus próximas migraciones.`);
+      avisoExito(tr("Perfil guardado"), tr("«{0}» estará en tus próximas migraciones.", nombre));
       setGuardados((previos) => {
         const otros = previos.filter((p) => p.nombre !== nombre);
         return [...otros, { id: nombre, nombre, perfil } as PerfilGuardado].sort((a, b) => a.nombre.localeCompare(b.nombre));
       });
     } catch (error_) {
-      avisoError('No se pudo guardar el perfil', error_ instanceof Error ? error_.message : 'Error inesperado');
+      avisoError(tr("No se pudo guardar el perfil"), error_ instanceof Error ? error_.message : tr("Error inesperado"));
     }
   }
 
   return (
     <details className="mb-3 text-sm text-gray-600 dark:text-gray-400" open={false} onToggle={(e) => setAbierto((e.target as HTMLDetailsElement).open)}>
-      <summary className="cursor-pointer">Convención destino (rol → carpeta)</summary>
+      <summary className="cursor-pointer">{tr("Convención destino (rol → carpeta)")}</summary>
       <div className="mt-2">
         {guardados.length > 0 ? (
           <label className="mb-2 block">
-            Perfil guardado:
+            {tr("Perfil guardado:")}
             <select
               className="ml-2 rounded-lg border bg-white p-1.5 text-sm text-navy-700 dark:bg-navy-800 dark:text-white"
               onChange={(e) => {
@@ -79,9 +81,9 @@ export default function SelectorPerfil({ perfil, alCambiar }: { perfil: PerfilCo
               defaultValue=""
             >
               <option value="" disabled>
-                Elegir…
+                {tr("Elegir…")}
               </option>
-              <option value="__defecto">LaTeX Local (de fábrica)</option>
+              <option value="__defecto">{tr("LaTeX Local (de fábrica)")}</option>
               {guardados.map((p) => (
                 <option key={p.id} value={p.nombre}>
                   {p.nombre}
@@ -107,7 +109,7 @@ export default function SelectorPerfil({ perfil, alCambiar }: { perfil: PerfilCo
           onClick={() => void guardar()}
           className="mt-2 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-navy-700 hover:bg-gray-100 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
         >
-          Guardar como perfil…
+          {tr("Guardar como perfil…")}
         </button>
       </div>
     </details>

@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -31,6 +32,7 @@ const detalle = (error: unknown, porDefecto: string) => (error instanceof Error 
    proyecto nuevo, añadir a uno existente, descargar y guardar como plantilla.
    Los nombres, las confirmaciones y los avisos van con SweetAlert2 (RF-E3-24). */
 export default function Plantillas() {
+  const { tr } = useIdioma();
   const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
   const [proyectos, setProyectos] = useState<ProyectoLista[]>([]);
   const [busqueda, setBusqueda] = useState('');
@@ -47,7 +49,7 @@ export default function Plantillas() {
       const listaProyectos = await api<{ proyectos: ProyectoLista[] }>('/api/proyectos');
       setProyectos(listaProyectos.proyectos);
     } catch (error) {
-      avisoError('No se pudo cargar la biblioteca', detalle(error, 'Error inesperado'));
+      avisoError(tr("No se pudo cargar la biblioteca"), detalle(error, tr("Error inesperado")));
     }
   }
 
@@ -60,7 +62,7 @@ export default function Plantillas() {
     try {
       return await api<Record<string, unknown>>('/api/plantillas', { method: 'POST', body: JSON.stringify(datos) });
     } catch (error) {
-      avisoError('La operación falló', detalle(error, 'Error inesperado'));
+      avisoError(tr("La operación falló"), detalle(error, tr("Error inesperado")));
       return null;
     } finally {
       setOcupado(false);
@@ -76,12 +78,12 @@ export default function Plantillas() {
         body: '{}',
       });
       if (resultado.vista_previa) {
-        avisoExito('Vista previa lista', `«${plantilla.nombre}» compila: ya se ve su primera página.`);
+        avisoExito(tr("Vista previa lista"), tr("«{0}» compila: ya se ve su primera página.", plantilla.nombre));
       } else {
-        avisoError(`«${plantilla.nombre}» no compila`, resumenDelFallo(resultado));
+        avisoError(tr("«{0}» no compila", plantilla.nombre), resumenDelFallo(resultado));
       }
     } catch (error) {
-      avisoError(`«${plantilla.nombre}» no compila`, detalle(error, 'Error inesperado'));
+      avisoError(tr("«{0}» no compila", plantilla.nombre), detalle(error, tr("Error inesperado")));
     } finally {
       setOcupado(false);
       await cargar();
@@ -110,10 +112,10 @@ export default function Plantillas() {
         setPendiente({ plantilla: importada, principales });
         return;
       }
-      avisoExito('Plantilla importada', `«${importada.nombre}»: principal ${importada.archivo_principal}, motor ${importada.motor}.`);
+      avisoExito(tr("Plantilla importada"), tr("«{0}»: principal {1}, motor {2}.", importada.nombre, importada.archivo_principal, importada.motor));
       await compilarVistaPrevia(importada);
     } catch (error) {
-      avisoError('La importación falló', detalle(error, 'Error inesperado'));
+      avisoError(tr("La importación falló"), detalle(error, tr("Error inesperado")));
     } finally {
       setOcupado(false);
     }
@@ -128,29 +130,29 @@ export default function Plantillas() {
 
   async function usarEnProyectoNuevo(p: Plantilla) {
     const nombre = await pedirTexto(
-      'Usar en proyecto nuevo',
-      'Nombre del proyecto nuevo. Se crea con los archivos de la plantilla.',
+      tr("Usar en proyecto nuevo"),
+      tr("Nombre del proyecto nuevo. Se crea con los archivos de la plantilla."),
       nombreDeProyectoSugerido(p.nombre),
-      'Crear'
+      tr("Crear")
     );
     if (nombre === null) return;
     const respuesta = await accion({ accion: 'usar', plantilla: p.id, proyecto: nombre });
     if (!respuesta) return;
-    avisoExito('Proyecto creado', `«${nombre}» nació de la plantilla «${p.nombre}».`);
+    avisoExito(tr("Proyecto creado"), tr("«{0}» nació de la plantilla «{1}».", nombre, p.nombre));
     window.location.href = `/proyectos/${encodeURIComponent(nombre)}/editor`;
   }
 
   async function anadirAProyecto(p: Plantilla) {
     const existentes = proyectos.map((proyecto) => proyecto.nombre);
     const nombre = await pedirTexto(
-      'Añadir a un proyecto',
-      `Los archivos de la plantilla se copian a una subcarpeta, sin sobrescribir nada. Proyectos: ${existentes.join(', ')}.`,
+      tr("Añadir a un proyecto"),
+      tr("Los archivos de la plantilla se copian a una subcarpeta, sin sobrescribir nada. Proyectos: {0}.", existentes.join(', ')),
       existentes[0] ?? '',
-      'Siguiente',
-      (valor) => (existentes.includes(valor) ? '' : 'Ese proyecto no existe: escribe uno de la lista.')
+      tr("Siguiente"),
+      (valor) => (existentes.includes(valor) ? '' : tr("Ese proyecto no existe: escribe uno de la lista."))
     );
     if (nombre === null) return;
-    const subcarpeta = await pedirTexto('Subcarpeta destino', `Dentro de «${nombre}». Se crea si no existe.`, 'plantilla', 'Añadir');
+    const subcarpeta = await pedirTexto(tr("Subcarpeta destino"), tr("Dentro de «{0}». Se crea si no existe.", nombre), 'plantilla', tr("Añadir"));
     if (subcarpeta === null) return;
     const respuesta = await accion({ accion: 'anadir', plantilla: p.id, proyecto: nombre, subcarpeta });
     if (!respuesta) return;
@@ -158,22 +160,22 @@ export default function Plantillas() {
     const omitidos = (respuesta.omitidos as string[] | undefined) ?? [];
     const resumen = `${copiados.length} archivo${copiados.length === 1 ? '' : 's'} en ${nombre}/${subcarpeta}.`;
     if (omitidos.length) {
-      avisoAtencion('Plantilla añadida con omisiones', `${resumen} No se pudieron copiar: ${omitidos.join(', ')}.`);
+      avisoAtencion(tr("Plantilla añadida con omisiones"), `${resumen} No se pudieron copiar: ${omitidos.join(', ')}.`);
     } else {
-      avisoExito('Plantilla añadida', resumen);
+      avisoExito(tr("Plantilla añadida"), resumen);
     }
   }
 
   async function eliminar(p: Plantilla) {
     const seguir = await confirmarAccion(
-      `¿Eliminar «${p.nombre}»?`,
-      'Sale de la biblioteca. Los proyectos ya creados no se afectan.',
-      'Eliminar'
+      tr("¿Eliminar «{0}»?", p.nombre),
+      tr("Sale de la biblioteca. Los proyectos ya creados no se afectan."),
+      tr("Eliminar")
     );
     if (!seguir) return;
     const respuesta = await accion({ accion: 'eliminar', plantilla: p.id });
     if (!respuesta) return;
-    avisoExito('Plantilla eliminada', `«${p.nombre}» salió de la biblioteca.`);
+    avisoExito(tr("Plantilla eliminada"), tr("«{0}» salió de la biblioteca.", p.nombre));
     await cargar();
   }
 
@@ -190,9 +192,9 @@ export default function Plantillas() {
     <div className="mt-3">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-navy-700 dark:text-white">Plantillas</h1>
+          <h1 className="text-3xl font-bold text-navy-700 dark:text-white">{tr("Plantillas")}</h1>
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            Importa ZIP de Overleaf o propios, úsalas en proyectos nuevos y descárgalas cuando quieras.
+            {tr("Importa ZIP de Overleaf o propios, úsalas en proyectos nuevos y descárgalas cuando quieras.")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -201,7 +203,7 @@ export default function Plantillas() {
             className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60"
             disabled={ocupado}
           >
-            <MdOutlineFileUpload className="h-4 w-4" /> Importar ZIP
+            <MdOutlineFileUpload className="h-4 w-4" /> {tr("Importar ZIP")}
           </button>
           <input
             ref={entradaZip}
@@ -220,7 +222,7 @@ export default function Plantillas() {
       {pendiente ? (
         <div className="mb-4 rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700">
           <p className="mb-2 text-sm font-bold text-navy-700 dark:text-white">
-            Varios .tex de «{pendiente.plantilla.nombre}» declaran {'\\documentclass'}: elige el archivo principal
+            {tr("Varios .tex de «")}{pendiente.plantilla.nombre}{tr("» declaran")} {'\\documentclass'}{tr(": elige el archivo principal")}
           </p>
           <div className="flex gap-2">
             <select
@@ -229,13 +231,13 @@ export default function Plantillas() {
               onChange={(e) => elegirPrincipal(e.target.value)}
               defaultValue=""
             >
-              <option value="" disabled>Elige…</option>
+              <option value="" disabled>{tr("Elige…")}</option>
               {pendiente.principales.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
             <button type="button" onClick={() => setPendiente(null)} className={botonBorde}>
-              Más tarde
+              {tr("Más tarde")}
             </button>
           </div>
         </div>
@@ -245,7 +247,7 @@ export default function Plantillas() {
         <input
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
-          placeholder="Buscar plantilla…"
+          placeholder={tr("Buscar plantilla…")}
           className="h-10 w-64 rounded-xl border bg-white/0 p-3 text-sm text-navy-700 outline-none dark:bg-white/5 dark:text-white"
         />
         <select
@@ -253,13 +255,13 @@ export default function Plantillas() {
           onChange={(e) => setEtiqueta(e.target.value)}
           className="h-10 rounded-xl border bg-white p-2 text-sm dark:bg-navy-800 dark:text-white"
         >
-          <option value="">Todas las etiquetas</option>
+          <option value="">{tr("Todas las etiquetas")}</option>
           {todasEtiquetas.map((t) => (
             <option key={t} value={t}>{t}</option>
           ))}
         </select>
         <Link href="/proyectos" className="ml-auto rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white">
-          ← Proyectos
+          {tr("← Proyectos")}
         </Link>
       </div>
 
@@ -271,7 +273,7 @@ export default function Plantillas() {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={`/api/motor/plantillas/${p.id}/miniatura`}
-                  alt={`Vista previa de ${p.nombre}`}
+                  alt={tr("Vista previa de {0}", p.nombre)}
                   className="hoja-miniatura h-full object-contain"
                 />
               ) : (
@@ -280,14 +282,14 @@ export default function Plantillas() {
                   disabled={ocupado}
                   className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-60"
                 >
-                  Compilar vista previa
+                  {tr("Compilar vista previa")}
                 </button>
               )}
             </div>
             <div className="flex flex-1 flex-col p-4">
               <h3 className="text-lg font-bold text-navy-700 dark:text-white">{p.nombre}</h3>
               <p className="text-xs text-gray-500 dark:text-white/60">
-                {p.origen} · {p.archivo_principal} · {p.motor} · {p.archivos} archivos · usada {p.veces_usada} vez{p.veces_usada === 1 ? '' : 'es'}
+                {p.origen} · {p.archivo_principal} · {p.motor} · {p.archivos} {tr("archivos · usada")} {p.veces_usada} {tr("vez")}{p.veces_usada === 1 ? '' : 'es'}
               </p>
               <p className="mb-2 text-sm text-gray-600 dark:text-white/70">{p.descripcion}</p>
               <div className="mb-3 flex flex-wrap gap-1">
@@ -301,29 +303,29 @@ export default function Plantillas() {
                   disabled={ocupado}
                   className="rounded-lg bg-brand-500 px-3 py-1.5 font-medium text-white disabled:opacity-60"
                 >
-                  Usar en proyecto nuevo
+                  {tr("Usar en proyecto nuevo")}
                 </button>
                 <button
                   onClick={() => anadirAProyecto(p)}
                   disabled={ocupado || proyectos.length === 0}
                   className={botonBorde}
                 >
-                  Añadir a proyecto
+                  {tr("Añadir a proyecto")}
                 </button>
                 <a
                   href={`/api/motor/plantillas/${p.id}/exportar`}
                   className={`flex items-center gap-1 ${botonBorde}`}
                 >
-                  <MdOutlineDownload className="h-3.5 w-3.5" /> Descargar
+                  <MdOutlineDownload className="h-3.5 w-3.5" /> {tr("Descargar")}
                 </a>
                 {p.vista_previa ? (
                   <button
                     onClick={() => compilarVistaPrevia(p)}
                     disabled={ocupado}
-                    title="Volver a compilar la plantilla y renovar su vista previa"
+                    title={tr("Volver a compilar la plantilla y renovar su vista previa")}
                     className={botonBorde}
                   >
-                    <span className="flex items-center gap-1"><MdOutlineRefresh className="h-3.5 w-3.5" /> Renovar vista</span>
+                    <span className="flex items-center gap-1"><MdOutlineRefresh className="h-3.5 w-3.5" /> {tr("Renovar vista")}</span>
                   </button>
                 ) : null}
                 <button
@@ -331,7 +333,7 @@ export default function Plantillas() {
                   disabled={ocupado}
                   className="rounded-lg border border-gray-300 px-3 py-1.5 text-gray-500 disabled:opacity-60 dark:border-white/20 dark:text-white/60"
                 >
-                  Eliminar
+                  {tr("Eliminar")}
                 </button>
               </div>
             </div>
@@ -341,9 +343,9 @@ export default function Plantillas() {
 
       {plantillas.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-300 p-16 text-center dark:border-white/20">
-          <p className="mb-2 text-lg font-medium text-navy-700 dark:text-white">La biblioteca está vacía</p>
+          <p className="mb-2 text-lg font-medium text-navy-700 dark:text-white">{tr("La biblioteca está vacía")}</p>
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            Importa el ZIP de una plantilla de Overleaf, o guarda uno de tus proyectos como plantilla desde su editor.
+            {tr("Importa el ZIP de una plantilla de Overleaf, o guarda uno de tus proyectos como plantilla desde su editor.")}
           </p>
         </div>
       ) : null}

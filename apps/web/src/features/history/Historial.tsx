@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -24,6 +25,7 @@ interface Snapshot {
 /* Historial fino por archivo (SafeStore): versiones, comparación y
    restauración, más los respaldos ZIP completos del proyecto. */
 export default function Historial(props: { nombre: string }) {
+  const { tr, locale } = useIdioma();
   const { nombre } = props;
   const proyectoCod = encodeURIComponent(nombre);
   const [archivos, setArchivos] = useState<string[]>([]);
@@ -52,7 +54,7 @@ export default function Historial(props: { nombre: string }) {
         if (lista.length) setArchivo(lista[0]);
         await cargarSnapshots();
       } catch (error) {
-        setAviso(error instanceof Error ? error.message : 'No se pudo cargar el historial');
+        setAviso(error instanceof Error ? error.message : tr("No se pudo cargar el historial"));
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,7 +68,7 @@ export default function Historial(props: { nombre: string }) {
         setSeleccion(null);
         setDiferencia(null);
       } catch (error) {
-        setAviso(error instanceof Error ? error.message : 'No se pudo cargar el archivo');
+        setAviso(error instanceof Error ? error.message : tr("No se pudo cargar el archivo"));
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,7 +81,7 @@ export default function Historial(props: { nombre: string }) {
       const b = await api<{ content: string }>(`/api/motor/projects/${proyectoCod}/version?file=${encodeURIComponent(archivo)}&version=${encodeURIComponent(seleccion.b)}`);
       setDiferencia(compare(a.content, b.content).rows);
     } catch (error) {
-      setAviso(error instanceof Error ? error.message : 'No se pudo comparar');
+      setAviso(error instanceof Error ? error.message : tr("No se pudo comparar"));
     }
   }
 
@@ -89,9 +91,9 @@ export default function Historial(props: { nombre: string }) {
     try {
       const respaldo = await api<{ files: number }>(`/api/motor/projects/${proyectoCod}/snapshots`, { method: 'POST' });
       await cargarSnapshots();
-      avisoExito('Respaldo creado', `${respaldo.files} ${respaldo.files === 1 ? 'archivo' : 'archivos'} en un ZIP verificado.`);
+      avisoExito(tr("Respaldo creado"), tr("{0} {1} en un ZIP verificado.", respaldo.files, respaldo.files === 1 ? 'archivo' : 'archivos'));
     } catch (error) {
-      avisoError('No se pudo crear el respaldo', error instanceof Error ? error.message : 'Error inesperado');
+      avisoError(tr("No se pudo crear el respaldo"), error instanceof Error ? error.message : tr("Error inesperado"));
     } finally {
       setCreando(false);
     }
@@ -111,7 +113,7 @@ export default function Historial(props: { nombre: string }) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       await cargarSnapshots();
     } catch (error) {
-      avisoError('No se pudo descargar el proyecto', error instanceof Error ? error.message : 'Error inesperado');
+      avisoError(tr("No se pudo descargar el proyecto"), error instanceof Error ? error.message : tr("Error inesperado"));
     } finally {
       setDescargando(false);
     }
@@ -119,7 +121,7 @@ export default function Historial(props: { nombre: string }) {
 
   async function restaurar(version: string) {
     // La versión actual queda en el historial antes de sobrescribirla: nada se pierde.
-    if (!(await confirmarAccion('Restaurar esta versión', 'La actual queda guardada en el historial antes de sobrescribirla.', 'Restaurar', false))) return;
+    if (!(await confirmarAccion(tr("Restaurar esta versión"), tr("La actual queda guardada en el historial antes de sobrescribirla."), tr("Restaurar"), false))) return;
     try {
       const estado = await api<{ revision: string }>(`/api/motor/projects/${proyectoCod}/file-state?file=${encodeURIComponent(archivo)}`);
       const csrf = document.cookie.split('; ').find((c) => c.startsWith('latex_csrf='))?.split('=')[1].split('.')[0] ?? '';
@@ -129,10 +131,10 @@ export default function Historial(props: { nombre: string }) {
         body: JSON.stringify({ file: archivo, version, revision: estado.revision }),
       });
       if (!respuesta.ok) throw new Error((await respuesta.json()).detail);
-      setAviso('Versión restaurada. La anterior quedó en el historial.');
+      setAviso(tr("Versión restaurada. La anterior quedó en el historial."));
       setVersiones(await api<Version[]>(`/api/motor/projects/${proyectoCod}/history?file=${encodeURIComponent(archivo)}`));
     } catch (error) {
-      setAviso(error instanceof Error ? error.message : 'No se pudo restaurar');
+      setAviso(error instanceof Error ? error.message : tr("No se pudo restaurar"));
     }
   }
 
@@ -140,18 +142,18 @@ export default function Historial(props: { nombre: string }) {
     <div className="mt-3">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-navy-700 dark:text-white">Historial de {nombre}</h1>
-          <p className="text-sm text-gray-600 dark:text-gray-400">Cada guardado conserva antes y después, verificado por SafeStore.</p>
+          <h1 className="text-3xl font-bold text-navy-700 dark:text-white">{tr("Historial de")} {nombre}</h1>
+          <p className="text-sm text-gray-600 dark:text-gray-400">{tr("Cada guardado conserva antes y después, verificado por SafeStore.")}</p>
         </div>
         <Link href={`/proyectos/${proyectoCod}/editor`} className="rounded-xl border border-gray-300 px-4 py-2 text-sm text-navy-700 dark:border-white/20 dark:text-white">
-          ← Volver al editor
+          {tr("← Volver al editor")}
         </Link>
       </div>
       {aviso ? <p className="mb-4 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-600">{aviso}</p> : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_1fr]">
         <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
-          <h4 className="mb-2 text-sm font-bold text-navy-700 dark:text-white">Archivos con historial</h4>
+          <h4 className="mb-2 text-sm font-bold text-navy-700 dark:text-white">{tr("Archivos con historial")}</h4>
           <select
             value={archivo}
             onChange={(e) => setArchivo(e.target.value)}
@@ -162,22 +164,22 @@ export default function Historial(props: { nombre: string }) {
             ))}
           </select>
           {versiones.length === 0 ? (
-            <p className="text-xs text-gray-500">Este archivo no tiene versiones guardadas.</p>
+            <p className="text-xs text-gray-500">{tr("Este archivo no tiene versiones guardadas.")}</p>
           ) : (
             <ul className="max-h-80 space-y-1 overflow-y-auto">
               {versiones.map((v) => (
                 <li key={v.id} className="rounded-lg border border-gray-200 p-2 text-xs dark:border-white/10">
-                  <p className="font-medium text-navy-700 dark:text-white">{new Date(v.created_at).toLocaleString('es-CL')}</p>
-                  <p className="text-gray-500 dark:text-white/60">{v.reason} · {(v.size / 1024).toFixed(1)} KB</p>
+                  <p className="font-medium text-navy-700 dark:text-white">{new Date(v.created_at).toLocaleString(locale)}</p>
+                  <p className="text-gray-500 dark:text-white/60">{v.reason} · {(v.size / 1024).toFixed(1)} {tr("KB")}</p>
                   <div className="mt-1 flex gap-2">
                     <button
                       onClick={() => setSeleccion((prev) => ({ a: prev?.a ?? v.id, b: v.id }))}
                       className="text-brand-500 hover:underline"
                     >
-                      Comparar
+                      {tr("Comparar")}
                     </button>
                     <button onClick={() => restaurar(v.id)} className="text-gray-500 hover:underline dark:text-white/70">
-                      Restaurar
+                      {tr("Restaurar")}
                     </button>
                   </div>
                 </li>
@@ -189,13 +191,13 @@ export default function Historial(props: { nombre: string }) {
         <div className="space-y-4">
           <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
             <div className="mb-3 flex items-center justify-between">
-              <h4 className="text-sm font-bold text-navy-700 dark:text-white">Comparación</h4>
+              <h4 className="text-sm font-bold text-navy-700 dark:text-white">{tr("Comparación")}</h4>
               <button
                 onClick={comparar}
                 disabled={!seleccion}
                 className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
               >
-                Comparar versiones
+                {tr("Comparar versiones")}
               </button>
             </div>
             {diferencia ? (
@@ -218,44 +220,44 @@ export default function Historial(props: { nombre: string }) {
               </pre>
             ) : (
               <p className="text-xs text-gray-500 dark:text-white/60">
-                Puls «Comparar» en dos versiones de la lista para verlas lado a lado por líneas.
+                {tr("Puls «Comparar» en dos versiones de la lista para verlas lado a lado por líneas.")}
               </p>
             )}
           </div>
 
           <div className="rounded-2xl bg-white p-4 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-sm font-bold text-navy-700 dark:text-white">Respaldos ZIP completos</h4>
+              <h4 className="text-sm font-bold text-navy-700 dark:text-white">{tr("Respaldos ZIP completos")}</h4>
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={crearRespaldo}
                   disabled={creando}
                   className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                 >
-                  {creando ? 'Creando…' : '＋ Crear respaldo completo'}
+                  {creando ? tr("Creando…") : tr("＋ Crear respaldo completo")}
                 </button>
                 <button
                   onClick={descargarProyecto}
                   disabled={descargando}
                   className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-navy-700 disabled:opacity-50 dark:border-white/20 dark:text-white"
                 >
-                  {descargando ? 'Preparando…' : 'Descargar proyecto ZIP'}
+                  {descargando ? tr("Preparando…") : tr("Descargar proyecto ZIP")}
                 </button>
               </div>
             </div>
             {snapshots.length === 0 ? (
-              <p className="text-xs text-gray-500">Aún no hay respaldos. Se crean al abrir el proyecto y en cada operación que reordena sus archivos; también puedes crear uno ahora.</p>
+              <p className="text-xs text-gray-500">{tr("Aún no hay respaldos. Se crean al abrir el proyecto y en cada operación que reordena sus archivos; también puedes crear uno ahora.")}</p>
             ) : (
               <ul className="space-y-1">
                 {snapshots.map((s) => (
                   <li key={s.id} className="flex items-center justify-between rounded-lg border border-gray-200 p-2 text-xs dark:border-white/10">
-                    <span className="text-navy-700 dark:text-white">{new Date(s.modified * 1000).toLocaleString('es-CL')}</span>
-                    <span className="text-gray-500 dark:text-white/60">{(s.size / 1024 / 1024).toFixed(2)} MB</span>
+                    <span className="text-navy-700 dark:text-white">{new Date(s.modified * 1000).toLocaleString(locale)}</span>
+                    <span className="text-gray-500 dark:text-white/60">{(s.size / 1024 / 1024).toFixed(2)} {tr("MB")}</span>
                     <a
                       href={`/api/motor/projects/${proyectoCod}/snapshot-file/${s.id}`}
                       className="text-brand-500 hover:underline"
                     >
-                      Descargar
+                      {tr("Descargar")}
                     </a>
                   </li>
                 ))}

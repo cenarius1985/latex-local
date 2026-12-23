@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PiMarkdownLogo, PiFileMd, PiPlus, PiFloppyDisk, PiArrowsClockwise } from 'react-icons/pi';
@@ -17,6 +18,7 @@ const boton = 'inline-flex items-center justify-center gap-2 rounded-xl bg-brand
 const detalle = (e: unknown) => e instanceof Error ? e.message : 'No se pudo completar la operación.';
 
 export default function EspacioMarkdown({ proyecto, proyectos, revision, lector }: Props) {
+  const { tr } = useIdioma();
   const base = '/api/motor/projects/' + encodeURIComponent(proyecto);
   const archivo = useCallback((ruta: string) => base + '/files/' + ruta.split('/').map(encodeURIComponent).join('/'), [base]);
   const [lista, archivos] = useState<string[]>([]);
@@ -59,8 +61,8 @@ export default function EspacioMarkdown({ proyecto, proyectos, revision, lector 
   }, [cargar]);
 
   async function crear() {
-    const nombre = await pedirTexto('Nuevo archivo Markdown', 'Puedes usar una carpeta, por ejemplo notas/reunión.md. Se añade .md si lo omites.',
-      '', 'Crear', v => validarMd(v, lista));
+    const nombre = await pedirTexto(tr("Nuevo archivo Markdown"), tr("Puedes usar una carpeta, por ejemplo notas/reunión.md. Se añade .md si lo omites."),
+      '', tr("Crear"), v => validarMd(v, lista));
     if (!nombre) return;
     const ruta = rutaMd(nombre);
     esperar(true);
@@ -69,7 +71,7 @@ export default function EspacioMarkdown({ proyecto, proyectos, revision, lector 
       archivos(prev => [...prev, ruta].sort((a,b) => a.localeCompare(b,'es',{numeric:true})));
       filtrar('');
       await cargar(ruta);
-    } catch (e) { esperar(false); avisoError('No se pudo crear el archivo', detalle(e)); }
+    } catch (e) { esperar(false); avisoError(tr("No se pudo crear el archivo"), detalle(e)); }
   }
 
   const guardar = useCallback(async () => {
@@ -108,9 +110,9 @@ export default function EspacioMarkdown({ proyecto, proyectos, revision, lector 
 
   async function resolver(usarPropio: boolean) {
     if (!conflicto || !doc) return;
-    if (!await confirmarAccion(usarPropio ? 'Conservar tu texto' : 'Cargar la versión del servidor',
-      usarPropio ? 'Se guardará el texto del editor sobre la versión que estás comparando.' : 'Se descartarán tus cambios locales.',
-      usarPropio ? 'Guardar mi versión' : 'Cargar del servidor')) return;
+    if (!await confirmarAccion(usarPropio ? tr("Conservar tu texto") : tr("Cargar la versión del servidor"),
+      usarPropio ? tr("Se guardará el texto del editor sobre la versión que estás comparando.") : tr("Se descartarán tus cambios locales."),
+      usarPropio ? tr("Guardar mi versión") : tr("Cargar del servidor"))) return;
     mostrar({ ...conflicto, ruta: doc.ruta, texto: usarPropio ? doc.texto : conflicto.content });
     comparar(undefined); fallo('');
   }
@@ -118,43 +120,43 @@ export default function EspacioMarkdown({ proyecto, proyectos, revision, lector 
   return <div className="flex h-full min-h-0 flex-col gap-3 pb-2 text-navy-700 dark:text-white">
     <header className="flex flex-wrap items-center gap-3">
       <h1 className="flex items-center gap-2 text-xl font-bold"><PiMarkdownLogo className="text-3xl text-brand-400"/>Markdown</h1>
-      <select aria-label="Proyecto" value={proyecto} disabled={bloquear} className={campo + ' max-w-full'}
+      <select aria-label={tr("Proyecto")} value={proyecto} disabled={bloquear} className={campo + ' max-w-full'}
         onChange={e => window.location.assign('/markdown?proyecto=' + encodeURIComponent(e.target.value))}>
         {proyectos.map(p => <option key={p}>{p}</option>)}
       </select>
       {revision && <Revisiones equipo={equipo} nombre={proyecto} sucio={pendiente || guardando || !!conflicto}/>}
-      <span className="ml-auto text-sm" role="status">{ocupado ? 'Cargando…' : lectura ? 'Solo lectura' : conflicto ? 'Conflicto de versiones' :
-        guardando ? 'Guardando…' : pendiente ? 'Cambios sin guardar' : doc ? 'Guardado' : ''}</span>
-      {!lectura && <button className={boton} disabled={!pendiente || guardando || ocupado || !!conflicto} onClick={guardar} title="Guardar (Ctrl+S)">
-        <PiFloppyDisk/> Guardar
+      <span className="ml-auto text-sm" role="status">{ocupado ? tr("Cargando…") : lectura ? tr("Solo lectura") : conflicto ? tr("Conflicto de versiones") :
+        guardando ? tr("Guardando…") : pendiente ? tr("Cambios sin guardar") : doc ? tr("Guardado") : ''}</span>
+      {!lectura && <button className={boton} disabled={!pendiente || guardando || ocupado || !!conflicto} onClick={guardar} title={tr("Guardar (Ctrl+S)")}>
+        <PiFloppyDisk/> {tr("Guardar")}
       </button>}
     </header>
     {error && <div role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error}</div>}
     <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="flex min-h-0 flex-col gap-3 rounded-2xl bg-white p-3 shadow-sm dark:bg-navy-800">
         <div className="flex items-center justify-between">
-          <h2 className="font-bold">Archivos .md · {lista.length}</h2>
-          <button aria-label="Actualizar archivos" disabled={bloquear} className="p-1 text-lg" onClick={() => { filtrar(''); void cargar(); }}><PiArrowsClockwise/></button>
+          <h2 className="font-bold">{tr("Archivos .md ·")} {lista.length}</h2>
+          <button aria-label={tr("Actualizar archivos")} disabled={bloquear} className="p-1 text-lg" onClick={() => { filtrar(''); void cargar(); }}><PiArrowsClockwise/></button>
         </div>
-        {!lectura && <button disabled={bloquear} className={boton} onClick={crear}><PiPlus/>Nuevo archivo</button>}
-        <input type="search" aria-label="Buscar archivos Markdown" placeholder="Buscar por nombre" className={campo} value={filtro} onChange={e => filtrar(e.target.value)}/>
+        {!lectura && <button disabled={bloquear} className={boton} onClick={crear}><PiPlus/>{tr("Nuevo archivo")}</button>}
+        <input type="search" aria-label={tr("Buscar archivos Markdown")} placeholder={tr("Buscar por nombre")} className={campo} value={filtro} onChange={e => filtrar(e.target.value)}/>
         <div className="max-h-48 overflow-y-auto md:max-h-none">
           {visibles.map(ruta => <button key={ruta} aria-pressed={ruta === doc?.ruta} disabled={bloquear} onClick={() => void cargar(ruta)}
             className={'flex w-full items-start gap-2 rounded-xl p-2 text-left text-sm ' + (ruta === doc?.ruta ?
               'bg-indigo-50 font-bold text-indigo-700' : 'hover:bg-gray-100 dark:hover:bg-white/10')}>
             <PiFileMd className="mt-0.5 shrink-0 text-lg"/><span className="min-w-0 break-words">{ruta}</span>
           </button>)}
-          {!visibles.length && !ocupado && <p className="p-2 text-sm">{lista.length ? 'Sin coincidencias.' : 'Sin archivos Markdown.'}</p>}
+          {!visibles.length && !ocupado && <p className="p-2 text-sm">{lista.length ? tr("Sin coincidencias.") : tr("Sin archivos Markdown.")}</p>}
         </div>
       </aside>
       <section className="flex min-h-[60vh] min-w-0 flex-col overflow-auto rounded-2xl bg-white p-3 shadow-sm dark:bg-navy-800 xl:min-h-0">
         {doc ? <>
           <h2 className="mb-2 truncate text-sm font-bold" title={doc.ruta}>{doc.ruta}</h2>
           {conflicto && <div className="mb-2 rounded-xl bg-indigo-50 p-3 text-sm text-navy-700">
-            <b>El archivo cambió. Compara el contenido del servidor con tu texto antes de guardar.</b>
+            <b>{tr("El archivo cambió. Compara el contenido del servidor con tu texto antes de guardar.")}</b>
             <pre className="my-2 max-h-32 overflow-auto whitespace-pre-wrap">{conflicto.content}</pre>
-            <button className={boton} onClick={() => resolver(true)}>Conservar mi texto</button>
-            <button className="ml-3 underline" onClick={() => resolver(false)}>Usar versión del servidor</button>
+            <button className={boton} onClick={() => resolver(true)}>{tr("Conservar mi texto")}</button>
+            <button className="ml-3 underline" onClick={() => resolver(false)}>{tr("Usar versión del servidor")}</button>
           </div>}
           <div className="h-[64vh] min-h-[40vh] xl:h-auto xl:flex-1 [&_.latex-markdown]:h-full">
             <Markdown proyecto={proyecto} key={doc.ruta} ruta={doc.ruta} valor={doc.texto} lector={lectura || ocupado}
@@ -162,9 +164,9 @@ export default function EspacioMarkdown({ proyecto, proyectos, revision, lector 
           </div>
         </> : <div className="m-auto max-w-md space-y-3 p-5 text-center">
           <PiMarkdownLogo className="mx-auto text-6xl text-brand-400"/>
-          <h2 className="text-xl font-bold">{ocupado ? 'Cargando archivos…' : lista.length ? 'Selecciona un archivo' : 'Markdown para tu proyecto'}</h2>
-          {!ocupado && !lectura && !lista.length && <><p>Escribe notas, actas o borradores. Se guardan en {proyecto}.</p>
-            <button className={boton} onClick={crear}>Crear primer archivo .md</button></>}
+          <h2 className="text-xl font-bold">{ocupado ? tr("Cargando archivos…") : lista.length ? tr("Selecciona un archivo") : tr("Markdown para tu proyecto")}</h2>
+          {!ocupado && !lectura && !lista.length && <><p>{tr("Escribe notas, actas o borradores. Se guardan en")} {proyecto}.</p>
+            <button className={boton} onClick={crear}>{tr("Crear primer archivo .md")}</button></>}
         </div>}
       </section>
     </div>

@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/client/api';
@@ -62,34 +63,36 @@ const ROL: Record<RolProveedorIa, string> = {
 /** Cuántos modelos se listan a la vez; el buscador reduce la lista. */
 const MODELOS_VISIBLES = 60;
 
-function hora(fecha: string | null): string {
-  return fecha ? new Date(fecha).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }) : '';
-}
-
-/* Estado de la llave tal como se muestra: «sin llave» cuando no hay ninguna guardada. */
-function estadoLlave(p: ProveedorIaVista): string {
-  return p.clave_ultimos ? `llave ${p.clave_ultimos}` : 'sin llave';
-}
-
-function verificacion(p: ProveedorIaVista): { texto: string; tono: string } {
-  if (p.estado === 'ok') return { texto: `verificada ${hora(p.ultima_prueba_en)}`, tono: 'text-green-600' };
-  if (p.estado === 'error') return { texto: 'con errores', tono: 'text-red-600' };
-  return { texto: p.configurado ? 'sin probar' : 'sin configurar', tono: 'text-gray-500 dark:text-white/60' };
-}
-
-function avisoDe(nombre: string, r: RespuestaGuardado, titulo = 'Guardado satisfactoriamente'): Aviso {
-  if (r.estado === 'ok') return { tipo: 'ok', titulo, texto: `${nombre}: verificado, ${r.modelos ?? 0} modelos en el catálogo.` };
-  if (r.estado === 'error') {
-    return { tipo: 'error', titulo: `${nombre}: guardado con errores`, texto: `La verificación falló: ${r.detail ?? 'error desconocido'}.` };
-  }
-  return { tipo: 'info', titulo: `${nombre}: guardado`, texto: 'Le falta la llave para poder usarse.' };
-}
-
 function textoError(error: unknown, respaldo: string): string {
   return error instanceof Error && error.message ? error.message : respaldo;
 }
 
 export default function ProveedoresIa() {
+  const { tr, locale } = useIdioma();
+  function hora(fecha: string | null): string {
+    return fecha ? new Date(fecha).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) : '';
+  }
+
+  /* Estado de la llave tal como se muestra: «sin llave» cuando no hay ninguna guardada. */
+  function estadoLlave(p: ProveedorIaVista): string {
+    return p.clave_ultimos ? tr('llave {0}', p.clave_ultimos) : tr('sin llave');
+  }
+
+  function verificacion(p: ProveedorIaVista): { texto: string; tono: string } {
+    if (p.estado === 'ok') return { texto: tr('verificada {0}', hora(p.ultima_prueba_en)), tono: 'text-green-600' };
+    if (p.estado === 'error') return { texto: tr('con errores'), tono: 'text-red-600' };
+    return { texto: p.configurado ? tr('sin probar') : tr('sin configurar'), tono: 'text-gray-500 dark:text-white/60' };
+  }
+
+  function avisoDe(nombre: string, r: RespuestaGuardado, titulo = tr('Guardado satisfactoriamente')): Aviso {
+    if (r.estado === 'ok') return { tipo: 'ok', titulo, texto: tr('{0}: verificado, {1} modelos en el catálogo.', nombre, r.modelos ?? 0) };
+    if (r.estado === 'error') {
+      return { tipo: 'error', titulo: tr('{0}: guardado con errores', nombre), texto: tr('La verificación falló: {0}.', r.detail ?? tr('error desconocido')) };
+    }
+    return { tipo: 'info', titulo: tr('{0}: guardado', nombre), texto: tr('Le falta la llave para poder usarse.') };
+  }
+
+
   const [esDueno, setEsDueno] = useState(false);
   const [proveedores, setProveedores] = useState<ProveedorIaVista[]>([]);
   /** Identificador de la operación en curso, para deshabilitar sus botones. */
@@ -120,7 +123,7 @@ export default function ProveedoresIa() {
       setEsDueno(datos.es_dueno);
     } catch (error) {
       setProveedores([]);
-      avisoError('No se pudieron cargar', textoError(error, 'No se pudieron cargar los proveedores.'));
+      avisoError(tr("No se pudieron cargar"), textoError(error, tr("No se pudieron cargar los proveedores.")));
     }
   }
 
@@ -134,7 +137,7 @@ export default function ProveedoresIa() {
       if (resultado.tipo === 'error') avisoError(resultado.titulo, resultado.texto);
       else avisoExito(resultado.titulo, resultado.texto);
     } catch (error) {
-      avisoError('No se pudo completar', textoError(error, 'La operación falló.'));
+      avisoError(tr("No se pudo completar"), textoError(error, tr("La operación falló.")));
     } finally {
       setOcupado(null);
       await cargar();
@@ -147,8 +150,8 @@ export default function ProveedoresIa() {
       body: JSON.stringify({ accion: 'probar', id: p.id }),
     }).then((r) =>
       r.ok
-        ? { tipo: 'ok', titulo: `${p.nombre} respondió`, texto: String(r.respuesta ?? '').trim() || 'listo' }
-        : { tipo: 'error', titulo: `${p.nombre} no respondió`, texto: r.detail ?? 'error desconocido' }
+        ? { tipo: 'ok', titulo: tr("{0} respondió", p.nombre), texto: String(r.respuesta ?? '').trim() || 'listo' }
+        : { tipo: 'error', titulo: tr("{0} no respondió", p.nombre), texto: r.detail ?? tr("error desconocido") }
     );
   }
 
@@ -175,7 +178,7 @@ export default function ProveedoresIa() {
         return {
           tipo: 'error',
           titulo: `${p.nombre}: guardado con errores`,
-          texto: `La verificación falló: ${guardado.detail ?? 'error desconocido'}.`,
+          texto: tr("La verificación falló: {0}.", guardado.detail ?? tr("error desconocido")),
         };
       }
       return probarDespues ? probar(p) : avisoDe(p.nombre, guardado);
@@ -186,7 +189,7 @@ export default function ProveedoresIa() {
     const actual = proveedores.find((p) => p.rol === rol);
     const destino = id ?? actual?.id;
     if (!destino) return;
-    const nombre = proveedores.find((p) => p.id === destino)?.nombre ?? 'Proveedor';
+    const nombre = proveedores.find((p) => p.id === destino)?.nombre ?? tr("Proveedor");
     void operar(`${rol}:${destino}`, async () => {
       await api('/api/ia/proveedores', { method: 'POST', body: JSON.stringify({ accion: 'rol', rol: id ? rol : 'ninguno', id: destino }) });
       return id
@@ -199,7 +202,7 @@ export default function ProveedoresIa() {
     void operar(p.id, async () => {
       await api('/api/ia/proveedores', { method: 'POST', body: JSON.stringify({ accion: 'modelo', id: p.id, modelo }) });
       cerrarCatalogo(p.id);
-      return { tipo: 'ok', titulo: `Modelo vigente de ${p.nombre}`, texto: modelo };
+      return { tipo: 'ok', titulo: tr("Modelo vigente de {0}", p.nombre), texto: modelo };
     });
   }
 
@@ -233,7 +236,7 @@ export default function ProveedoresIa() {
     const datos = new FormData(formulario);
     const url = nuevoUrl.trim() || ficha.url_base;
     if (!url) {
-      avisoError('Falta la URL base', 'Escribe la URL base del proveedor.');
+      avisoError(tr("Falta la URL base"), tr("Escribe la URL base del proveedor."));
       return;
     }
     const clave = String(datos.get('clave') ?? '').trim();
@@ -257,15 +260,15 @@ export default function ProveedoresIa() {
       setNuevoNombre(base.nombre);
       setNuevoUrl(base.url_base);
       setFormVersion((v) => v + 1);
-      return avisoDe(nuevoNombre || ficha.nombre, creado, 'Proveedor agregado');
+      return avisoDe(nuevoNombre || ficha.nombre, creado, tr("Proveedor agregado"));
     });
   }
 
   async function eliminar(p: ProveedorIaVista) {
     const seguro = await confirmarAccion(
-      `¿Eliminar «${p.nombre}»?`,
-      'Su llave guardada y su historial de gasto se borran.',
-      'Eliminar'
+      tr("¿Eliminar «{0}»?", p.nombre),
+      tr("Su llave guardada y su historial de gasto se borran."),
+      tr("Eliminar")
     );
     if (!seguro) return;
     void operar(p.id, async () => {
@@ -286,7 +289,7 @@ export default function ProveedoresIa() {
             onChange={(e) => asignarRol(rol, e.target.value || null)}
             className={`${ENTRADA} mt-2 bg-white dark:bg-navy-800`}
           >
-            <option value="">Sin asignar</option>
+            <option value="">{tr("Sin asignar")}</option>
             {proveedores.map((p) => (
               <option key={p.id} value={p.id} disabled={p.rol === otro}>
                 {p.nombre}
@@ -294,19 +297,19 @@ export default function ProveedoresIa() {
             ))}
           </select>
         ) : (
-          <p className="mt-2 text-sm font-bold text-navy-700 dark:text-white">{activo?.nombre ?? 'Sin asignar'}</p>
+          <p className="mt-2 text-sm font-bold text-navy-700 dark:text-white">{activo?.nombre ?? tr("Sin asignar")}</p>
         )}
         {activo ? (
           <p className="mt-2 text-sm text-navy-700 dark:text-white">
             {estadoLlave(activo)} · <span className={verificacion(activo).tono}>{verificacion(activo).texto}</span>
             <br />
-            Modelo: <b>{activo.modelo_predeterminado || 'sin modelo'}</b>
+            {tr("Modelo:")} <b>{activo.modelo_predeterminado || tr("sin modelo")}</b>
           </p>
         ) : (
           <p className="mt-2 text-xs text-gray-500 dark:text-white/60">
             {rol === 'principal'
-              ? 'Sin principal: se usa el primer proveedor disponible.'
-              : 'Sin respaldo: si el principal falla, el envío falla.'}
+              ? tr("Sin principal: se usa el primer proveedor disponible.")
+              : tr("Sin respaldo: si el principal falla, el envío falla.")}
           </p>
         )}
       </div>
@@ -316,14 +319,12 @@ export default function ProveedoresIa() {
   return (
     <div className="space-y-4">
       <p className="text-xs text-gray-500 dark:text-white/60">
-        La llave se guarda cifrada y no vuelve al navegador. Los proveedores locales (Ollama, LM Studio, llama.cpp,
-        vLLM) funcionan sin llave. Si el proveedor principal falla, contesta el de respaldo. «Autorizado para
-        documentos» permite enviar fragmentos del .tex al proveedor, siempre con tu consentimiento en cada envío.
+        {tr("La llave se guarda cifrada y no vuelve al navegador. Los proveedores locales (Ollama, LM Studio, llama.cpp, vLLM) funcionan sin llave. Si el proveedor principal falla, contesta el de respaldo. «Autorizado para documentos» permite enviar fragmentos del .tex al proveedor, siempre con tu consentimiento en cada envío.")}
       </p>
 
       {!esDueno ? (
         <p className="rounded-lg bg-gray-100 px-4 py-3 text-sm text-navy-700 dark:bg-white/10 dark:text-white">
-          Solo el dueño de la instalación puede cambiar los proveedores de IA. Aquí ves el estado.
+          {tr("Solo el dueño de la instalación puede cambiar los proveedores de IA. Aquí ves el estado.")}
         </p>
       ) : null}
 
@@ -353,7 +354,7 @@ export default function ProveedoresIa() {
                   ) : null}
                   <span className="text-xs text-gray-600 dark:text-white/70">{estadoLlave(p)}</span>
                   <span className={`text-xs ${estado.tono}`}>{estado.texto}</span>
-                  <span className="ml-auto text-xs text-gray-500 dark:text-white/60">{p.modelo_predeterminado || 'sin modelo'}</span>
+                  <span className="ml-auto text-xs text-gray-500 dark:text-white/60">{p.modelo_predeterminado || tr("sin modelo")}</span>
                 </summary>
 
                 {esDueno ? (
@@ -365,7 +366,7 @@ export default function ProveedoresIa() {
                     className="grid grid-cols-1 gap-3 border-t border-gray-200 p-3 md:grid-cols-2 dark:border-white/10"
                   >
                     <label className={ETIQUETA}>
-                      Base URL (opcional)
+                      {tr("Base URL (opcional)")}
                       <input
                         key={`url-${p.url_base}`}
                         name="url_base"
@@ -376,13 +377,13 @@ export default function ProveedoresIa() {
                       />
                     </label>
                     <label className={ETIQUETA}>
-                      Modelo vigente
+                      {tr("Modelo vigente")}
                       <span className="mt-1 flex gap-2">
                         <input
                           key={`modelo-${p.modelo_predeterminado}`}
                           name="modelo"
                           defaultValue={p.modelo_predeterminado}
-                          placeholder="nombre del modelo"
+                          placeholder={tr("nombre del modelo")}
                           className={`${ENTRADA} min-w-0 flex-1`}
                         />
                         <button
@@ -391,22 +392,22 @@ export default function ProveedoresIa() {
                           aria-expanded={Boolean(catalogo)}
                           className={`${SECUNDARIO} shrink-0 px-3 text-xs`}
                         >
-                          {catalogo?.cargando ? 'Consultando…' : 'Ver modelos vigentes'}
+                          {catalogo?.cargando ? tr("Consultando…") : tr("Ver modelos vigentes")}
                         </button>
                       </span>
                     </label>
                     <label className={ETIQUETA}>
-                      Llave del proveedor{p.es_local ? ' (opcional)' : ''}
+                      {tr("Llave del proveedor")}{p.es_local ? ' (opcional)' : ''}
                       <input
                         name="clave"
                         type="password"
                         autoComplete="off"
-                        placeholder={p.clave_ultimos ? `Guardada ${p.clave_ultimos}; escribe para cambiarla` : p.es_local ? 'Vacío = sin llave' : 'sk-… / AIza… / clave'}
+                        placeholder={p.clave_ultimos ? tr("Guardada {0}; escribe para cambiarla", p.clave_ultimos) : p.es_local ? tr("Vacío = sin llave") : tr("sk-… / AIza… / clave")}
                         className={`${ENTRADA} mt-1`}
                       />
                     </label>
                     <label className={ETIQUETA}>
-                      Tope de gasto mensual (USD)
+                      {tr("Tope de gasto mensual (USD)")}
                       <input
                         key={`limite-${p.limite_mensual_usd ?? '20'}`}
                         name="limite"
@@ -422,12 +423,12 @@ export default function ProveedoresIa() {
                       <div className="rounded-xl border border-gray-200 p-2 md:col-span-2 dark:border-white/10">
                         <input
                           autoFocus
-                          placeholder="Buscar modelo…"
+                          placeholder={tr("Buscar modelo…")}
                           value={catalogo.busqueda}
                           onChange={(e) => buscar(p.id, e.target.value)}
                           className={ENTRADA}
                         />
-                        {catalogo.cargando ? <p className="p-2 text-xs text-gray-500 dark:text-white/60">Consultando…</p> : null}
+                        {catalogo.cargando ? <p className="p-2 text-xs text-gray-500 dark:text-white/60">{tr("Consultando…")}</p> : null}
                         {catalogo.error ? <p className="p-2 text-xs text-red-600">{catalogo.error}</p> : null}
                         {catalogo.modelos ? (
                           visibles.length ? (
@@ -439,7 +440,7 @@ export default function ProveedoresIa() {
                                       {m}
                                     </code>
                                     {m === p.modelo_predeterminado ? (
-                                      <span className="shrink-0 text-green-600">vigente</span>
+                                      <span className="shrink-0 text-green-600">{tr("vigente")}</span>
                                     ) : (
                                       <button
                                         type="button"
@@ -447,7 +448,7 @@ export default function ProveedoresIa() {
                                         disabled={Boolean(ocupado)}
                                         className="shrink-0 rounded-lg border border-gray-300 px-2 py-0.5 text-xs text-navy-700 hover:bg-gray-100 disabled:opacity-50 dark:border-white/20 dark:text-white dark:hover:bg-white/10"
                                       >
-                                        Activar
+                                        {tr("Activar")}
                                       </button>
                                     )}
                                   </li>
@@ -455,13 +456,13 @@ export default function ProveedoresIa() {
                               </ul>
                               {visibles.length > MODELOS_VISIBLES ? (
                                 <p className="p-2 text-xs text-gray-500 dark:text-white/60">
-                                  Se muestran {MODELOS_VISIBLES} de {visibles.length}: escribe para filtrar.
+                                  {tr("Se muestran")} {MODELOS_VISIBLES} {tr("de")} {visibles.length}{tr(": escribe para filtrar.")}
                                 </p>
                               ) : null}
                             </>
                           ) : (
                             <p className="p-2 text-xs text-gray-500 dark:text-white/60">
-                              Sin modelos{filtro ? ' que coincidan' : ''}. Comprueba que el servidor esté encendido.
+                              {tr("Sin modelos")}{filtro ? tr(" que coincidan") : ''}{tr(". Comprueba que el servidor esté encendido.")}
                             </p>
                           )
                         ) : null}
@@ -475,11 +476,11 @@ export default function ProveedoresIa() {
                         name="autorizado"
                         defaultChecked={p.autorizado_para_documentos}
                       />
-                      Autorizado para documentos
+                      {tr("Autorizado para documentos")}
                     </label>
                     <div className="flex flex-wrap gap-2 md:col-span-2">
                       <button type="submit" disabled={Boolean(ocupado)} className={PRIMARIO}>
-                        Guardar
+                        {tr("Guardar")}
                       </button>
                       <button
                         type="button"
@@ -490,7 +491,7 @@ export default function ProveedoresIa() {
                         }}
                         className={SECUNDARIO}
                       >
-                        Guardar y probar
+                        {tr("Guardar y probar")}
                       </button>
                       {!p.es_preset ? (
                         <button
@@ -499,19 +500,19 @@ export default function ProveedoresIa() {
                           onClick={() => eliminar(p)}
                           className="rounded-xl px-4 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-500/10"
                         >
-                          Eliminar
+                          {tr("Eliminar")}
                         </button>
                       ) : null}
                     </div>
                     {p.estado === 'error' && p.ultimo_error ? (
-                      <p className="text-xs text-red-600 md:col-span-2">Último error: {p.ultimo_error}</p>
+                      <p className="text-xs text-red-600 md:col-span-2">{tr("Último error:")} {p.ultimo_error}</p>
                     ) : null}
                   </form>
                 ) : (
                   <div className="space-y-1 border-t border-gray-200 p-3 text-sm text-navy-700 dark:border-white/10 dark:text-white">
-                    <p>Base URL: {p.url_base || '—'}</p>
-                    <p>Modelo: {p.modelo_predeterminado || '—'}</p>
-                    {p.estado === 'error' && p.ultimo_error ? <p className="text-xs text-red-600">Último error: {p.ultimo_error}</p> : null}
+                    <p>{tr("Base URL:")} {p.url_base || '—'}</p>
+                    <p>{tr("Modelo:")} {p.modelo_predeterminado || '—'}</p>
+                    {p.estado === 'error' && p.ultimo_error ? <p className="text-xs text-red-600">{tr("Último error:")} {p.ultimo_error}</p> : null}
                   </div>
                 )}
               </details>
@@ -529,10 +530,10 @@ export default function ProveedoresIa() {
           }}
           className="rounded-xl border border-dashed border-gray-300 p-3 dark:border-white/20"
         >
-          <p className="mb-2 text-sm font-bold text-navy-700 dark:text-white">Agregar proveedor</p>
+          <p className="mb-2 text-sm font-bold text-navy-700 dark:text-white">{tr("Agregar proveedor")}</p>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             <label className={ETIQUETA}>
-              Proveedor
+              {tr("Proveedor")}
               <select
                 value={nuevoIndice}
                 onChange={(e) => elegir(Number(e.target.value))}
@@ -546,11 +547,11 @@ export default function ProveedoresIa() {
               </select>
             </label>
             <label className={ETIQUETA}>
-              Nombre
+              {tr("Nombre")}
               <input name="nombre" value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} required maxLength={80} className={`${ENTRADA} mt-1`} />
             </label>
             <label className={ETIQUETA}>
-              Base URL (opcional)
+              {tr("Base URL (opcional)")}
               <input
                 name="url_base"
                 value={nuevoUrl}
@@ -561,31 +562,31 @@ export default function ProveedoresIa() {
               />
             </label>
             <label className={ETIQUETA}>
-              Llave del proveedor{ficha.es_local ? ' (opcional)' : ''}
+              {tr("Llave del proveedor")}{ficha.es_local ? ' (opcional)' : ''}
               <input
                 name="clave"
                 type="password"
                 autoComplete="off"
-                placeholder={ficha.es_local ? 'Vacío = sin llave' : 'sk-… / AIza… / clave'}
+                placeholder={ficha.es_local ? tr("Vacío = sin llave") : tr("sk-… / AIza… / clave")}
                 className={`${ENTRADA} mt-1`}
               />
             </label>
             <label className={ETIQUETA}>
-              Tope de gasto mensual (USD)
+              {tr("Tope de gasto mensual (USD)")}
               <input name="limite" type="number" min="0" step="1" defaultValue="20" className={`${ENTRADA} mt-1`} />
             </label>
             <label className="flex items-center gap-2 pb-2 text-xs text-gray-600 dark:text-white/70">
               <input type="checkbox" name="autorizado" />
-              Autorizado para documentos
+              {tr("Autorizado para documentos")}
             </label>
           </div>
           <button type="submit" disabled={Boolean(ocupado)} className={`${PRIMARIO} mt-3`}>
-            Agregar proveedor
+            {tr("Agregar proveedor")}
           </button>
           <p className="mt-2 text-xs text-gray-500 dark:text-white/60">
             {ficha.es_local
-              ? 'Servidor local: con el perfil local-ai del compose usa http://ollama:11434/v1; instalado en tu equipo usa http://host.docker.internal:11434/v1 (LM Studio: puerto 1234). llama.cpp y vLLM sirven la misma API en su puerto.'
-              : 'Los proveedores de nube exigen https y su llave. Para tener dos modelos a la vez del mismo proveedor, agrégalo dos veces con distinto modelo.'}
+              ? tr("Servidor local: con el perfil local-ai del compose usa http://ollama:11434/v1; instalado en tu equipo usa http://host.docker.internal:11434/v1 (LM Studio: puerto 1234). llama.cpp y vLLM sirven la misma API en su puerto.")
+              : tr("Los proveedores de nube exigen https y su llave. Para tener dos modelos a la vez del mismo proveedor, agrégalo dos veces con distinto modelo.")}
           </p>
         </form>
       ) : null}

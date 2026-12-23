@@ -2,6 +2,12 @@
 
 Versión de prueba para Windows 11 x64 actualizado, con virtualización habilitada, disco NTFS local e Internet. El instalador se ejecuta desde la cuenta de Windows que usará el editor. Puede pedir elevación para habilitar WSL2. No requiere que el usuario instale Docker Desktop, Kiri, Git ni Python.
 
+## Prueba bilingüe en esta rama
+
+Para probar el asistente de esta rama, ejecuta `powershell.exe -NoProfile -File windows/build.ps1 -I18n` desde la raíz del repositorio y abre `dist/windows/LaTeX-Local-Setup-i18n.exe`. La beta pública anterior sigue en español.
+
+**Idioma del instalador** controla el asistente. **Idioma inicial de la aplicación** fija el valor predeterminado para nuevos navegadores. Las dos opciones se conservan tras reiniciar Windows. La preferencia de cada navegador tiene prioridad y se puede cambiar desde Ajustes sin reinstalar. Windows controla el idioma de sus propios permisos y diálogos del sistema.
+
 ## Instalación
 
 1. En [GitHub Actions](https://github.com/cenarius1985/latex-local/actions/workflows/windows.yml) abre una ejecución correcta de la rama deseada, descarga el artefacto **LaTeX-Local-Windows** y extrae el ZIP. El ejecutable aún no tiene firma Authenticode. Verifica el SHA-256 del ejecutable con el que muestra la compilación.

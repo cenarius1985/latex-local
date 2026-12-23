@@ -56,6 +56,12 @@ LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un
 
 ## <a name="instalacion"></a>🚀 Instalación
 
+### Idioma de la interfaz · rama de pruebas
+
+En esta rama puedes elegir **Español** o **English** en la pantalla de acceso, en la barra superior o en **Ajustes → Idioma de la interfaz**. El cambio se aplica en las pestañas abiertas del mismo navegador sin recargar el documento. Los colaboradores pueden elegir su propio idioma.
+
+En la primera instalación manual, `LATEX_LANGUAGE=en` selecciona inglés para los navegadores nuevos. El valor predeterminado es `es`. El [instalador experimental](windows/README.md) permite elegir por separado el idioma del asistente y el inicial de la aplicación. La beta pública 1 sigue en español. Consulta el [plan de validación](docs/planificacion/idiomas.md).
+
 ### Windows 11 x64 con Kiri · Beta 1
 
 **[Descargar LaTeX-Local-Setup.exe](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.1/LaTeX-Local-Setup.exe)** · [Notas de la beta y SHA-256](https://github.com/cenarius1985/latex-local/releases/tag/windows-v2.0.0-beta.1)

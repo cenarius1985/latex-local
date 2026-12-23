@@ -1,4 +1,5 @@
 'use client';
+import { useIdioma } from '@/i18n/Idioma';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MdClose, MdSearch } from 'react-icons/md';
@@ -16,6 +17,7 @@ export default function BuscadorProyecto(props: {
   onIr: (ruta: string, linea: number) => void;
   esTexto: (ruta: string) => boolean;
 }) {
+  const { tr } = useIdioma();
   const { proyecto, abierto, onCerrar, onAbrir, onIr, esTexto } = props;
   const [consulta, setConsulta] = useState('');
   const [resultado, setResultado] = useState<ResultadoBusqueda | null>(null);
@@ -64,7 +66,7 @@ export default function BuscadorProyecto(props: {
           setError('');
         }
       } catch (fallo) {
-        if (numero === peticion.current) setError(fallo instanceof Error ? fallo.message : 'No se pudo buscar');
+        if (numero === peticion.current) setError(fallo instanceof Error ? fallo.message : tr("No se pudo buscar"));
       } finally {
         if (numero === peticion.current) setBuscando(false);
       }
@@ -140,7 +142,7 @@ export default function BuscadorProyecto(props: {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Buscar en todo el proyecto"
+      aria-label={tr("Buscar en todo el proyecto")}
       className="fixed inset-0 z-[70] flex items-start justify-center bg-black/40 p-4 pt-[8vh]"
       onClick={(e) => e.target === e.currentTarget && onCerrar()}
       onKeyDown={teclado}
@@ -153,41 +155,41 @@ export default function BuscadorProyecto(props: {
             type="search"
             value={consulta}
             onChange={(e) => setConsulta(e.target.value)}
-            placeholder="Buscar por nombre de archivo o por contenido en todo el proyecto"
-            aria-label="Buscar en todo el proyecto"
+            placeholder={tr("Buscar por nombre de archivo o por contenido en todo el proyecto")}
+            aria-label={tr("Buscar en todo el proyecto")}
             className="flex-1 rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-navy-700 placeholder:text-gray-400 dark:border-white/20 dark:bg-navy-800 dark:text-white"
           />
-          <button onClick={onCerrar} title="Cerrar (Esc)" aria-label="Cerrar la búsqueda" className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 dark:text-white/70 dark:hover:bg-white/10">
+          <button onClick={onCerrar} title={tr("Cerrar (Esc)")} aria-label={tr("Cerrar la búsqueda")} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 dark:text-white/70 dark:hover:bg-white/10">
             <MdClose className="h-5 w-5" />
           </button>
         </div>
         <div className="min-h-[6rem] flex-1 overflow-y-auto">
           {!consultaUtil(consulta) ? (
-            <p className={aviso}>Escribe al menos dos letras. No distingue mayúsculas ni acentos; varias palabras deben aparecer en la misma línea.</p>
+            <p className={aviso}>{tr("Escribe al menos dos letras. No distingue mayúsculas ni acentos; varias palabras deben aparecer en la misma línea.")}</p>
           ) : error ? (
             <p role="alert" className="px-2 py-4 text-sm text-error-600">
               {error}
             </p>
           ) : buscando && !resultado ? (
-            <p className={aviso}>Buscando…</p>
+            <p className={aviso}>{tr("Buscando…")}</p>
           ) : !aciertos.length ? (
-            <p className={aviso}>Nada encontrado para «{consulta}».</p>
+            <p className={aviso}>{tr("Nada encontrado para «")}{consulta}».</p>
           ) : (
             <>
-              {cuantosNombres ? <p className={grupo}>Nombres de archivo ({cuantosNombres})</p> : null}
+              {cuantosNombres ? <p className={grupo}>{tr("Nombres de archivo (")}{cuantosNombres})</p> : null}
               {aciertos.slice(0, cuantosNombres).map((a, i) => fila(a, i))}
-              {aciertos.length > cuantosNombres ? <p className={grupo}>Contenido ({aciertos.length - cuantosNombres} líneas)</p> : null}
+              {aciertos.length > cuantosNombres ? <p className={grupo}>{tr("Contenido (")}{aciertos.length - cuantosNombres} {tr("líneas)")}</p> : null}
               {aciertos.slice(cuantosNombres).map((a, i) => fila(a, cuantosNombres + i))}
               {resultado?.truncated ? (
                 <p role="status" className="px-2 pt-3 text-xs text-gray-500 dark:text-white/60">
-                  Se muestran los primeros resultados. Afina la búsqueda para ver el resto.
+                  {tr("Se muestran los primeros resultados. Afina la búsqueda para ver el resto.")}
                 </p>
               ) : null}
             </>
           )}
         </div>
         <p className="mt-2 shrink-0 text-xs text-gray-500 dark:text-white/60">
-          ↑ ↓ para moverse · Entrar para abrir · Esc para cerrar
+          {tr("↑ ↓ para moverse · Entrar para abrir · Esc para cerrar")}
           {resultado && !error ? ` · ${resultado.files} archivos revisados` : ''}
         </p>
       </div>
