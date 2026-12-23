@@ -19,7 +19,9 @@ LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un
 ![Windows, macOS y Linux](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-Docker-2496ED?labelColor=1B254B)
 [![Idea original: efloresaraya/latex-local](https://img.shields.io/badge/idea%20original-efloresaraya%2Flatex--local-8171FC?labelColor=1B254B)](https://github.com/efloresaraya/latex-local)
 
-<sub>Instalación con un comando · Docker Compose · Next.js · FastAPI · TeX Live · PostgreSQL</sub>
+**[Descargar para Windows 11 x64 · Beta 1 (.exe)](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.1/LaTeX-Local-Setup.exe)** · [Instalación manual con Docker](#docker)
+
+<sub>Docker Compose · Next.js · FastAPI · TeX Live · PostgreSQL</sub>
 
 <img src="docs/capturas/editor.png" alt="Editor de LaTeX Local: main.tex a la izquierda y el PDF compilado a la derecha" width="100%">
 
@@ -54,15 +56,20 @@ LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un
 
 ## <a name="instalacion"></a>🚀 Instalación
 
-### Windows 11 x64 con Kiri · versión de prueba
+### Windows 11 x64 con Kiri · Beta 1
 
-Abre `LaTeX-Local-Setup.exe`, elige una carpeta local vacía o conserva la sugerida, acepta los componentes y pulsa **Instalar**. Windows puede solicitar permisos y un reinicio para habilitar WSL2. La primera instalación descarga Ubuntu, Kiri y los componentes del editor, incluido TeX Live.
+**[Descargar LaTeX-Local-Setup.exe](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.1/LaTeX-Local-Setup.exe)** · [Notas de la beta y SHA-256](https://github.com/cenarius1985/latex-local/releases/tag/windows-v2.0.0-beta.1)
 
-Abre **LaTeX Local** desde el escritorio para iniciar los servicios y entrar en [Proyectos](http://localhost:18765/proyectos). El acceso inicial es local. La carpeta elegida conserva los documentos, respaldos, cuentas y el disco de Linux al desinstalar. Para recuperar la instalación, selecciona esa misma carpeta.
+El instalador prepara WSL2, Ubuntu, Kiri y los servicios de LaTeX Local. Necesitas Internet, virtualización habilitada y un disco NTFS local. No hace falta instalar Docker Desktop, Git ni Python por separado.
 
-Consulta [cómo obtener el instalador, conservar los datos y volver a instalar](windows/README.md).
+1. Abre el instalador, elige una carpeta vacía para los datos y acepta los componentes.
+2. Pulsa **Instalar**. Windows puede pedir permisos y un reinicio para habilitar WSL2.
+3. Usa el acceso directo **LaTeX Local** del escritorio para abrir [Proyectos](http://localhost:18765/proyectos). En una instalación nueva, entra con `admin@latex.cl` y cambia la clave pública `latexlocal` en el primer ingreso.
 
-### Instalación manual con Docker
+> [!NOTE]
+> El ejecutable aún no tiene firma digital y falta validar la instalación completa en un Windows limpio. Empieza con documentos de prueba. La desinstalación conserva los proyectos, las cuentas y el disco de Linux en la carpeta elegida. Consulta la [guía de instalación y recuperación](https://github.com/cenarius1985/latex-local/blob/windows-v2.0.0-beta.1/windows/README.md).
+
+### <a name="docker"></a>Instalación manual con Docker
 
 Instala **Git, Python 3.10 o superior y Docker con Compose v2 o posterior** en el equipo que alojará los documentos. Puedes usar Docker Desktop en Windows y macOS o Docker Engine con Compose en Linux. La primera construcción necesita Internet para descargar las imágenes y TeX Live. Si tu sistema usa `python3`, sustituye `python` por `python3` en los ejemplos.
 
