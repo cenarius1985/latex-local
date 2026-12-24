@@ -6,12 +6,12 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using System.Drawing;
 
-[assembly: System.Reflection.AssemblyVersion("2.0.0.2")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.0.0-beta.2")]
+[assembly: System.Reflection.AssemblyVersion("2.0.0.3")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.0.0-beta.3")]
 
 static class Updates
 {
-    public const string Current = "windows-v2.0.0-beta.2";
+    public const string Current = "windows-v2.0.0-beta.3";
     public const string Staging = "LaTeXLocal.Update.exe";
     const string Base = "https://github.com/cenarius1985/latex-local/releases/download/";
     const string Api = "https://api.github.com/repos/cenarius1985/latex-local/releases?per_page=30";
