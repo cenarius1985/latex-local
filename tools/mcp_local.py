@@ -7,6 +7,7 @@ La clave solo se envía por HTTPS o por la interfaz de bucle local; nunca se esc
 
 import json
 import os
+import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -25,13 +26,17 @@ class SinRedireccion(HTTPRedirectHandler):
 
 
 def obtener_clave() -> str:
-    clave = os.environ.get('LATEX_LOCAL_API_KEY', '')
+    # Un perfil descargado solo acepta su propia variable o credencial.
+    perfil = os.environ.get('LATEX_MCP_KEY_NAME')
+    if perfil is not None and not re.fullmatch(r'LATEX_MCP_[A-F0-9]{32}', perfil):
+        raise ValueError('Perfil MCP inválido')
+    clave = os.environ.get(perfil or 'LATEX_LOCAL_API_KEY', '')
     if clave:
         return clave
     if os.name == 'nt':
         try:
             import win32cred
-            credencial = win32cred.CredRead('latex-local-proyecto', win32cred.CRED_TYPE_GENERIC, 0)
+            credencial = win32cred.CredRead(perfil or 'latex-local-proyecto', win32cred.CRED_TYPE_GENERIC, 0)
             bloque = credencial['CredentialBlob']
             return bloque.decode('utf-16-le') if isinstance(bloque, bytes) else str(bloque)
         except Exception:

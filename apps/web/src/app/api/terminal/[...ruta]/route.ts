@@ -1,80 +1,89 @@
 import { conIdioma } from '@/i18n/respuestas';
-import { NextResponse } from 'next/server';
-import { accesoPorClave } from '@/lib/auth/api-key';
+import { accesoPorClave, registrarMcp, reservar, type AccesoApi } from '@/lib/auth/api-key';
 import { db } from '@/lib/db';
-import { engine, engineFetch, errorEngine } from '@/lib/engine';
+import { engineFetch } from '@/lib/engine';
 
 type Contexto = { params: Promise<{ ruta: string[] }> };
-const json = (detail: string, status: number) => NextResponse.json({ detail }, { status });
+const json = (data: unknown, status=200) => Response.json(data, {status, headers: {'Cache-Control':'no-store'}});
+const error = (detail: string, status: number) => json({detail},status);
+const valido = (s:string) => s && !s.startsWith('.') && !/[\\/\x00-\x1f]/.test(s);
 export const dynamic = 'force-dynamic';
 
-async function ejecutar(request: Request, contexto: Contexto, metodo: 'GET' | 'PUT' | 'POST') {
-  try {
-    const acceso = await accesoPorClave(request);
-    if (!acceso) return json('Clave API inválida o revocada', 401);
-    const { ruta } = await contexto.params;
-    const proyecto = acceso.proyecto;
-    const nombre = encodeURIComponent(proyecto);
-    if (metodo === 'GET' && ruta.length === 1 && ruta[0] === 'project') {
-      const config = await engine.configuracion(nombre);
-      return NextResponse.json({ proyecto, config });
-    }
-    if (metodo === 'GET' && ruta.length === 1 && ruta[0] === 'files') {
-      return NextResponse.json({ files: await engine.archivos(nombre) });
-    }
-    if (ruta[0] === 'files' && ruta.length > 1) {
-      if (ruta.slice(1).some((x) => !x || x.startsWith('.') || /[\\/\x00-\x1f]/.test(x))) {
-        return json('Ruta de archivo inválida', 400);
-      }
-      const codificado = ruta.slice(1).map(encodeURIComponent).join('/');
-      if (metodo === 'GET') return NextResponse.json(await engine.leerArchivo(nombre, codificado));
-      if (metodo === 'PUT') {
-        const datos = await request.json();
-        if (typeof datos.content !== 'string' || typeof datos.revision !== 'string' || !datos.revision) {
-          return json('Se requieren content y revision', 400);
-        }
-        if (datos.content.length > 2_000_000) return json('Archivo demasiado grande para esta API', 413);
-        return NextResponse.json(
-          await engine.guardarArchivo(nombre, codificado, datos.content, datos.revision),
-        );
-      }
-    }
-    if (metodo === 'POST' && ruta.length === 1 && ruta[0] === 'flatten') {
-      const { revision } = await request.json();
-      if (typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision))
-        return json('Revisión inválida', 400);
-      const res = await engineFetch(`/api/projects/${encodeURIComponent(proyecto)}/flatten`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision }),
-      });
-      if (res.ok)
-        await db`UPDATE proyectos SET archivo_principal = 'main.tex', actualizado_en = now()
-        WHERE carpeta = ${proyecto} AND archivado_en IS NULL`;
-      return NextResponse.json(await res.json(), { status: res.status });
-    }
-    if (metodo === 'POST' && ruta.length === 1 && ruta[0] === 'compile') {
-      const config = await engine.configuracion(nombre);
-      const respuesta = await engineFetch(`/api/projects/${encodeURIComponent(proyecto)}/compile`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(config),
-      });
-      return new NextResponse(respuesta.body, {
-        status: respuesta.status,
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-      });
-    }
-    return json('Operación no disponible', 404);
-  } catch (error) {
-    return errorEngine(error);
+async function operar(a:AccesoApi, ruta:string[], metodo:string, request:Request) {
+  const [recurso,...partes] = ruta;
+  const archivo = partes.join('/');
+  const leer = metodo==='GET';
+  const post = metodo==='POST';
+  const denegado = () => error('Permiso insuficiente',403);
+  if (!valido(a.proyecto) || partes.some(p=>!valido(p))) return error('Ruta de archivo inválida',400);
+  const base = '/api/projects/' + encodeURIComponent(a.proyecto) + '/';
+  const headers:Record<string,string> = {'Content-Type':'application/json'};
+  if (a.borrador) {
+    headers['x-draft-user'] = a.usuarioId;
+    headers['x-draft-project'] = a.proyectoId;
   }
+  // Nunca reenviar cabeceras ni destino suministrados por el cliente.
+  async function motor(path:string, body?:object) {
+    const res = await engineFetch(base+path, {method:metodo, headers, cache:'no-store',
+      body:body===undefined ? undefined : JSON.stringify(body)});
+    const data = await res.json().catch(()=>null);
+    if (!res.ok || data===null) return error(a.lectura && typeof data?.detail==='string' ? data.detail : 'Error del motor',res.ok?502:res.status);
+    if (path==='config') {
+      const {main_file,engine,mode,passes,search_paths} = data;
+      return json({proyecto:a.proyecto, borrador:a.borrador, config:{main_file,engine,mode,passes,search_paths}});
+    }
+    if (path==='files') return json({files:data});
+    if (path==='compile' && !a.lectura) return json({success:data.success,has_pdf:data.has_pdf});
+    if (path==='flatten') await db`UPDATE proyectos SET archivo_principal='main.tex', actualizado_en=now()
+      WHERE id=${a.proyectoId} AND archivado_en IS NULL`;
+    return json(data,res.status);
+  }
+  if (leer && !a.lectura) return denegado();
+  if (leer && !archivo && recurso==='project') return motor('config');
+  if (leer && !archivo && recurso==='files') return motor('files');
+  if (archivo && recurso==='files') {
+    const path = 'files/'+partes.map(encodeURIComponent).join('/');
+    if (leer) return motor(path);
+    if (metodo==='PUT') {
+      if (!a.escritura || !a.lectura || archivo.toLowerCase()==='config.json') return denegado();
+      const d = await request.json().catch(()=>null);
+      if (typeof d?.content!=='string' || typeof d.revision!=='string' || !/^(missing|[a-f0-9]{64})$/.test(d.revision))
+        return error('Se requieren content y revision',400);
+      if (d.content.length>2_000_000) return error('Archivo demasiado grande para esta API',413);
+      return motor(path,{content:d.content,revision:d.revision});
+    }
+  }
+  if (post && !archivo && recurso==='compile') return a.compilar ? motor('compile',{}) : denegado();
+  if (post && !archivo && recurso==='flatten') {
+    if (!a.escritura || !a.lectura || a.borrador) return denegado();
+    const d = await request.json().catch(()=>null);
+    if (typeof d?.revision!=='string' || !/^[a-f0-9]{64}$/.test(d.revision)) return error('Revisión inválida',400);
+    return motor('flatten',{revision:d.revision});
+  }
+  return error('Operación no disponible',404);
 }
 
-const getRoute = (request: Request, contexto: Contexto) => ejecutar(request, contexto, 'GET');
-const putRoute = (request: Request, contexto: Contexto) => ejecutar(request, contexto, 'PUT');
-const postRoute = (request: Request, contexto: Contexto) => ejecutar(request, contexto, 'POST');
+async function ejecutar(request: Request, ctx: Contexto, metodo:string) {
+  try {
+    const a = await accesoPorClave(request);
+    if (!a) return error('Clave API inválida o revocada',401);
+    if (!await reservar(a)) return Response.json({detail:'Límite de solicitudes alcanzado'},
+      {status:429,headers:{'Retry-After':'60','Cache-Control':'no-store'}});
+    const { ruta } = await ctx.params;
+    const accion = ruta[0]==='files' ? (metodo==='PUT'?'write':ruta.length>1?'read':'list')
+      : ['compile','project','flatten'].includes(ruta[0]) ? ruta[0] : 'invalid';
+    const archivo = ruta[0]==='files' && ruta.length>1 ? ruta.slice(1).join('/').slice(0,1024) : null;
+    const tarea = async () => {
+      let respuesta:Response;
+      try { respuesta = await operar(a,ruta,metodo,request); }
+      catch { respuesta = error('Error del motor',502); }
+      await registrarMcp(a.id,a.usuarioId,accion,archivo,respuesta.status);
+      return respuesta;
+    };
+    return await tarea();
+  } catch { return error('Operación no disponible',503); }
+}
 
-export const GET = conIdioma(getRoute);
-export const PUT = conIdioma(putRoute);
-export const POST = conIdioma(postRoute);
+export const GET = conIdioma((request: Request, ctx: Contexto) => ejecutar(request, ctx, 'GET'));
+export const PUT = conIdioma((request: Request, ctx: Contexto) => ejecutar(request, ctx, 'PUT'));
+export const POST = conIdioma((request: Request, ctx: Contexto) => ejecutar(request, ctx, 'POST'));

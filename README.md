@@ -420,7 +420,13 @@ Con Docker puedes usar `make cli CMD="list"`. El [MCP del motor clásico](docs/m
 
 ### MCP por proyecto
 
-1. Como dueño, abre **Ajustes → Claves API para MCP**, elige un proyecto registrado y crea una clave. Se muestra una sola vez y puedes revocarla desde el mismo panel.
+1. Abre el artículo y elige **MCP** en el menú lateral. Crea una clave para ese proyecto con lectura, escritura o compilación. Elige entre 1 y 365 días de vigencia y entre 1 y 120 solicitudes por minuto. Guarda la clave al crearla. Como colaborador necesitas aprobación y trabajas en un borrador privado.
+2. Descarga el script y el perfil para Codex, Claude Code, Cursor u otro cliente MCP. Integra el fragmento en tu configuración y guarda el secreto en la variable individual indicada en el panel. Los perfiles descargados no incluyen claves. Activa solo el perfil del artículo que vas a editar.
+3. Desde **MCP** puedes revocar el acceso y consultar las últimas 50 operaciones. Las claves antiguas conservan sus permisos y vigencia. Para cambiar los permisos crea otra clave y revoca la anterior.
+
+**Configuración manual sin perfil**
+
+1. Crea la clave desde el proyecto.
 2. En el equipo donde se ejecuta tu cliente MCP, instala `python -m pip install "mcp[cli]==2.4.0"`. Configura el cliente para ejecutar `python` con la ruta absoluta de [tools/mcp_local.py](tools/mcp_local.py).
 3. Define `LATEX_LOCAL_API_KEY` en el entorno del cliente. En Windows también puedes usar la credencial genérica `latex-local-proyecto` con `win32cred` disponible. El destino predeterminado es `http://127.0.0.1:8765`. Desde otro equipo define `LATEX_LOCAL_URL` con HTTPS y un certificado de confianza.
 

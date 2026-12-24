@@ -14,7 +14,7 @@ Usa el MCP `latex-local-proyecto` para trabajar en el proyecto asignado a la cla
 5. Solo si el usuario solicita reparar una importación duplicada, verifica la estructura y usa `flatten_import` con la revisión del principal. Vuelve a consultar la configuración y compila.
 6. No edites `.latex-local/`, registros, respaldos, ni archivos fuera del proyecto. No cambies el archivo principal solo por tener otro archivo abierto.
 
-La clave se crea en Ajustes → Claves API para MCP, queda limitada a un proyecto y puede revocarse allí. El servidor conserva solo su hash.
+La clave se crea en el menú lateral del proyecto → MCP, queda limitada a un proyecto y puede revocarse allí. El servidor conserva su hash y un prefijo. Usa un perfil por proyecto. Si está definida LATEX_MCP_KEY_NAME, el puente utiliza exclusivamente la variable o credencial de Windows con ese nombre. Comprueba el proyecto y el indicador borrador con project_info antes de editar. Los colaboradores requieren aprobación y envían sus cambios a revisión desde el editor.
 
 Configuración de Codex CLI (ejemplo; sustituye rutas y URL, y carga la clave en una variable de entorno de tu terminal):
 

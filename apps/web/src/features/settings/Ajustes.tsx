@@ -5,7 +5,6 @@ import { SelectorIdioma } from '@/i18n/Idioma';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, csrfToken } from '@/lib/client/api';
-import ClavesApi from './ClavesApi';
 import ProveedoresIa from '@/features/settings/ProveedoresIa';
 import PerfilesMigracion from '@/features/settings/PerfilesMigracion';
 
@@ -198,7 +197,6 @@ export default function Ajustes() {
       {aviso ? <p className="mb-4 rounded-lg bg-red-100 px-4 py-3 text-sm text-red-700">{aviso}</p> : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {sesion?.rol === 'dueno' && seccion(tr("Claves API para MCP"), 1, <ClavesApi />, 'lg:col-span-2')}
         {seccion(
           tr("Cuenta"),
           1,

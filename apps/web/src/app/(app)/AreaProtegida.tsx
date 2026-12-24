@@ -7,6 +7,7 @@ import SidebarHorizon, { type Ruta } from '@/components/sidebar';
 import Navbar from '@/components/navbar';
 import Footer from '@/components/footer/Footer';
 import {
+  PiKey,
   PiMarkdownLogo,
   PiCalendarBlank,
   PiArchiveFill,
@@ -64,10 +65,13 @@ export default function AreaProtegida({ children, limitado }: { limitado: boolea
     rutas.splice(1);
     rutasProyecto.splice(5);
     rutasProyecto.splice(2, 2);
-    if (!['reuniones', 'markdown'].includes(segmentos[0]) && (segmentos[0] !== 'proyectos' || (segmentos.length > 1 && !['editor', 'referencias', 'historial'].includes(segmentos[2])))) {
+    if (!['reuniones', 'markdown'].includes(segmentos[0]) && (segmentos[0] !== 'proyectos' || (segmentos.length > 1 && !['editor', 'referencias', 'historial', 'mcp'].includes(segmentos[2])))) {
       return <a href="/proyectos">{tr("Volver a mis proyectos")}</a>;
     }
   }
+  if (enProyecto) rutasProyecto.push({
+    name: 'MCP', layout: '', path: `${base}/mcp`, icon: <PiKey className="h-6 w-6" />,
+  });
   const contexto = enProyecto ? '?proyecto=' + encodeURIComponent(nombreProyecto) : '';
   rutas.splice(1, 0,
     { name: 'Markdown', layout: '', path: '/markdown' + contexto, icon: <PiMarkdownLogo className="h-6 w-6" /> },

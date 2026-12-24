@@ -1,4 +1,10 @@
 {
+  "Acceso denegado": "Access denied",
+  "Clave no disponible": "Key unavailable",
+  "Revisa los permisos, la duración y el límite.": "Check the permissions, duration and rate limit.",
+  "Límite de solicitudes alcanzado": "Request limit reached",
+  "Permiso insuficiente": "Insufficient permission",
+  "Error del motor": "Engine error",
   "No se pudo avanzar la rama. Revisa los cambios locales o el historial divergente antes de volver a traer.": "Fast-forward failed. Check for local changes or diverging histories before pulling again.",
   "La rama cambió durante la descarga. Vuelve a intentarlo.": "The branch changed during download. Please try again.",
   "Commit remoto inválido": "Invalid remote commit",
