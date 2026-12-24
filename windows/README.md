@@ -2,9 +2,9 @@
 
 Versión de prueba para Windows 11 x64 actualizado, con virtualización habilitada, disco NTFS local e Internet. El instalador se ejecuta desde la cuenta de Windows que usará el editor. Puede pedir elevación para habilitar WSL2. No requiere que el usuario instale Docker Desktop, Kiri, Git ni Python.
 
-## Instalar la Beta 3
+## Instalar la Beta 4
 
-[Descarga directa para Windows 11 x64](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.3/LaTeX-Local-Setup.exe) · [Comprobar SHA-256](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.3/SHA256SUMS.txt)
+[Descarga directa para Windows 11 x64](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.4/LaTeX-Local-Setup.exe) · [Comprobar SHA-256](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.4/SHA256SUMS.txt)
 
 1. Abre `LaTeX-Local-Setup.exe`. Elige **Español** o **English** por separado para el asistente y para la aplicación. Windows controla el idioma de sus propios permisos. El ejecutable no cuenta aún con firma Authenticode.
 2. Selecciona una carpeta vacía fuera de OneDrive o la carpeta original si vas a actualizar. Reserva espacio para TeX Live, los contenedores y tus documentos.
@@ -23,7 +23,7 @@ El acceso directo **LaTeX Local** arranca la distribución privada y espera a qu
 
 ## Actualizar conservando cuentas y documentos
 
-En la Beta 2, abre el acceso directo y selecciona **Actualizar** para instalar la Beta 3. Si tienes la Beta 1, ejecuta la Beta 3 directamente sobre la carpeta original. **No desinstales para actualizar.** Desde la Beta 2 se consulta el catálogo de versiones de GitHub al abrir el acceso directo. La consulta solo envía la versión del lanzador y los datos habituales de una petición HTTPS. Sin conexión puedes seguir trabajando con la versión instalada.
+En la Beta 2 o 3, abre el acceso directo y selecciona **Actualizar** para instalar la Beta 4. Si tienes la Beta 1, ejecuta la Beta 4 directamente sobre la carpeta original. **No desinstales para actualizar.** Desde la Beta 2 se consulta el catálogo de versiones de GitHub al abrir el acceso directo. La consulta solo envía la versión del lanzador y los datos habituales de una petición HTTPS. Sin conexión puedes seguir trabajando con la versión instalada.
 
 Al aparecer una versión más reciente, guarda los documentos abiertos y elige **Actualizar** o **Más tarde**. El lanzador comprueba el SHA-256 publicado por GitHub, reinicia los servicios privados, verifica la web y sustituye el lanzador. Una descarga que no se puede verificar no se ejecuta. Se limpian las descargas temporales y las cachés de construcción del motor privado. Una descarga manual guardada por el usuario queda bajo su control.
 
