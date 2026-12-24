@@ -1,4 +1,10 @@
 {
+  "Solicitud no válida": "Invalid request",
+  "Proyecto no disponible.": "Project unavailable.",
+  "Se requiere origin de GitHub por HTTPS.": "A GitHub origin over HTTPS is required.",
+  "GitHub rechazó la operación.": "GitHub rejected the operation.",
+  "No se pudo aplicar el cambio de Git. Revisa la rama y los cambios pendientes.": "Unable to apply Git changes. Check the branch and pending changes.",
+  "Operación Git fallida. Revisa el repositorio, la rama y los permisos.": "Git operation failed. Check the repository, branch and permissions.",
   "Acceso denegado": "Access denied",
   "Clave no disponible": "Key unavailable",
   "Revisa los permisos, la duración y el límite.": "Check the permissions, duration and rate limit.",

@@ -424,13 +424,32 @@ Con Docker puedes usar `make cli CMD="list"`. El [MCP del motor clásico](docs/m
 2. Descarga el script y el perfil para Codex, Claude Code, Cursor u otro cliente MCP. Integra el fragmento en tu configuración y guarda el secreto en la variable individual indicada en el panel. Los perfiles descargados no incluyen claves. Activa solo el perfil del artículo que vas a editar.
 3. Desde **MCP** puedes revocar el acceso y consultar las últimas 50 operaciones. Las claves antiguas conservan sus permisos y vigencia. Para cambiar los permisos crea otra clave y revoca la anterior.
 
+#### Archivos, Git y revisión por MCP
+
+El panel ofrece permisos adicionales desactivados por defecto. Las claves anteriores no los reciben automáticamente. Para habilitarlos crea una clave nueva, actualiza el script del cliente y revoca la anterior cuando hayas comprobado la conexión.
+
+| Permiso adicional | Operaciones |
+|---|---|
+| Imágenes | Crear y reemplazar PNG, JPEG, WebP y PDF de hasta 20 MiB mediante `upload_image` |
+| Eliminar archivos | `delete_file` exige la revisión y devuelve el identificador de respaldo. El archivo principal está protegido. |
+| Git lectura | Estado, diferencias, commits y ramas del proyecto |
+| Git escritura | Crear y activar ramas, commit y push. Requiere lectura de Git y escritura de archivos. Para cambiar a otra rama o hacer pull añade imágenes y eliminación. |
+| Propuestas y pull requests | El colaborador envía su borrador a revisión. El administrador puede abrir y consultar PR de GitHub del remoto `origin` del proyecto. |
+| Aprobar y fusionar | Requiere los permisos anteriores y escritura. Para integrar propuestas internas habilita también compilación. |
+
+Con escritura puedes crear carpetas con `create_folder`. Para incorporar una imagen nueva usa `revision="missing"`. Para reemplazarla o eliminarla obtén primero la revisión mediante `file_state`. Envía el contenido en base64 o define `LATEX_MCP_UPLOAD_DIR` en el cliente con una carpeta exclusiva de imágenes. El argumento `source` es relativo a esa carpeta.
+
+El administrador debe activar Git en el proyecto. Los cambios de rama afectan al equipo. Revisa `git_status` y `git_diff` antes de `git_commit`, que incluye todos los cambios. `git_push` publica la rama actual y `git_pull` solo permite avance rápido con el árbol limpio. Para crear un PR publica primero la rama, configura GitHub por HTTPS y autoriza los permisos necesarios en ese repositorio. Tras fusionar en GitHub sincroniza la rama de destino. El motor rechaza por MCP cambios de configuración, enlaces y repositorios vinculados a carpetas externas.
+
+Los colaboradores trabajan en borradores privados. Usa `submit_proposal` para enviarlos al administrador, que compara los cambios, resuelve conflictos, compila y aprueba. No se les concede acceso directo al repositorio oficial.
+
 **Configuración manual sin perfil**
 
 1. Crea la clave desde el proyecto.
 2. En el equipo donde se ejecuta tu cliente MCP, instala `python -m pip install "mcp[cli]==2.4.0"`. Configura el cliente para ejecutar `python` con la ruta absoluta de [tools/mcp_local.py](tools/mcp_local.py).
 3. Define `LATEX_LOCAL_API_KEY` en el entorno del cliente. En Windows también puedes usar la credencial genérica `latex-local-proyecto` con `win32cred` disponible. El destino predeterminado es `http://127.0.0.1:8765`. Desde otro equipo define `LATEX_LOCAL_URL` con HTTPS y un certificado de confianza.
 
-El cliente lee la revisión antes de guardar y compila el archivo principal configurado. Consulta la [skill y el ejemplo de configuración](skills/latex-local-proyecto/SKILL.md) para usar las seis herramientas.
+El cliente lee la revisión antes de guardar y compila el archivo principal configurado. Consulta la [skill y el ejemplo de configuración](skills/latex-local-proyecto/SKILL.md) para usar las herramientas.
 
 ## <a name="desarrollo"></a>🧑‍💻 Desarrollo
 

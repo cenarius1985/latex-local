@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from '@/lib/client/api';
 import { confirmarAccion } from '@/lib/client/avisos';
+import { permisos, permitidos, type Permiso } from './permisos';
 import { perfil, puente, variable } from './perfil';
 import { useIdioma } from '@/i18n/Idioma';
 
 type Clave = {
   id:string; propia:boolean; nombre:string; correo:string; prefijo:string; lectura:boolean; escritura:boolean;
-  compilar:boolean; limite:number; borrador:boolean; pendiente:boolean; vencida:boolean;
+  permisos:Permiso[]; compilar:boolean; limite:number; borrador:boolean; pendiente:boolean; vencida:boolean;
   vence_en:string|null; ultimo_uso_en:string|null; revocado_en:string|null;
 };
 type Evento = { fecha:string; nombre:string; prefijo:string; correo:string; accion:string; archivo:string|null; estado:number };
@@ -34,6 +35,7 @@ export default function PanelMcp({proyecto}:{proyecto:string}) {
   const [cliente,setCliente] = useState('Codex');
   const [leer,setLeer] = useState(true);
   const [editar,setEditar] = useState(false);
+  const [extras,setExtras] = useState<Permiso[]>([]);
   const [compilar,setCompilar] = useState(false);
   const cargar = useCallback(async () => {
     const data = await api<Panel>(url,{cache:'no-store'});
@@ -50,11 +52,11 @@ export default function PanelMcp({proyecto}:{proyecto:string}) {
     try {
       const nueva = await api<{clave:string;id:string}>(url,{method:'POST',body:JSON.stringify({
         nombre:datos.get('nombre'), dias:Number(datos.get('dias')), limite:Number(datos.get('limite')),
-        lectura:leer, escritura:editar, compilar,
+        lectura:leer, escritura:editar, compilar, permisos:extras,
       })});
       setActual(nueva.id);
       setSecreto(nueva.clave);
-      form.reset(); setLeer(true); setEditar(false); setCompilar(false);
+      form.reset(); setExtras([]); setLeer(true); setEditar(false); setCompilar(false);
       await cargar();
     } catch(e) { setError((e as Error).message); }
     finally { setOcupado(false); }
@@ -83,6 +85,18 @@ export default function PanelMcp({proyecto}:{proyecto:string}) {
     setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   }
   const textos:Record<string,string> = {
+    assets:t('Subir y reemplazar imágenes','Upload and replace images'),delete:t('Eliminar archivos','Delete files'),
+    git_read:t('Git · lectura','Git · read'), git_write:t('Git · escritura y sincronización','Git · write and sync'),
+    pr:t('Propuestas y pull requests','Proposals and pull requests'), merge:t('Aprobar y fusionar','Approve and merge'),
+    folder:t('Crear carpeta','Create folder'),state:t('Revisión del archivo','File revision'),upload:t('Subir archivo','Upload file'),
+    git_status:t('Estado Git','Git status'),git_diff:t('Diferencias','Diff'),git_log:t('Historial Git','Git log'),
+    git_branches:t('Ramas','Branches'),git_branch:t('Crear rama','Create branch'),git_switch:t('Cambiar rama','Switch branch'),
+    git_commit:'Git commit',git_push:'Git push',git_pull:'Git pull',git_merge:'Git merge',
+    pr_list:t('Listar PR','List PRs'),pr_get:t('Consultar PR','Get PR'),pr_create:t('Crear PR','Create PR'),
+    pr_approve:t('Aprobar PR','Approve PR'),pr_merge:t('Fusionar PR','Merge PR'),
+    review_list:t('Listar propuestas','List proposals'),review_submit:t('Enviar propuesta','Submit proposal'),
+    review_compare:t('Comparar propuesta','Compare proposal'),review_preview:t('Compilar propuesta','Preview proposal'),
+    review_approve:t('Aprobar propuesta','Approve proposal'),
     read:t('Lectura','Read'),write:t('Escritura','Write'),compile:t('Compilación','Compile'),
     list:t('Lista de archivos','File list'), project:t('Proyecto','Project'),flatten:t('Reorganización','Flatten'),
     create:t('Creación','Creation'), request:t('Solicitud','Request'),approve:t('Aprobación','Approval'),
@@ -111,7 +125,21 @@ export default function PanelMcp({proyecto}:{proyecto:string}) {
             <label><input type="checkbox" checked={leer} onChange={e=>{setLeer(e.target.checked);if(!e.target.checked)setEditar(false);}}/> {textos.read}</label>
             <label><input type="checkbox" disabled={!leer} checked={editar} onChange={e=>setEditar(e.target.checked)}/> {textos.write}</label>
             <label><input type="checkbox" checked={compilar} onChange={e=>setCompilar(e.target.checked)}/> {textos.compile}</label>
-            <button className={btn+' sm:ml-auto'} disabled={ocupado||!!secreto||(!leer&&!compilar)}>{panel.admin?t('Crear clave','Create key'):t('Solicitar clave','Request key')}</button>
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="font-semibold">{t('Permisos adicionales','Additional permissions')}</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {permisos.filter(p=>panel.admin||['assets','delete','pr'].includes(p)).map(p=>
+                <label key={p}><input type="checkbox" checked={extras.includes(p)}
+                  onChange={e=>setExtras(e.target.checked?[...extras,p]:extras.filter(k=>k!==p))}/> {textos[p]}</label>)}
+            </div>
+            <p className={muted}>{panel.admin
+              ? t('Git escritura requiere lectura de Git y escritura de archivos. Para traer cambios o cambiar de rama incluye imágenes y eliminación. Para fusionar activa todos los permisos adicionales y escritura. Para aprobar borradores incluye compilación.','Git write requires Git read and file write. Pull and branch switching also require images and deletion. Merge requires every additional permission and file write. Draft approval also requires compile access.')
+              : t('Las propuestas se envían al administrador desde tu borrador privado.','Proposals go to the administrator from your private draft.')}</p>
+            {!permitidos(extras,panel.admin,leer,editar) && <p role="alert">{t('Revisa los requisitos y activa lectura.','Check requirements and enable read access.')}</p>}
+          </fieldset>
+          <div className="flex">
+            <button className={btn+' sm:ml-auto'} disabled={ocupado||!!secreto||!permitidos(extras,panel.admin,leer,editar)||(!leer&&!compilar)}>{panel.admin?t('Crear clave','Create key'):t('Solicitar clave','Request key')}</button>
           </div>
         </form>
       </section>
@@ -129,7 +157,7 @@ export default function PanelMcp({proyecto}:{proyecto:string}) {
             <div className="min-w-0 space-y-1 break-words">
               <strong>{c.nombre}</strong> · <code>{c.prefijo}…</code> · {c.revocado_en?t('Revocada','Revoked'):c.vencida?t('Vencida','Expired'):c.pendiente?t('Pendiente','Pending'):t('Activa','Active')}
               <p>{c.correo} · {c.borrador?t('Borrador privado','Private draft'):t('Versión oficial','Official version')}</p>
-              <p>{[c.lectura&&textos.read,c.escritura&&textos.write,c.compilar&&textos.compile].filter(Boolean).join(' · ')} · {c.limite}/min</p>
+              <p>{[c.lectura&&textos.read,c.escritura&&textos.write,c.compilar&&textos.compile,...c.permisos.map(p=>textos[p])].filter(Boolean).join(' · ')} · {c.limite}/min</p>
               <p className={muted}>{c.vence_en?t('Vence ','Expires ')+fecha(c.vence_en):t('Sin vencimiento','No expiry')}
                 {c.ultimo_uso_en && ' · '+t('Último uso ','Last used ')+fecha(c.ultimo_uso_en)}</p>
             </div>
@@ -145,6 +173,7 @@ export default function PanelMcp({proyecto}:{proyecto:string}) {
         <h2 className="text-lg font-bold">{t('Configuración del cliente','Client setup')} · {panel.claves.find(c=>c.id===actual)?.nombre}</h2>
         <p className={muted}>{t('Para usar MCP por red necesitas HTTPS. En el servidor local también puedes abrir la aplicación desde localhost.','MCP over a network requires HTTPS. On the local server you can also open the app via localhost.')}</p>
         <p>1. <a className={link} href={'/'+puente} download>{t('Descargar','Download')} {puente}</a> · <code>python -m pip install "mcp[cli]==2.4.0"</code></p>
+        <p className={muted}>{t('Para subir imágenes desde tu equipo, define LATEX_MCP_UPLOAD_DIR con la ruta de una carpeta exclusiva para esas imágenes.','To upload images from this computer, set LATEX_MCP_UPLOAD_DIR to a dedicated image folder.')}</p>
         <p>2. {t('Guarda tu clave fuera del repositorio en la variable de entorno','Store the key outside the repository in the environment variable')} <code className="select-all break-all">{variable(actual)}</code>.
           {' '}{t('También puedes usar una credencial genérica de Windows con ese nombre e instalar pywin32.','Alternatively use a Windows generic credential with that name and install pywin32.')}</p>
         <div className="grid items-end gap-3 sm:grid-cols-3">

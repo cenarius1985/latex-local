@@ -25,3 +25,13 @@ args = ["/ruta/al/repositorio/tools/mcp_local.py"]
 ```
 
 Instala la dependencia con `python -m pip install "mcp[cli]==2.4.0"`. Por defecto usa http://127.0.0.1:8765 en el servidor. Para otro equipo define `LATEX_LOCAL_URL` con HTTPS y un certificado de confianza. La clave se lee desde `LATEX_LOCAL_API_KEY` o desde la credencial genérica `latex-local-proyecto` de Windows. No escribas la clave en el repositorio, el archivo TOML o el chat.
+
+## Recursos y Git
+
+- Comprueba `project_info`, sus permisos y el campo `borrador`. Limita toda operación a ese proyecto. Para crear carpetas usa `create_folder`.
+- Usa `file_state` antes de reemplazar o borrar. Para crear con `upload_image` pasa `missing`. Acepta PNG, JPEG, WebP o PDF hasta 20 MiB, mediante `base64_data` o `source` relativo a `LATEX_MCP_UPLOAD_DIR`. Conserva el identificador del respaldo de `delete_file`.
+- En borrador usa `submit_proposal` y `list_proposals`. Para revisarlo usa `compare_proposal` y `preview_proposal` con la versión y las resoluciones por ruta. Verifica los cambios de cifras antes de marcar `checked`. Usa el token de la vista previa con `approve_proposal`.
+- En la versión oficial consulta `git_status`, `git_log`, `git_branches` y `git_diff`. `git_create_branch` crea y activa la rama. `git_switch_branch` cambia la rama compartida. Revisa todos los cambios antes de `git_commit` y `git_push`. `git_pull` solo admite avance rápido.
+- Para GitHub usa `create_pull_request`, `list_pull_requests` y `get_pull_request`. Revisa el SHA antes de `approve_pull_request` y `merge_pull_request`. Sincroniza la rama de destino después de fusionar.
+- `git_merge` integra una rama local en la activa. Pasa los hashes completos `head` y `target`. Ante conflictos, revisa ambas versiones y repite con los mismos hashes y `resolutions` por ruta, por ejemplo `{"main.tex":{"choice":"manual","text":"texto completo revisado"}}`. También admite `official` o `proposed`. Si cambia un SHA vuelve a comparar.
+- Confirma el alcance con el usuario antes de operaciones destructivas o publicación si aún no están autorizadas. Nunca incluyas tokens en el repositorio ni en las solicitudes.

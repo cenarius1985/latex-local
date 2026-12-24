@@ -204,6 +204,17 @@ async def health():
     return dict(ok=True)
 
 
+@app.post('/api/projects/{name}/git/mcp')
+async def git_mcp(name: str, data: dict):
+    import mcp_git
+    if not ENGINE_TOKEN or draft_context.get():
+        raise HTTPException(403, 'Se requiere el motor autenticado.')
+    manager = project_manager
+    if manager.get_config(name).get('linked_path'):
+        raise HTTPException(403, 'Repositorio no disponible.')
+    return await asyncio.to_thread(mcp_git.apply, manager.store(name), data)
+
+
 @app.post('/api/projects/{name}/git/activar')
 async def git_activar(name: str, data: dict):
     store = project_manager.store(name)

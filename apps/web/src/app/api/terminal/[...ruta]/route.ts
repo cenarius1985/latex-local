@@ -1,3 +1,4 @@
+import { acciones, operacion, rutaSegura } from '@/lib/mcp-operaciones';
 import { conIdioma } from '@/i18n/respuestas';
 import { accesoPorClave, registrarMcp, reservar, type AccesoApi } from '@/lib/auth/api-key';
 import { db } from '@/lib/db';
@@ -9,13 +10,14 @@ const error = (detail: string, status: number) => json({detail},status);
 const valido = (s:string) => s && !s.startsWith('.') && !/[\\/\x00-\x1f]/.test(s);
 export const dynamic = 'force-dynamic';
 
-async function operar(a:AccesoApi, ruta:string[], metodo:string, request:Request) {
+async function operar(a:AccesoApi, audit:{archivo:string|null}, ruta:string[], metodo:string, request:Request) {
   const [recurso,...partes] = ruta;
   const archivo = partes.join('/');
   const leer = metodo==='GET';
   const post = metodo==='POST';
   const denegado = () => error('Permiso insuficiente',403);
   if (!valido(a.proyecto) || partes.some(p=>!valido(p))) return error('Ruta de archivo inválida',400);
+  if (post && recurso==='ops' && partes.length===1) return operacion(a,partes[0],request,audit);
   const base = '/api/projects/' + encodeURIComponent(a.proyecto) + '/';
   const headers:Record<string,string> = {'Content-Type':'application/json'};
   if (a.borrador) {
@@ -30,7 +32,7 @@ async function operar(a:AccesoApi, ruta:string[], metodo:string, request:Request
     if (!res.ok || data===null) return error(a.lectura && typeof data?.detail==='string' ? data.detail : 'Error del motor',res.ok?502:res.status);
     if (path==='config') {
       const {main_file,engine,mode,passes,search_paths} = data;
-      return json({proyecto:a.proyecto, borrador:a.borrador, config:{main_file,engine,mode,passes,search_paths}});
+      return json({proyecto:a.proyecto, borrador:a.borrador, permisos:{lectura:a.lectura,escritura:a.escritura,compilar:a.compilar,extras:a.permisos}, config:{main_file,engine,mode,passes,search_paths}});
     }
     if (path==='files') return json({files:data});
     if (path==='compile' && !a.lectura) return json({success:data.success,has_pdf:data.has_pdf});
@@ -43,9 +45,9 @@ async function operar(a:AccesoApi, ruta:string[], metodo:string, request:Request
   if (leer && !archivo && recurso==='files') return motor('files');
   if (archivo && recurso==='files') {
     const path = 'files/'+partes.map(encodeURIComponent).join('/');
-    if (leer) return motor(path);
+    if (leer) return rutaSegura(archivo) ? motor(path) : denegado();
     if (metodo==='PUT') {
-      if (!a.escritura || !a.lectura || archivo.toLowerCase()==='config.json') return denegado();
+      if (!a.escritura || !a.lectura || !rutaSegura(archivo)) return denegado();
       const d = await request.json().catch(()=>null);
       if (typeof d?.content!=='string' || typeof d.revision!=='string' || !/^(missing|[a-f0-9]{64})$/.test(d.revision))
         return error('Se requieren content y revision',400);
@@ -70,14 +72,15 @@ async function ejecutar(request: Request, ctx: Contexto, metodo:string) {
     if (!await reservar(a)) return Response.json({detail:'Límite de solicitudes alcanzado'},
       {status:429,headers:{'Retry-After':'60','Cache-Control':'no-store'}});
     const { ruta } = await ctx.params;
-    const accion = ruta[0]==='files' ? (metodo==='PUT'?'write':ruta.length>1?'read':'list')
+    const accion = ruta[0]==='ops' && acciones.includes(ruta[1]) ? ruta[1] : ruta[0]==='files' ? (metodo==='PUT'?'write':ruta.length>1?'read':'list')
       : ['compile','project','flatten'].includes(ruta[0]) ? ruta[0] : 'invalid';
     const archivo = ruta[0]==='files' && ruta.length>1 ? ruta.slice(1).join('/').slice(0,1024) : null;
+    const audit = {archivo};
     const tarea = async () => {
       let respuesta:Response;
-      try { respuesta = await operar(a,ruta,metodo,request); }
+      try { respuesta = await operar(a,audit,ruta,metodo,request); }
       catch { respuesta = error('Error del motor',502); }
-      await registrarMcp(a.id,a.usuarioId,accion,archivo,respuesta.status);
+      await registrarMcp(a.id,a.usuarioId,accion,audit.archivo,respuesta.status);
       return respuesta;
     };
     return await tarea();

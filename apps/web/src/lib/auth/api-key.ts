@@ -7,7 +7,7 @@ export function nuevaClaveApi(): string {
 }
 
 export type AccesoApi = {
-  id: string; proyecto: string; proyectoId: string; usuarioId: string; cuenta?: string;
+  permisos: string[]; nombre:string; correo:string; id: string; proyecto: string; proyectoId: string; usuarioId: string; cuenta?: string;
   lectura: boolean; escritura: boolean; compilar: boolean; borrador: boolean;
 };
 
@@ -16,7 +16,7 @@ export async function accesoPorClave(request: Request): Promise<AccesoApi | null
   if (!/^Bearer lx_[A-Za-z0-9_-]{43}$/.test(bearer)) return null;
   const hash = sha256hex(bearer.slice(7));
   const [k] = await db`
-    SELECT k.id, k.usuario_id, k.proyecto_id, k.borrador, k.lectura, k.escritura, k.compilar,
+    SELECT k.permisos, u.nombre, k.id, k.usuario_id, k.proyecto_id, k.borrador, k.lectura, k.escritura, k.compilar,
       p.carpeta, u.correo, u.invitado, u.rol_instalacion, m.permiso
     FROM claves_api k JOIN proyectos p ON p.id=k.proyecto_id
     JOIN usuarios u ON u.id=k.usuario_id
@@ -26,7 +26,7 @@ export async function accesoPorClave(request: Request): Promise<AccesoApi | null
       AND (NOT k.borrador OR (k.aprobada_por IS NOT NULL AND m.permiso IN ('miembro','revisor')))`;
   if (!k) return null;
   const acceso: AccesoApi = {
-    id:k.id, proyecto:k.carpeta, proyectoId:k.proyecto_id, usuarioId:k.usuario_id,
+    permisos:k.permisos, nombre:k.nombre||'LaTeX', correo:k.correo, id:k.id, proyecto:k.carpeta, proyectoId:k.proyecto_id, usuarioId:k.usuario_id,
     lectura:k.lectura, escritura:k.escritura, compilar:k.compilar, borrador:k.borrador,
   };
 

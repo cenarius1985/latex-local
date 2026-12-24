@@ -12,6 +12,8 @@ const { session, auth } = vi.hoisted(() => {
 
 vi.mock('@/lib/auth/session',auth);
 vi.mock('../src/lib/auth/session',auth);
+vi.mock('@/features/mcp/permisos',()=>import('../src/features/mcp/permisos'));
+vi.mock('@/lib/mcp-operaciones',()=>import('../src/lib/mcp-operaciones'));
 vi.mock('@/lib/db',()=>import('../src/lib/db'));
 vi.mock('@/lib/crypto',()=>import('../src/lib/crypto'));
 vi.mock('@/lib/engine',()=>import('../src/lib/engine'));
@@ -57,7 +59,12 @@ it.skipIf(!url)('aísla proyectos, propietarios y borradores y revalida cada sol
     new Request('http://localhost/',{method,headers:{Authorization:'Bearer '+key,'x-latex-cuenta':randomUUID()},
       body:method==='GET'?undefined:JSON.stringify({content:'private',revision:'missing',proyecto:'other'})}),
     {params:Promise.resolve({ruta:path.split('/')})});
+  const ops=(key:string, op:string, args={})=>api.POST(
+    new Request('http://localhost/',{method:'POST',headers:{Authorization:'Bearer '+key},body:JSON.stringify(args)}),
+    {params:Promise.resolve({ruta:['ops',op]})});
   const k=await create();
+  for(const op of ['git_push','pr_merge','delete','upload','review_approve'])
+    expect((await ops(k.clave,op)).status).toBe(403);
   expect((await call('POST',{proyecto:'other'})).status).toBe(403);
   expect((await call('DELETE',{id:k.id},slug+'x')).status).toBe(404);
   expect((await (await call('GET',undefined,slug+'x')).json()).claves).toEqual([]);
@@ -73,16 +80,35 @@ it.skipIf(!url)('aísla proyectos, propietarios y borradores y revalida cada sol
   session.usuario_id=guest;
   session.rol_instalacion='miembro';
   session.limitado=true;
-  const draft=await create({escritura:true});
+  expect((await call('POST',{lectura:true,escritura:true,permisos:['git_read']})).status).toBe(403);
+  const draft=await create({escritura:true,permisos:['assets','pr','delete']});
   expect((await use(draft.clave)).status).toBe(401);
   expect((await call('PATCH',{id:draft.id})).status).toBe(403);
   Object.assign(session,{usuario_id:a,rol_instalacion:'dueno',limitado:false});
   expect((await call('PATCH',{id:draft.id})).status).toBe(200);
   expect((await use(draft.clave,'PUT')).status).toBe(200);
   expect(motor.mock.calls.at(-1)?.[1].headers).toMatchObject({'x-draft-user':guest,'x-draft-project':p});
+  const image={path:'figures/test.png',revision:'missing',base64:'iVBORw0KGgo='};
+  expect((await ops(draft.clave,'upload',image)).status).toBe(200);
+  const [endpoint,upload]=motor.mock.calls.at(-1)!;
+  expect(endpoint).toContain('/projects/'+slug+'/assets?path=figures%2Ftest.png&revision=missing');
+  expect(upload.headers).toMatchObject({'x-draft-user':guest,'x-draft-project':p});
+  expect(upload.body).toBeInstanceOf(FormData);
+  expect((await ops(draft.clave,'delete',{path:'figures/test.png',revision:'a'.repeat(64)})).status).toBe(200);
+  expect(motor.mock.calls.at(-1)?.[1].method).toBe('DELETE');
+  expect((await ops(draft.clave,'upload',{...image,path:'../other/test.png'})).status).toBe(400);
+  expect((await ops(draft.clave,'upload',{...image,path:'file.tex'})).status).toBe(400);
+  expect((await ops(draft.clave,'delete',{path:'config.json',revision:'a'.repeat(64)})).status).toBe(400);
+  expect((await ops(draft.clave,'pr_create')).status).toBe(403);
+  expect((await ops(draft.clave,'git_commit')).status).toBe(403);
+  expect((await ops(draft.clave,'review_submit',{title:'Test',role:'dueno',user:a})).status).toBe(200);
+  expect(JSON.parse(String(motor.mock.calls.at(-1)?.[1].body))).toMatchObject({user:guest,role:'miembro',project:p});
   await db`DELETE FROM proyecto_miembros WHERE usuario_id=${guest} AND proyecto_id=${p}`;
   expect((await use(draft.clave)).status).toBe(401);
   const w=await create({escritura:true});
+  expect((await ops(w.clave,'folder',{path:'figures'})).status).toBe(200);
+  expect((await ops(w.clave,'upload',image)).status).toBe(403);
+  expect((await ops(w.clave,'delete',image)).status).toBe(403);
   expect((await use(w.clave,'PUT','files/config.json')).status).toBe(403);
   expect((await use(w.clave,'PUT')).status).toBe(200);
   const [dest,options]=motor.mock.calls.at(-1)!;

@@ -10,7 +10,7 @@ export function perfil(id:string, ruta:string, origen:string, cliente:string) {
   if (cliente === 'Codex') return {
     nombre:nombre+'.toml',
     texto:[`[mcp_servers.${nombre}]`,'command = "python"','args = '+JSON.stringify(args),
-      'env_vars = '+JSON.stringify([key]),`[mcp_servers.${nombre}.env]`,
+      'env_vars = '+JSON.stringify([key,'LATEX_MCP_UPLOAD_DIR']),`[mcp_servers.${nombre}.env]`,
       ...Object.entries(env).map(([k,v])=> k+' = '+JSON.stringify(v)), ''].join('\n'),
   };
   return {
