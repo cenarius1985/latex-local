@@ -182,8 +182,8 @@ async function sincronizar(proyecto: string, accion: 'fetch' | 'push') {
   if (!proyecto || /[\\/\x00-\x1f]/.test(proyecto) || ['.', '..'].includes(proyecto)) {
     throw new Error('Nombre de proyecto inválido.');
   }
-  const git = gitDe(proyecto);
-  const origen = (await git.getRemotes(true)).find(r => r.name === 'origin');
+  const repo = gitDe(proyecto);
+  const origen = (await repo.getRemotes(true)).find(r => r.name === 'origin');
   if (!origen) throw new Error('Configura primero el remoto origin.');
   const url = origen.refs.fetch;
   const destino = new URL(url);
@@ -191,7 +191,7 @@ async function sincronizar(proyecto: string, accion: 'fetch' | 'push') {
   if ((!giteaLocal && destino.protocol !== 'https:') || destino.username || destino.password || destino.search || destino.hash) {
     throw new Error('Configura una URL HTTPS sin credenciales en origin.');
   }
-  const rama = (await git.raw(['symbolic-ref', '--short', 'HEAD'])).trim();
+  const rama = (await repo.raw(['symbolic-ref', '--short', 'HEAD'])).trim();
   const ref = 'refs/remotes/origin/' + rama;
   const github = destino.origin === 'https://github.com';
   const proveedor = github ? 'github' : 'gitea';
@@ -209,7 +209,7 @@ async function sincronizar(proyecto: string, accion: 'fetch' | 'push') {
     env.GIT_CONFIG_KEY_2 = 'http.' + destino.origin + '/.extraHeader';
     env.GIT_CONFIG_VALUE_2 = 'Authorization: Basic ' + Buffer.from((github ? 'x-access-token:' : 'oauth2:') + token).toString('base64');
   }
-  git.env({ PATH: process.env.PATH, HOME: process.env.HOME, ...env });
+  const git = transporteGit(join(CARPETA_PROYECTOS, proyecto), env);
   try {
     if (accion === 'push') {
       await git.push(url, rama);
@@ -221,6 +221,16 @@ async function sincronizar(proyecto: string, accion: 'fetch' | 'push') {
     throw new Error('Git no pudo conectar con el remoto. Revisa origin, la rama y los permisos del token en Ajustes → Git.');
   }
   return { rama, commit: accion === 'fetch' ? (await git.revparse([ref])).trim() : '' };
+}
+
+// Lista cerrada para este transporte. No se acepta configuración del cliente.
+export function transporteGit(baseDir: string, env: Record<string, string>) {
+  return simpleGit({
+    baseDir,
+    timeout: { block: 60000 },
+    allowEnvironment: Object.keys(env),
+    allowConfig: ['credential.helper', 'http.followredirects', ...(env.GIT_CONFIG_KEY_2 ? [env.GIT_CONFIG_KEY_2] : [])],
+  }).env({ PATH: process.env.PATH, HOME: process.env.HOME, ...env });
 }
 
 export function descargar(proyecto: string) {

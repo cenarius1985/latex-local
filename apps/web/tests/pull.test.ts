@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 
 const git = vi.hoisted(() => ({
   getRemotes: vi.fn(async () => [{ name: 'origin', refs: { fetch: 'https://github.com/test/paper.git' } }]),
-  env: vi.fn(),
+  env: vi.fn().mockReturnThis(),
   raw: vi.fn(async (args: string[]) => args[0] === 'symbolic-ref' ? 'main\n' : ''),
   revparse: vi.fn(async () => 'a'.repeat(40)),
 }));
