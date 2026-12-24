@@ -177,28 +177,58 @@ export async function guardarConexion(proveedor: string, nombre: string, url_bas
   return idNuevo;
 }
 
-async function urlRemotaConToken(proyecto: string): Promise<string> {
+// Credenciales efímeras por proceso y origen. Nunca se guardan en las URL de Git.
+async function sincronizar(proyecto: string, accion: 'fetch' | 'push') {
+  if (!proyecto || /[\\/\x00-\x1f]/.test(proyecto) || ['.', '..'].includes(proyecto)) {
+    throw new Error('Nombre de proyecto inválido.');
+  }
   const git = gitDe(proyecto);
-  const remotos = await git.getRemotes(true);
-  const origen = remotos.find((r) => r.name === 'origin') ?? remotos[0];
-  if (!origen) throw new Error('El proyecto no tiene un remoto configurado. Agrega origin con la URL del repositorio.');
+  const origen = (await git.getRemotes(true)).find(r => r.name === 'origin');
+  if (!origen) throw new Error('Configura primero el remoto origin.');
   const url = origen.refs.fetch;
-  const filas = await db`SELECT proveedor, token_cifrado, id FROM conexiones_git ORDER BY creado_en DESC LIMIT 1`;
-  const fila = filas[0];
-  if (!fila?.token_cifrado) return url;
-  const token = descifrar(String(fila.token_cifrado), { tabla: 'conexiones_git', columna: 'token_cifrado', id: String(fila.id) });
-  if (/^https:\/\/github\.com/.test(url)) return url.replace('https://', `https://x-access-token:${token}@`);
-  if (/^https:\/\//.test(url)) return url.replace('https://', `https://oauth2:${token}@`);
-  return url;
+  const destino = new URL(url);
+  const giteaLocal = destino.origin === 'http://gitea:3000';
+  if ((!giteaLocal && destino.protocol !== 'https:') || destino.username || destino.password || destino.search || destino.hash) {
+    throw new Error('Configura una URL HTTPS sin credenciales en origin.');
+  }
+  const rama = (await git.raw(['symbolic-ref', '--short', 'HEAD'])).trim();
+  const ref = 'refs/remotes/origin/' + rama;
+  const github = destino.origin === 'https://github.com';
+  const proveedor = github ? 'github' : 'gitea';
+  const filas = await db`SELECT url_base, token_cifrado, id FROM conexiones_git
+    WHERE proveedor = ${proveedor} AND token_cifrado IS NOT NULL ORDER BY creado_en DESC`;
+  const fila = filas.find(f => github || (f.url_base && String(f.url_base).replace(/\/+$/, '') === destino.origin));
+  const env: Record<string, string> = {
+    GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: '2',
+    GIT_CONFIG_KEY_0: 'http.followRedirects', GIT_CONFIG_VALUE_0: 'false',
+    GIT_CONFIG_KEY_1: 'credential.helper', GIT_CONFIG_VALUE_1: '',
+  };
+  if (fila && !giteaLocal) {
+    const token = descifrar(String(fila.token_cifrado), { tabla: 'conexiones_git', columna: 'token_cifrado', id: String(fila.id) });
+    env.GIT_CONFIG_COUNT = '3';
+    env.GIT_CONFIG_KEY_2 = 'http.' + destino.origin + '/.extraHeader';
+    env.GIT_CONFIG_VALUE_2 = 'Authorization: Basic ' + Buffer.from((github ? 'x-access-token:' : 'oauth2:') + token).toString('base64');
+  }
+  git.env({ PATH: process.env.PATH, HOME: process.env.HOME, ...env });
+  try {
+    if (accion === 'push') {
+      await git.push(url, rama);
+    } else {
+      await git.raw(['fetch', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head',
+        url, '+refs/heads/' + rama + ':' + ref]);
+    }
+  } catch {
+    throw new Error('Git no pudo conectar con el remoto. Revisa origin, la rama y los permisos del token en Ajustes → Git.');
+  }
+  return { rama, commit: accion === 'fetch' ? (await git.revparse([ref])).trim() : '' };
+}
+
+export function descargar(proyecto: string) {
+  return sincronizar(proyecto, 'fetch');
 }
 
 export async function subir(proyecto: string, autor: Autor) {
-  const git = gitDe(proyecto);
-  const remotos = await git.getRemotes(true);
-  if (!remotos.length) throw new Error('Configura primero el remoto en Ajustes › Git.');
-  const conToken = await urlRemotaConToken(proyecto);
-  const rama = await git.revparse(['--abbrev-ref', 'HEAD']);
-  await git.push(conToken, rama);
+  const { rama } = await sincronizar(proyecto, 'push');
   await registrar(proyecto, autor, 'push', rama, 'subido al remoto', 'ok', {});
   return { ok: true };
 }

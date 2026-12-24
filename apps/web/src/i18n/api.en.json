@@ -1,4 +1,12 @@
 {
+  "No se pudo avanzar la rama. Revisa los cambios locales o el historial divergente antes de volver a traer.": "Fast-forward failed. Check for local changes or diverging histories before pulling again.",
+  "La rama cambió durante la descarga. Vuelve a intentarlo.": "The branch changed during download. Please try again.",
+  "Commit remoto inválido": "Invalid remote commit",
+  "El motor no pudo aplicar los cambios.": "The engine could not apply the changes.",
+  "Git no pudo conectar con el remoto. Revisa origin, la rama y los permisos del token en Ajustes → Git.": "Git could not reach the remote. Check origin, the branch and token permissions in Settings → Git.",
+  "Configura una URL HTTPS sin credenciales en origin.": "Set origin to an HTTPS URL without embedded credentials.",
+  "Configura primero el remoto origin.": "Set up the origin remote first.",
+  "Nombre de proyecto inválido.": "Invalid project name.",
   "7 días": "7 days",
   "APP_ENCRYPTION_KEY debe tener 32 caracteres alfanuméricos o ser 32 bytes en base64.": "APP_ENCRYPTION_KEY must be 32 alphanumeric characters or 32 bytes encoded in base64.",
   "APP_ENCRYPTION_KEY no está definida. La genera coordinador.py al preparar el .env.": "APP_ENCRYPTION_KEY is missing. Run coordinador.py to set up the .env file.",

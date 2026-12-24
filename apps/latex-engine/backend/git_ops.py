@@ -5,10 +5,11 @@ aplicación web con simple-git; lo que cambia archivos de trabajo (cambiar
 de rama, volver a un commit, traer cambios) pasa por aquí, acompañado de
 instantáneas de SafeStore antes y después.
 """
+import re
 import os
 import subprocess
 from pathlib import Path
-from safety import SafeStore, atomic_write
+from safety import ConflictError, SafeStore, atomic_write
 
 GITIGNORE = """# Generado por LaTeX Local: auxiliares de compilación y respaldos fuera del repositorio.
 .latex-local/
@@ -126,10 +127,19 @@ def restaurar_archivo(store: SafeStore, archivo: str, commit: str) -> dict:
     return store.write(archivo, contenido, None, f"restaurado desde {commit[:10]}")
 
 
-def traer_cambios(store: SafeStore) -> dict:
-    """git pull --ff-only con instantáneas; si hay cambios divergentes, se detiene sin tocar nada."""
+def traer_cambios(store: SafeStore, rama: str, commit: str) -> dict:
+    """Aplica solo el commit descargado por la web, sin credenciales en el motor."""
+    if not isinstance(commit, str) or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", commit):
+        raise ValueError("Commit remoto inválido")
     antes = store.snapshot("antes de traer cambios del remoto", True)
-    salida = _ejecutar(store.root, "pull", "--ff-only")
+    with store.locked():
+        try:
+            actual = _ejecutar(store.root, "symbolic-ref", "--short", "HEAD").strip()
+            if rama != actual or _ejecutar(store.root, "rev-parse", "--verify", "refs/remotes/origin/" + actual).strip() != commit:
+                raise ConflictError("La rama cambió durante la descarga. Vuelve a intentarlo.")
+            salida = _ejecutar(store.root, "merge", "--ff-only", "--no-autostash", commit)
+        except GitError as exc:
+            raise ConflictError("No se pudo avanzar la rama. Revisa los cambios locales o el historial divergente antes de volver a traer.") from exc
     despues = store.snapshot("después de traer cambios del remoto", True)
     return {"ok": True, "salida": salida.strip(), "instantanea_antes": antes["id"], "instantanea_despues": despues["id"]}
 

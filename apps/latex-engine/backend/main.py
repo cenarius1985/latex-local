@@ -237,9 +237,9 @@ async def git_restaurar(name: str, data: dict):
 
 
 @app.post('/api/projects/{name}/git/pull')
-async def git_pull(name: str):
+async def git_pull(name: str, data: dict):
     store = project_manager.store(name)
-    return await asyncio.to_thread(git_ops.traer_cambios, store)
+    return await asyncio.to_thread(git_ops.traer_cambios, store, data.get("rama"), data.get("commit"))
 
 
 @app.post('/api/projects/{name}/git/fusionar')

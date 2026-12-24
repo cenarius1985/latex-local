@@ -11,6 +11,7 @@ import {
   crearEtiqueta,
   crearRama,
   deshacerUltimo,
+  descargar,
   estado as estadoGit,
   guardarConexion,
   guardarHito,
@@ -113,13 +114,17 @@ async function postRoute(request: Request, contexto: Contexto) {
       case 'comparar':
         return NextResponse.json(await compararRama(proyecto, String(cuerpo.rama)));
       case 'pull': {
+        const destino = await descargar(proyecto);
         const respuesta = await engineFetch(`/api/projects/${encodeURIComponent(proyecto)}/git/pull`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: '{}',
+          body: JSON.stringify(destino),
         });
-        if (!respuesta.ok) throw new Error((await respuesta.json()).detail ?? 'El pull falló');
-        await registrar(proyecto, autor, 'pull', '', 'cambios traídos del remoto', 'ok', {});
+        if (!respuesta.ok) {
+          const error = await respuesta.json().catch(() => null);
+          return NextResponse.json({ detail: error?.detail ?? 'El motor no pudo aplicar los cambios.' }, { status: respuesta.status });
+        }
+        await registrar(proyecto, autor, 'pull', destino.rama, 'cambios traídos del remoto', 'ok', destino);
         return NextResponse.json({ ok: true });
       }
       case 'push':
