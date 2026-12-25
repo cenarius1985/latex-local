@@ -40,33 +40,39 @@ const VACIO: Formulario = {
    MRI-US. El PDF se sube después de guardar los datos y queda SOLO en el
    disco del equipo (data/papers), nunca en la nube. */
 export default function PaperFormulario({
-  paper,
+  paper, proyectos, filtro,
   alExito,
   alCancelar,
 }: {
   paper?: Paper;
+  proyectos: import('./tipos').ProyectoPaper[];
+  filtro: string;
   alExito: () => void;
   alCancelar: () => void;
 }) {
   const { tr } = useIdioma();
+  const [ids, setIds] = useState<string[]>(() => paper?.proyectos ??
+    proyectos.filter(p => p.id === filtro && !p.archivado).map(p => p.id));
   const [form, setForm] = useState<Formulario>(paper ? paperAFormulario(paper) : VACIO);
   const [ocupado, setOcupado] = useState(false);
   const poner = (campo: keyof Formulario) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [campo]: e.target.value }));
 
   async function guardar() {
-    const errores = validarPaperForm(form);
+    const soloVinculos = paper && JSON.stringify(form) === JSON.stringify(paperAFormulario(paper));
+    const errores = soloVinculos ? [] : validarPaperForm(form);
     if (errores.length) {
       avisoError(tr("Revisa el formulario"), errores.join('\n'));
       return;
     }
     setOcupado(true);
     try {
+      const cuerpo = JSON.stringify({ ...(soloVinculos ? {} : cuerpoDeFormulario(form)), proyectos: ids, proyectosAnteriores: paper?.proyectos ?? [] });
       let id = paper?.id;
       if (paper) {
-        await api('/api/papers/' + paper.id, { method: 'PATCH', body: JSON.stringify(cuerpoDeFormulario(form)) });
+        await api('/api/papers/' + paper.id, { method: 'PATCH', body: cuerpo });
       } else {
-        const creado = await api<{ id: string }>('/api/papers', { method: 'POST', body: JSON.stringify(cuerpoDeFormulario(form)) });
+        const creado = await api<{ id: string }>('/api/papers', { method: 'POST', body: cuerpo });
         id = creado.id;
       }
       if (form.archivo && id) {
@@ -95,6 +101,19 @@ export default function PaperFormulario({
         <button onClick={alCancelar} className="text-gray-400 hover:text-gray-600 dark:hover:text-white" title={tr("Volver a la lista")}>✕</button>
       </div>
       <div className="grid grid-cols-1 gap-4 p-6 md:grid-cols-2">
+        <fieldset className="md:col-span-2">
+          <legend className="font-semibold">{tr("Proyectos asociados")}</legend>
+          <p className="mb-2 text-sm">{tr("Puedes elegir varios. El artículo se archiva cuando todos sus proyectos están archivados.")}</p>
+          <div className="flex max-h-40 flex-wrap gap-3 overflow-auto">
+            {proyectos.filter(p => !p.archivado || paper?.proyectos.includes(p.id)).map(p =>
+              <label key={p.id} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+                <input type="checkbox" checked={ids.includes(p.id)} onChange={() =>
+                  setIds(prev => prev.includes(p.id) ? prev.filter(id => id !== p.id) : [...prev, p.id])} />
+                {p.nombre} {p.archivado && tr(" (archivado)")}
+              </label>)}
+          </div>
+          {!ids.length && <span className="text-sm">{tr("Sin asignar")}</span>}
+        </fieldset>
         {campo(tr("Número"), 'numero', { type: 'number', min: '1' })}
         {campo(tr("Nombre (referencia corta)"), 'nombre')}
         {campo(tr("Año"), 'anio', { type: 'number' })}

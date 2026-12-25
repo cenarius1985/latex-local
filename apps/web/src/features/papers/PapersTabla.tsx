@@ -30,8 +30,15 @@ function claseEstado(estado: string): string {
 /* Tabla del catálogo: búsqueda de texto, filtros, orden por columna y
    paginación en el navegador (la lista completa llega de una vez, como en
    MRI-US). Las acciones replican las de la página original: 👁️ ✏️ 🗑️ 🔗 📄. */
-export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => void; onEditar: (p: Paper) => void }) {
+export default function PapersTabla({ onVer, onEditar, filtro, cambiarFiltro, proyectos, alCargar }: {
+  filtro: string;
+  cambiarFiltro: (id: string) => void;
+  proyectos: import('./tipos').ProyectoPaper[];
+  alCargar: (items: import('./tipos').ProyectoPaper[]) => void;
+  onVer: (p: Paper) => void; onEditar: (p: Paper) => void }) {
   const { tr } = useIdioma();
+  const [compartido, setCompartido] = useState(false);
+  const [limpiando, setLimpiando] = useState(false);
   const [papers, setPapers] = useState<Paper[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +51,10 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
     try {
       setCargando(true);
       setError(null);
-      const respuesta = await api<{ papers: unknown[] }>('/api/papers');
+      const respuesta = await api<{ papers: unknown[]; proyectos: typeof proyectos; compartido: boolean }>(
+        '/api/papers?proyecto=' + encodeURIComponent(filtro));
+      alCargar(respuesta.proyectos);
+      setCompartido(respuesta.compartido);
       setPapers(respuesta.papers.map(paperDeFila));
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : tr("No se pudieron cargar los papers"));
@@ -76,15 +86,26 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
   const pagina = Math.min(orden.pagina, totalPaginas);
   const deLaPagina = visibles.slice((pagina - 1) * orden.limite, pagina * orden.limite);
 
-  async function eliminar(p: Paper) {
-    const seguir = await confirmarAccion(tr("¿Eliminar «{0}» ({1})?", p.nombre, p.anio), tr("El paper y su PDF local se quitan del catálogo. No se puede deshacer."), tr("Eliminar"), true);
-    if (!seguir) return;
+  const limpiables = deLaPagina.filter(p => p.archivado && p.proyectos.length === 1 && (!compartido || p.archivoNombre));
+  const accion = compartido ? tr("Liberar PDF local") : tr("Eliminar");
+  async function eliminar(lista: Paper[]) {
+    const aviso = compartido ? tr("Solo se eliminarán los PDF locales. Las fichas de MRI-US se conservan.")
+      : tr("Se eliminarán las fichas y sus PDF. Esta acción es irreversible.");
+    if (!await confirmarAccion(accion + ' (' + lista.length + ')', aviso + ' ' + lista.map(p => p.nombre).join(', '), accion, true)) return;
+    setLimpiando(true);
+    let total = 0;
     try {
-      await api('/api/papers/' + p.id, { method: 'DELETE', body: '{}' });
-      avisoExito(tr("Paper eliminado"), tr("«{0}…» salió del catálogo.", p.titulo.slice(0, 60)));
-      await cargar();
+      for (const p of lista) {
+        const sufijo = p.archivado ? '?limpiar=' + p.proyectos[0] : '';
+        await api('/api/papers/' + p.id + sufijo, { method: 'DELETE', body: '{}' });
+        total++;
+      }
+      avisoExito(tr("Limpieza completada"), String(total));
     } catch (error_) {
-      avisoError(tr("No se pudo eliminar"), error_ instanceof Error ? error_.message : tr("Error inesperado"));
+      avisoError(tr("Limpieza interrumpida") + ' (' + total + '/' + lista.length + ')', error_ instanceof Error ? error_.message : tr("Error inesperado"));
+    } finally {
+      await cargar();
+      setLimpiando(false);
     }
   }
 
@@ -99,6 +120,17 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
       {/* Búsqueda y filtros */}
       <div className={`${TARJETA} p-4`}>
         <div className="mb-2 flex flex-wrap items-center gap-3">
+          <select className={ENTRADA + ' max-w-full sm:max-w-xs'} aria-label={tr("Filtrar por proyecto")}
+            value={filtro} disabled={limpiando} onChange={e => cambiarFiltro(e.target.value)}>
+            <option value="activos">{tr("Artículos activos")}</option>
+            <option value="libres">{tr("Sin asignar")}</option>
+            <option value="archivados">{tr("Artículos archivados")}</option>
+            {[false, true].map(archivado => (
+              <optgroup key={String(archivado)} label={archivado ? tr("Proyectos archivados") : tr("Proyectos activos")}>
+                {proyectos.filter(p => p.archivado === archivado).map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+              </optgroup>
+            ))}
+          </select>
           <input
             type="text"
             placeholder={tr("Buscar por título, nombre, autores, revista o año…")}
@@ -167,6 +199,9 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
             <option key={n} value={n}>{n} {tr("por página")}</option>
           ))}
         </select>
+        {limpiables.length > 0 && <button className={SECUNDARIO} disabled={limpiando} onClick={() => eliminar(limpiables)}>
+          {compartido ? tr("Liberar PDF exclusivos de esta página") : tr("Limpiar archivados exclusivos de esta página")} ({limpiables.length})
+        </button>}
       </p>
 
       <div className={`${TARJETA} overflow-hidden`}>
@@ -206,7 +241,12 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
                     <td className="px-3 py-3 text-sm font-medium text-navy-700 dark:text-white">{p.numero}</td>
                     <td className="max-w-[120px] truncate px-3 py-3 text-sm text-navy-700 dark:text-white" title={p.nombre}>{p.nombre}</td>
                     <td className="hidden px-3 py-3 text-sm text-navy-700 dark:text-white lg:table-cell">{p.anio}</td>
-                    <td className="break-words px-3 py-3 text-sm text-navy-700 dark:text-white" title={p.titulo}>{p.titulo}</td>
+                    <td className="break-words px-3 py-3 text-sm text-navy-700 dark:text-white" title={p.titulo}>{p.titulo}
+                      <div className="mt-1 text-xs text-brand-600 dark:text-brand-300">
+                        {p.archivado && tr("Archivado · ")}
+                        {proyectos.filter(x => p.proyectos.includes(x.id)).map(x => x.nombre).join(' · ') || tr("Sin asignar")}
+                      </div>
+                    </td>
                     <td className="hidden max-w-[180px] truncate px-3 py-3 text-sm text-gray-600 dark:text-white/70 xl:table-cell" title={p.autores.join(', ')}>{autoresCortos(p)}</td>
                     <td className="hidden px-3 py-3 lg:table-cell">
                       <span className="inline-flex rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-medium text-brand-600 dark:!bg-brand-500/20 dark:text-brand-300">{p.categoria}</span>
@@ -218,7 +258,8 @@ export default function PapersTabla({ onVer, onEditar }: { onVer: (p: Paper) => 
                       <div className="flex items-center gap-1">
                         <button onClick={() => onVer(p)} title={tr("Ver detalles")} className="p-1 text-brand-500 hover:text-brand-600">👁️</button>
                         <button onClick={() => onEditar(p)} title={tr("Editar")} className="p-1 hover:opacity-70">✏️</button>
-                        <button onClick={() => eliminar(p)} title={tr("Eliminar")} className="p-1 hover:opacity-70">🗑️</button>
+                        {(!p.proyectos.length || limpiables.includes(p)) && (!compartido || p.archivoNombre) &&
+                          <button disabled={limpiando} onClick={() => eliminar([p])} title={accion} className="p-1 hover:opacity-70">🗑️</button>}
                         {p.urlArticulo ? (
                           <a href={p.urlArticulo} target="_blank" rel="noopener noreferrer" title={tr("Ver artículo online")} className="hidden p-1 hover:opacity-70 md:inline-block">🔗</a>
                         ) : null}

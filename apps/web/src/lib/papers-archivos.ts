@@ -27,7 +27,7 @@ export async function guardarPaperPdf(id: string, bytes: Buffer): Promise<void> 
 export async function borrarPaperPdf(id: string): Promise<void> {
   try {
     await unlink(rutaDePaper(id));
-  } catch {
-    /* no había archivo: nada que borrar */
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 }

@@ -252,5 +252,8 @@
   "sale de la carpeta elegida": "outside the selected folder",
   "sin nombre": "untitled",
   "{} devolvió una respuesta vacía.": "{} returned an empty response.",
-  "{} no respondió a tiempo.": "{} timed out."
+  "{} no respondió a tiempo.": "{} timed out.",
+  "Selección de proyectos inválida.": "Invalid project selection.",
+  "Las asignaciones cambiaron. Recarga la biblioteca.": "Assignments changed. Reload the library.",
+  "Revisa los proyectos asociados antes de eliminar.": "Check the linked projects before deleting."
 }

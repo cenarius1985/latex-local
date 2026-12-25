@@ -3,7 +3,7 @@ import { useIdioma } from '@/i18n/Idioma';
 
 import { useState } from 'react';
 import { MdAdd } from 'react-icons/md';
-import type { Paper } from './tipos';
+import type { Paper, ProyectoPaper } from './tipos';
 import PapersTabla from './PapersTabla';
 import PaperFormulario from './PaperFormulario';
 import PaperDetalles from './PaperDetalles';
@@ -18,6 +18,8 @@ export default function Papers() {
   const { tr } = useIdioma();
   const [vista, setVista] = useState<Vista>('lista');
   const [seleccionado, setSeleccionado] = useState<Paper | null>(null);
+  const [filtro, setFiltro] = useState('activos');
+  const [proyectos, setProyectos] = useState<ProyectoPaper[]>([]);
   const [recargar, setRecargar] = useState(0);
 
   const volver = () => {
@@ -43,10 +45,10 @@ export default function Papers() {
         ) : null}
       </div>
 
-      {vista === 'lista' ? <PapersTabla key={recargar} onVer={(p) => { setSeleccionado(p); setVista('detalles'); }} onEditar={(p) => { setSeleccionado(p); setVista('editar'); }} /> : null}
+      {vista === 'lista' ? <PapersTabla key={recargar + filtro} filtro={filtro} cambiarFiltro={setFiltro} proyectos={proyectos} alCargar={setProyectos} onVer={(p) => { setSeleccionado(p); setVista('detalles'); }} onEditar={(p) => { setSeleccionado(p); setVista('editar'); }} /> : null}
 
       {vista === 'crear' || vista === 'editar' ? (
-        <PaperFormulario paper={vista === 'editar' ? seleccionado ?? undefined : undefined} alExito={volver} alCancelar={volver} />
+        <PaperFormulario proyectos={proyectos} filtro={filtro} paper={vista === 'editar' ? seleccionado ?? undefined : undefined} alExito={volver} alCancelar={volver} />
       ) : null}
 
       {vista === 'detalles' && seleccionado ? (

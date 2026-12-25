@@ -1207,5 +1207,20 @@
   "＋ Crear una categoría": "＋ Create a category",
   "📄 Abrir PDF local (": "📄 Open local PDF (",
   "🔍 Buscar": "🔍 Search",
-  "🔗 Ver artículo online": "↗ View article online"
+  "🔗 Ver artículo online": "↗ View article online",
+  "Liberar PDF local": "Remove local PDF",
+  "Solo se eliminarán los PDF locales. Las fichas de MRI-US se conservan.": "Only local PDFs will be deleted. MRI-US records are preserved.",
+  "Se eliminarán las fichas y sus PDF. Esta acción es irreversible.": "Records and PDFs will be deleted permanently.",
+  "Limpieza completada": "Cleanup complete",
+  "Limpieza interrumpida": "Cleanup interrupted",
+  "Filtrar por proyecto": "Filter by project",
+  "Artículos activos": "Active papers",
+  "Artículos archivados": "Archived papers",
+  "Proyectos activos": "Active projects",
+  "Archivado · ": "Archived · ",
+  "Liberar PDF exclusivos de esta página": "Remove exclusive PDFs on this page",
+  "Limpiar archivados exclusivos de esta página": "Delete exclusive archived papers on this page",
+  "Proyectos asociados": "Linked projects",
+  "Puedes elegir varios. El artículo se archiva cuando todos sus proyectos están archivados.": "Select one or more. The paper is archived when all linked projects are archived.",
+  " (archivado)": " (archived)"
 }

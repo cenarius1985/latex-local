@@ -1,7 +1,12 @@
 /* Tipos y validación del catálogo de papers (migrado de MRI-US; misma forma de
    datos, PDF solo local). Módulo puro: lo usan el navegador y las rutas /api. */
 
+export type ProyectoPaper = { id: string; nombre: string; archivado: boolean };
+
 export interface Paper {
+  proyectos: string[];
+  archivado: boolean;
+
   id: string;
   numero: number;
   nombre: string;
@@ -160,6 +165,8 @@ export function paperDeFila(f: any): Paper {
     resumen: f.resumen ?? '',
     palabrasClave: (f.palabras_clave as string[]) ?? [],
     urlArticulo: f.url_articulo ?? '',
+    proyectos: Array.isArray(f.proyectos) ? f.proyectos : [],
+    archivado: Boolean(f.archivado),
     archivoNombre: f.archivo_nombre ?? '',
     revista: f.revista ?? '',
     volumen: f.volumen ?? '',

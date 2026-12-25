@@ -1,3 +1,4 @@
+import { asignar, ConflictoPaper, catalogo } from '@/lib/papers-proyectos';
 import { conIdioma } from '@/i18n/respuestas';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
@@ -12,11 +13,11 @@ function limpiar(valor: unknown, maximo = 500): string | null {
   return texto ? texto.slice(0, maximo) : null;
 }
 
-async function getRoute(_request: Request) {
+async function getRoute(request: Request) {
   try {
     await exigirSesion();
-    const filas = await db`SELECT * FROM papers ORDER BY numero`;
-    return NextResponse.json({ papers: filas });
+    const filtro = new URL(request.url).searchParams.get('proyecto') ?? 'activos';
+    return NextResponse.json(await catalogo(filtro));
   } catch (error) {
     return NextResponse.json({ detail: error instanceof Error ? error.message : 'Error inesperado' }, { status: 500 });
   }
@@ -44,16 +45,21 @@ async function postRoute(request: Request) {
     if (!limpiar(d.nombre) || !limpiar(d.titulo) || !autores.length || !limpiar(d.categoria) || !limpiar(d.estado)) {
       return NextResponse.json({ detail: 'Faltan campos requeridos (nombre, título, autores, categoría, estado)' }, { status: 400 });
     }
-    const [fila] = await db`
-      INSERT INTO papers (numero, nombre, anio, titulo, autores, resumen, palabras_clave,
-        url_articulo, revista, volumen, paginas, doi, fecha_publicacion, categoria, estado)
-      VALUES (${numero}, ${limpiar(d.nombre)}, ${anio}, ${limpiar(d.titulo, 2000)}, ${autores},
-        ${limpiar(d.resumen, 20000)}, ${palabras}, ${limpiar(d.url_articulo)}, ${limpiar(d.revista)},
-        ${limpiar(d.volumen)}, ${limpiar(d.paginas)}, ${limpiar(d.doi)}, ${limpiar(d.fecha_publicacion)},
-        ${limpiar(d.categoria)}, ${limpiar(d.estado)})
-      RETURNING *`;
+    const fila = await db.begin(async tx => {
+      const [registro] = await tx`
+        INSERT INTO papers (numero, nombre, anio, titulo, autores, resumen, palabras_clave,
+          url_articulo, revista, volumen, paginas, doi, fecha_publicacion, categoria, estado)
+        VALUES (${numero}, ${limpiar(d.nombre)}, ${anio}, ${limpiar(d.titulo, 2000)}, ${autores},
+          ${limpiar(d.resumen, 20000)}, ${palabras}, ${limpiar(d.url_articulo)}, ${limpiar(d.revista)},
+          ${limpiar(d.volumen)}, ${limpiar(d.paginas)}, ${limpiar(d.doi)}, ${limpiar(d.fecha_publicacion)},
+          ${limpiar(d.categoria)}, ${limpiar(d.estado)})
+        RETURNING *`;
+      if (registro) await asignar(tx, registro.id, d.proyectos, []);
+      return registro;
+    });
     return NextResponse.json(fila);
   } catch (error) {
+    if (error instanceof ConflictoPaper) return NextResponse.json({ detail: error.message }, { status: 409 });
     const mensaje = error instanceof Error ? error.message : '';
     if (mensaje.includes('papers_numero_key') || mensaje.includes('duplicate key')) {
       return NextResponse.json({ detail: 'Ese número ya existe en el catálogo' }, { status: 409 });
