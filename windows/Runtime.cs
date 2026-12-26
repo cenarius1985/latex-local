@@ -268,17 +268,19 @@ static class Runtime
         if (setup) Prepare(root, dir);
         if (!Own(root)) throw new Exception(Language.Pick("No se encuentra la instalación original. Comprueba el disco.", "Original installation not found. Check the disk."));
         string script = "/mnt/" + Char.ToLowerInvariant(dir[0]) + dir.Substring(2).Replace('\\','/') + "/bootstrap.sh";
-        string bash = Target + "--cd \"" + root + "\" --exec /bin/bash \"" + script + "\" ";
+        string storageId;
+        string documents = Storage.Current(root, out storageId);
+        string bash = Target + "--cd \"" + documents + "\" --exec /bin/bash \"" + script + "\" ";
         if (setup)
         {
             Step(Language.Pick("Configurando el arranque de Linux…", "Configuring Linux startup…"));
-            Require(bash + "configure");
+            Require(bash + "configure es " + storageId);
             Stop(root);
         }
         Step(Language.Pick("Arrancando WSL2…", "Starting WSL2…"));
         // systemd por sí solo no mantiene viva una instancia WSL.
         Process.Start(Command(Target + "--exec /usr/bin/flock -n /run/latex-keep.lock /usr/bin/sleep infinity")).Dispose();
-        Require(bash + (setup ? "install " + (language == "en" ? "en" : "es") : "open"));
+        Require(bash + (setup ? "install " : "open ") + (language == "en" ? "en" : "es") + " " + storageId);
         if (setup) File.Delete(Path.Combine(dir,"kiri.deb"));
         Step(Language.Pick("Comprobando el acceso desde Windows…", "Checking access from Windows…"));
         for (int attempt = 0; attempt < 45; attempt++)

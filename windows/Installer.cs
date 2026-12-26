@@ -24,6 +24,7 @@ class Installer : Form
 
     static void Register()
     {
+        Storage.Register(Exe);
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         if (File.Exists(Link) && !String.Equals(shell.CreateShortcut(Link).TargetPath, Exe, StringComparison.OrdinalIgnoreCase))
             throw new IOException(Language.Pick("Ya existe otro acceso directo llamado LaTeX Local en el escritorio. Renómbralo para continuar.", "A different LaTeX Local shortcut already exists. Rename it to continue."));
@@ -51,9 +52,12 @@ class Installer : Form
         string warning = Language.Pick(
             "Se eliminarán LaTeX Local, su distribución WSL privada, Kiri, la base de datos, las cuentas y los volúmenes. Esta acción es irreversible.\n\nSe conservarán tus documentos, PDF y respaldos en:\n",
             "LaTeX Local, its private WSL distribution, Kiri, database, accounts and volumes will be permanently removed.\n\nDocuments, PDFs and backups will remain in:\n");
-        if (MessageBox.Show(warning + root + Language.Pick("\n\n¿Desinstalar?", "\n\nUninstall?"),
+        string storageId;
+        string documents = Storage.Current(root, out storageId);
+        if (MessageBox.Show(warning + documents + Language.Pick("\n\n¿Desinstalar?", "\n\nUninstall?"),
             Product, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         Runtime.UninstallPrivateDisk(root);
+        Storage.Unregister(Exe);
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         if (File.Exists(Link) && String.Equals(shell.CreateShortcut(Link).TargetPath, Exe, StringComparison.OrdinalIgnoreCase))
             File.Delete(Link);
@@ -204,7 +208,7 @@ class Installer : Form
 
     async void Begin()
     {
-        bool setup = mode != "/open";
+        bool setup = mode != "/open" && mode != "/storage";
         busy = bar.Visible = true;
         bar.Style = ProgressBarStyle.Marquee;
         wizardLanguage.Enabled = appLanguage.Enabled = install.Enabled = browse.Enabled = consent.Enabled = folder.Enabled = false;
@@ -213,6 +217,27 @@ class Installer : Form
             string root = Runtime.VerifyPath(folder.Text);
             if (root.Equals(Home, StringComparison.OrdinalIgnoreCase) || root.StartsWith(Home + "\\", StringComparison.OrdinalIgnoreCase))
                 throw new Exception(Language.Pick("La carpeta de datos debe estar fuera del programa.", "The data folder must be outside the program folder."));
+            if (mode == "/storage")
+            {
+                string id;
+                string source = Storage.Current(root, out id);
+                using (var pick = new FolderBrowserDialog {
+                    Description = Language.Pick("Selecciona una carpeta vacía. Ubicación actual: ", "Choose an empty folder. Current location: ") + source })
+                {
+                    if (pick.ShowDialog(this) != DialogResult.OK) return;
+                    string target = Storage.Validate(pick.SelectedPath, source, root, Home);
+                    string question = Language.Pick(
+                        "Guarda y cierra los documentos en todos los equipos. Se detendrán los servicios y se copiarán projects y data. Conserva el disco original para WSL y la base de datos.\n\nCopia de respaldo: ",
+                        "Save and close documents on every device. Services will stop and projects and data will be copied. Keep the original disk for WSL and the database.\n\nBackup: ")
+                        + source + Language.Pick("\nNueva ubicación: ", "\nNew location: ") + target;
+                    if (MessageBox.Show(this, question, Product, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                    await Task.Run(() => Storage.Change(root, Home, target, Saved("AppLanguage")));
+                    MessageBox.Show(Language.Pick("Copia verificada. Carpeta activa: ", "Verified copy. Active folder: ") + target, Product);
+                    Process.Start("http://localhost:18765/proyectos");
+                    return;
+                }
+            }
             if (mode == "/open" && Runtime.CanUpdate(root) && await OfferUpdate())
             {
                 busy = false;
@@ -267,8 +292,11 @@ class Installer : Form
             }
             Environment.ExitCode = 1;
         }
-        busy = false;
-        Close();
+        finally
+        {
+            if (mode == "/storage") { busy = false; Close(); }
+        }
+        if (mode != "/storage") { busy = false; Close(); }
     }
 
     [STAThread]
@@ -319,7 +347,7 @@ class Installer : Form
                     key.DeleteValue("Resume");
                 }
             }
-            else if (mode != "" && mode != "/open" && mode != "/uninstall" && mode != "/apply") return 3;
+            else if (mode != "" && mode != "/open" && mode != "/uninstall" && mode != "/storage" && mode != "/apply") return 3;
             Language.English = Saved("WizardLanguage") == "en";
             if (mode == "/uninstall")
             {

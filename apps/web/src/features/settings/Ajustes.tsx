@@ -42,7 +42,7 @@ interface EstadoNube {
 
 /* Ajustes de la instalación. La sección de cuenta funciona desde la Etapa 1;
    Git, IA, Nube y Equipo se habilitan con sus etapas (2, 5, 6 y 7). */
-export default function Ajustes() {
+export default function Ajustes({ windows = false }: { windows?: boolean }) {
   const { tr, locale } = useIdioma();
   const [sesion, setSesion] = useState<SesionInfo['sesion']>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -197,6 +197,16 @@ export default function Ajustes() {
       {aviso ? <p className="mb-4 rounded-lg bg-red-100 px-4 py-3 text-sm text-red-700">{aviso}</p> : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {windows && seccion(locale === 'en' ? 'Project folder' : 'Carpeta de proyectos', 1, <>
+          <p className="mb-4 text-sm">
+            {locale === 'en'
+              ? 'Save your work first. On the Windows host, choose an empty folder. The app pauses while projects, PDFs and backups are copied and verified. Keep the original drive connected for WSL and the database.'
+              : 'Guarda tu trabajo. En el equipo Windows, elige una carpeta vacía. La aplicación se pausará para copiar y verificar proyectos, PDF y respaldos. Mantén conectado el disco original para WSL y la base de datos.'}
+          </p>
+          <a className="inline-block rounded-xl bg-brand-500 px-4 py-2 text-white" href="latex-local-storage://change">
+            {locale === 'en' ? 'Change project folder' : 'Cambiar carpeta de proyectos'}
+          </a>
+        </>)}
         {seccion(
           tr("Cuenta"),
           1,

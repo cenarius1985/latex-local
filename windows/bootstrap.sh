@@ -4,7 +4,12 @@ set -euo pipefail
 base=$PWD
 here=$(dirname "$(realpath "$0")")
 phase=$1
-test -f "$base/.latex-local-wsl" && test -d "$base/projects" && test -d "$base/data" || exit 2
+test -d "$base/projects" && test -d "$base/data" || exit 2
+if [[ -n ${3:-} ]]; then
+    [[ $3 =~ ^[0-9a-f]{32}$ && -f "$base/data/.latex-store-$3" ]] || exit 2
+else
+    test -f "$base/.latex-local-wsl" || exit 2
+fi
 if [[ $phase == configure ]]; then
     cat >/etc/wsl.conf <<'CONF'
 [boot]
@@ -43,9 +48,6 @@ if [[ $phase == install ]]; then
     mkdir -p "$app"
     python3 -m zipfile -e "$here/payload.zip" "$app"
     cd "$app"
-    for dir in projects data; do
-        if [[ ! -e $dir && ! -L $dir ]]; then ln -s "$base/$dir" "$dir"; fi
-    done
     python3 configure.py
     case "$2" in
         es|en) printf '%s\n' "$2" > /etc/latex-local-language ;;
@@ -60,9 +62,17 @@ if [[ -f /etc/latex-local-language ]]; then
     export LATEX_LANGUAGE
 fi
 for dir in projects data; do
+    # Cambiar únicamente los enlaces privados, nunca directorios con datos.
+    if [[ ! "$dir" -ef "$base/$dir" ]]; then
+        [[ -L $dir || ! -e $dir ]] || exit 6
+        ln -sT "$base/$dir" "$dir.tmp.$$"
+        mv -Tf "$dir.tmp.$$" "$dir"
+    fi
     test "$dir" -ef "$base/$dir"
     setpriv --reuid=1000 --regid=1000 --clear-groups test -w "$dir"
 done
+# Compose debe detectar cambios del origen aunque el nombre del enlace sea igual.
+export LATEX_PROJECTS_DIR="$base/projects" LATEX_DATA_DIR="$base/data" LATEX_WINDOWS_SETUP=1
 if [[ $phase == install ]]; then
     python3 -u coordinador.py 1 --si
     # Solo el daemon privado. Los volúmenes y las imágenes activas se conservan.
