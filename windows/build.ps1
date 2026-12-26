@@ -29,5 +29,10 @@ try {
     if ($LASTEXITCODE) { throw 'Compilation failed' }
     $check = Start-Process -FilePath $exe -ArgumentList '/self-test' -Wait -PassThru -WindowStyle Hidden
     if ($check.ExitCode) { throw "Self-test failed ($($check.ExitCode))" }
-    Get-FileHash $exe
+    & "$PSScriptRoot\test_storage.ps1" -Installer $exe
+    $digest = Get-FileHash $exe
+    if (!$I18n) {
+        [IO.File]::WriteAllText("$out\SHA256SUMS.txt", $digest.Hash.ToLowerInvariant() + "  LaTeX-Local-Setup.exe" + [Environment]::NewLine)
+    }
+    $digest
 } finally { Pop-Location }

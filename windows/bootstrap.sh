@@ -6,7 +6,7 @@ here=$(dirname "$(realpath "$0")")
 phase=$1
 test -d "$base/projects" && test -d "$base/data" || exit 2
 if [[ -n ${3:-} ]]; then
-    [[ $3 =~ ^[0-9a-f]{32}$ && -f "$base/data/.latex-store-$3" ]] || exit 2
+    [[ $3 =~ ^[0-9a-f]{32}$ && -f "$base/data/.latex-store-$3" && -f "$base/projects/.latex-store-$3" ]] || exit 2
 else
     test -f "$base/.latex-local-wsl" || exit 2
 fi
@@ -82,4 +82,14 @@ else
     echo '@@ services'
     docker compose up -d --no-build --pull never
     python3 -c 'import coordinador as c; raise SystemExit(not c.esperar_web())'
+fi
+
+# Leer los identificadores desde los contenedores, no solo desde WSL.
+if [[ -n ${3:-} ]]; then
+    for service in web worker latex-engine; do
+        docker compose exec -T "$service" test -f "/data/projects/.latex-store-$3"
+    done
+    for service in web worker; do
+        docker compose exec -T "$service" test -f "/data/.latex-store-$3"
+    done
 fi

@@ -16,13 +16,13 @@ try {
         [IO.File]::WriteAllText($file,$item)
     }
     $copy = $storage.GetMethod('CopyVerified')
-    $copy.Invoke($null,@($from,$to))
+    $copy.Invoke($null,[string[]]@($from,$to))
     foreach ($item in $items) {
         if ((Get-FileHash -LiteralPath (Join-Path $from $item)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $to $item)).Hash) { throw $item }
     }
     $nested = [IO.Directory]::CreateDirectory((Join-Path $from 'nested')).FullName
     foreach ($bad in @($nested,$to)) {
-        try { $copy.Invoke($null,@($from,$bad)); throw 'Aceptó una carpeta inválida' }
+        try { $copy.Invoke($null,[string[]]@($from,$bad)); throw 'Aceptó una carpeta inválida' }
         catch [System.Management.Automation.MethodInvocationException] {
             if ($_.Exception.GetBaseException() -isnot [IO.IOException]) { throw }
         }

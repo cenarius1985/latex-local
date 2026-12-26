@@ -41,7 +41,11 @@ static class Storage
         if (!Guid.TryParseExact(id, "N", out parsed) || !File.Exists(Path.Combine(path, "data", Marker + id)))
             throw new IOException(Language.Pick("No se encuentra la carpeta activa. Comprueba el disco: ", "Active folder missing. Check the drive: ") + path);
         CheckPath(path);
-        foreach (string tree in Trees) CheckPath(Path.Combine(path,tree));
+        foreach (string tree in Trees)
+        {
+            CheckPath(Path.Combine(path,tree));
+            if (!File.Exists(Path.Combine(path,tree,Marker + id))) throw new IOException(Path.Combine(path,tree));
+        }
         return path;
     }
 
@@ -138,7 +142,8 @@ static class Storage
             Runtime.Report(Language.Pick("Copiando y verificando archivos…", "Copying and verifying files…"));
             CopyVerified(source, target);
             string id = Guid.NewGuid().ToString("N");
-            using (File.Create(Path.Combine(target,"data",Marker + id))) {}
+            foreach (string tree in Trees)
+                using (new FileStream(Path.Combine(target,tree,Marker + id), FileMode.CreateNew, FileAccess.Write)) {}
             Save(target,id);
             Runtime.Start(root, home, false, language);
         }
