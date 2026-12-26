@@ -19,7 +19,7 @@ LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un
 ![Windows, macOS y Linux](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-Docker-2496ED?labelColor=1B254B)
 [![Idea original: efloresaraya/latex-local](https://img.shields.io/badge/idea%20original-efloresaraya%2Flatex--local-8171FC?labelColor=1B254B)](https://github.com/efloresaraya/latex-local)
 
-**[Descargar para Windows 11 x64 · Beta 4 (.exe) · Español / English](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.4/LaTeX-Local-Setup.exe)** · [Instalación manual con Docker](#docker)
+**[Descargar para Windows 11 x64 · Beta 5 (.exe) · Español / English](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.5/LaTeX-Local-Setup.exe)** · [Instalación manual con Docker](#docker)
 
 <sub>Docker Compose · Next.js · FastAPI · TeX Live · PostgreSQL</sub>
 
@@ -56,11 +56,11 @@ LaTeX Local reúne el código y el PDF en una misma pantalla. Puedes importar un
 
 ## <a name="instalacion"></a>🚀 Instalación
 
-### Windows 11 x64 con Kiri · Beta 4 · Español / English
+### Windows 11 x64 con Kiri · Beta 5 · Español / English
 
-**[Descargar LaTeX-Local-Setup.exe](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.4/LaTeX-Local-Setup.exe)** · [Notas y SHA-256](https://github.com/cenarius1985/latex-local/releases/tag/windows-v2.0.0-beta.4) · [Guía de Windows](https://github.com/cenarius1985/latex-local/blob/windows-v2.0.0-beta.4/windows/README.md)
+**[Descargar LaTeX-Local-Setup.exe](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.5/LaTeX-Local-Setup.exe)** · [Notas y SHA-256](https://github.com/cenarius1985/latex-local/releases/tag/windows-v2.0.0-beta.5) · [Guía de Windows](https://github.com/cenarius1985/latex-local/blob/windows-v2.0.0-beta.5/windows/README.md)
 
-**English is available in Windows Beta 4.** [Download the installer](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.4/LaTeX-Local-Setup.exe), select **English** for the setup wizard and the app, then click **Install**. Change the interface language anytime in **Settings → Interface language** or use the **ES / EN** selector. No restart is required.
+**English is available in Windows Beta 5.** [Download the installer](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.5/LaTeX-Local-Setup.exe), select **English** for the setup wizard and the app, then click **Install**. Change the interface language anytime in **Settings → Interface language** or use the **ES / EN** selector. No restart is required.
 
 El instalador prepara WSL2, Ubuntu, Kiri y los servicios del editor. Necesitas Internet, virtualización habilitada y una carpeta NTFS local. Windows puede pedir permisos y un reinicio.
 
@@ -68,12 +68,16 @@ El instalador prepara WSL2, Ubuntu, Kiri y los servicios del editor. Necesitas I
 2. Abre **LaTeX Local** desde el escritorio. En una instalación nueva, entra en [Proyectos](http://localhost:18765/proyectos) con `admin@latex.cl` y cambia la clave inicial `latexlocal`.
 3. Para cambiar entre español e inglés, usa **Ajustes → Idioma de la interfaz** o **ES / EN**. Las pestañas de ese navegador se actualizan sin recargar el editor. Los documentos mantienen su idioma.
 
-**Novedad de la Beta 4.** El botón **Traer (pull)** usa el token configurado en Ajustes → Git para descargar la rama activa de GitHub privado. Si hay cambios incompatibles o ramas divergentes, conserva el trabajo local y avisa.
+**Novedad de la Beta 5.** Desde la cuenta dueña, abre **Ajustes → Carpeta de proyectos → Cambiar carpeta de proyectos** en el equipo Windows. Guarda el trabajo de todos los usuarios y elige una carpeta NTFS local vacía. El asistente pausa los servicios, copia `projects` y `data`, verifica los archivos con SHA-256 y conserva los originales. Mantén el disco original conectado porque allí siguen WSL y PostgreSQL.
 
-**Actualizaciones.** Si ya tienes la Beta 1, descarga la Beta 4 y selecciona la carpeta original **sin desinstalar**. Desde la Beta 2, el acceso directo busca versiones nuevas en GitHub y ofrece **Actualizar** o **Más tarde**.
+**Beta 5 in English.** Open **Settings → Project folder → Change project folder** on the Windows host. Choose an empty local NTFS folder. The original files stay in place as a backup. Keep the original drive connected for WSL and PostgreSQL.
+
+**Git privado.** El botón **Traer (pull)** usa el token configurado en Ajustes → Git para descargar la rama activa de GitHub privado. Si hay cambios incompatibles o ramas divergentes, conserva el trabajo local y avisa.
+
+**Actualizaciones.** Si ya tienes la Beta 1, descarga la Beta 5 y selecciona la carpeta original **sin desinstalar**. Desde la Beta 2, el acceso directo busca versiones nuevas en GitHub y ofrece **Actualizar** o **Más tarde**.
 
 > [!WARNING]
-> **Desinstalar la Beta 4 elimina la base local**, incluidas las cuentas y los volúmenes de la distribución privada. Conserva las carpetas `projects` y `data` con documentos, PDF, plantillas y respaldos. Guarda una copia independiente antes de probarla. El ejecutable aún no tiene firma digital y falta validar el ciclo completo en Windows limpio.
+> **Desinstalar la Beta 5 elimina la base local**, incluidas las cuentas y los volúmenes de la distribución privada. Conserva las carpetas `projects` y `data` con documentos, PDF, plantillas y respaldos. Guarda una copia independiente antes de probarla. El ejecutable aún no tiene firma digital y falta validar el ciclo completo en Windows limpio.
 
 ### <a name="docker"></a>Instalación manual con Docker
 

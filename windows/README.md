@@ -2,9 +2,9 @@
 
 Versión de prueba para Windows 11 x64 actualizado, con virtualización habilitada, disco NTFS local e Internet. El instalador se ejecuta desde la cuenta de Windows que usará el editor. Puede pedir elevación para habilitar WSL2. No requiere que el usuario instale Docker Desktop, Kiri, Git ni Python.
 
-## Instalar la Beta 4
+## Instalar la Beta 5
 
-[Descarga directa para Windows 11 x64](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.4/LaTeX-Local-Setup.exe) · [Comprobar SHA-256](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.4/SHA256SUMS.txt)
+[Descarga directa para Windows 11 x64](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.5/LaTeX-Local-Setup.exe) · [Comprobar SHA-256](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.5/SHA256SUMS.txt)
 
 1. Abre `LaTeX-Local-Setup.exe`. Elige **Español** o **English** por separado para el asistente y para la aplicación. Windows controla el idioma de sus propios permisos. El ejecutable no cuenta aún con firma Authenticode.
 2. Selecciona una carpeta vacía fuera de OneDrive o la carpeta original si vas a actualizar. Reserva espacio para TeX Live, los contenedores y tus documentos.
@@ -21,9 +21,18 @@ El acceso directo **LaTeX Local** arranca la distribución privada y espera a qu
 | `data` | Plantillas y datos auxiliares, incluidos los respaldos de la aplicación. |
 | `SistemaWSL/ext4.vhdx` | Ubuntu, Kiri, PostgreSQL, cuentas, configuración y volúmenes. |
 
+## Cambiar la carpeta de proyectos
+
+1. Guarda y cierra los documentos en todos los equipos. Haz una copia de seguridad independiente.
+2. En el equipo Windows de la instalación, entra con la cuenta dueña y abre **Ajustes → Carpeta de proyectos → Cambiar carpeta de proyectos**. Permite que el navegador abra LaTeX Local.
+3. Elige una carpeta NTFS local vacía fuera de la instalación y de las carpetas de origen. Reserva espacio para una copia completa de `projects` y `data`. Confirma las rutas.
+4. Espera a que el asistente detenga los servicios, copie y verifique los archivos con SHA-256 y compruebe los montajes del editor, el motor y el worker. Abre un proyecto y verifica su historial.
+
+Los originales quedan como respaldo y dejan de sincronizarse. Si falla el cambio, el asistente intenta restaurar la ruta anterior. Si falta el disco activo, vuelve a conectarlo antes de abrir la aplicación. Conserva la carpeta original de instalación y su disco conectado porque `SistemaWSL` y PostgreSQL permanecen allí. Las carpetas externas vinculadas mantienen sus rutas.
+
 ## Actualizar conservando cuentas y documentos
 
-En la Beta 2 o 3, abre el acceso directo y selecciona **Actualizar** para instalar la Beta 4. Si tienes la Beta 1, ejecuta la Beta 4 directamente sobre la carpeta original. **No desinstales para actualizar.** Desde la Beta 2 se consulta el catálogo de versiones de GitHub al abrir el acceso directo. La consulta solo envía la versión del lanzador y los datos habituales de una petición HTTPS. Sin conexión puedes seguir trabajando con la versión instalada.
+En las betas 2, 3 y 4, abre el acceso directo y selecciona **Actualizar** para instalar la Beta 5. Si tienes la Beta 1, ejecuta la Beta 5 directamente sobre la carpeta original. **No desinstales para actualizar.** Desde la Beta 2 se consulta el catálogo de versiones de GitHub al abrir el acceso directo. La consulta solo envía la versión del lanzador y los datos habituales de una petición HTTPS. Sin conexión puedes seguir trabajando con la versión instalada.
 
 Al aparecer una versión más reciente, guarda los documentos abiertos y elige **Actualizar** o **Más tarde**. El lanzador comprueba el SHA-256 publicado por GitHub, reinicia los servicios privados, verifica la web y sustituye el lanzador. Una descarga que no se puede verificar no se ejecuta. Se limpian las descargas temporales y las cachés de construcción del motor privado. Una descarga manual guardada por el usuario queda bajo su control.
 
