@@ -21,6 +21,7 @@ from compiler import compile_latex, compile_latex_stream
 from projects import ProjectManager, draft_context
 import reviews
 from safety import atomic_write, ConflictError, TEXT_EXTENSIONS
+from suggestions import suggestions
 from references import inspect as inspect_references, add as add_reference, ensure_bibliography
 from doi_lookup import lookup as lookup_doi, LookupError as DoiLookupError
 from bibliography_order import preview as preview_bibliography, organize as organize_bibliography
@@ -865,6 +866,14 @@ async def file_state(name: str, file: str):
         return dict(revision='missing', content='', exists=False)
     data = path.read_bytes()
     return dict(revision=digest(data), content=data.decode('utf-8') if path.suffix.lower() in TEXT_EXTENSIONS else f'[Archivo binario: {len(data):,} bytes]', exists=True)
+
+
+@app.get('/api/projects/{name}/references/suggestions')
+async def reference_suggestions(name: str):
+    store = project_manager.store(name)
+    main_file = project_manager.get_config(name)['main_file']
+    result = await asyncio.to_thread(suggestions, store, main_file, project_manager.search_paths(name))
+    return result
 
 
 @app.get('/api/projects/{name}/references')

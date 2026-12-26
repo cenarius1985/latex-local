@@ -10,7 +10,8 @@ const commands = [
   'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'varepsilon', 'zeta', 'eta', 'theta', 'vartheta', 'iota', 'kappa', 'lambda', 'mu', 'nu', 'xi', 'pi', 'rho', 'sigma', 'tau', 'upsilon', 'phi', 'varphi', 'chi', 'psi', 'omega',
   'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Upsilon', 'Phi', 'Psi', 'Omega',
   'section{}', 'subsection{}', 'subsubsection{}', 'chapter{}', 'paragraph{}', 'caption{}', 'footnote{}',
-  'cite{}', 'citep{}', 'citet{}', 'ref{}', 'eqref{}', 'autoref{}', 'label{}', 'begin{}', 'end{}',
+  'cite{}', 'citep{}', 'citet{}', 'parencite{}', 'textcite{}', 'autocite{}', 'nocite{}', 'citeauthor{}', 'citeyear{}', 'footcite{}',
+  'pageref{}', 'nameref{}', 'cref{}', 'Cref{}', 'subref{}', 'vref{}', 'cpageref{}', 'ref{}', 'eqref{}', 'autoref{}', 'label{}', 'begin{}', 'end{}',
   'includegraphics[width=\\linewidth]{}', 'input{}', 'include{}', 'item', 'centering', 'noindent', 'smallskip', 'medskip', 'bigskip',
 ].map((x) => '\\' + x);
 

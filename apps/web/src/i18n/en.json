@@ -1222,5 +1222,19 @@
   "Limpiar archivados exclusivos de esta página": "Delete exclusive archived papers on this page",
   "Proyectos asociados": "Linked projects",
   "Puedes elegir varios. El artículo se archiva cuando todos sus proyectos están archivados.": "Select one or more. The paper is archived when all linked projects are archived.",
-  " (archivado)": " (archived)"
+  " (archivado)": " (archived)",
+  "No se pudieron leer las fuentes. Abre Referencias para revisarlas.": "Could not read the sources. Open References to check them.",
+  "Buscando referencias…": "Looking up references…",
+  "No se pudo leer el índice. Reintenta con Ctrl+Espacio.": "Could not read index. Retry with Ctrl+Space.",
+  "Índice parcial. Revisa las fuentes en Referencias.": "Partial index. Check sources in References.",
+  "Sin bibliografía. Abre Referencias para añadirla.": "No bibliography. Open References to add one.",
+  "Clave duplicada": "Duplicate key",
+  "Figura": "Figure",
+  "Ecuación": "Equation",
+  "Sección": "Section",
+  "Capítulo": "Chapter",
+  "Etiqueta": "Label",
+  "Referencia": "Reference",
+  "Archivo": "File",
+  "Nueva etiqueta": "New label"
 }

@@ -1,4 +1,5 @@
 'use client';
+import { useSugerencias } from './sugerencias';
 import { useIdioma } from '@/i18n/Idioma';
 
 import { useEquipo, Avatares, Revisiones } from './Revisiones';
@@ -10,12 +11,11 @@ import { EditorView, keymap } from '@codemirror/view';
 import { EditorState, type Extension } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
-import { autocompletion, closeBrackets, closeBracketsKeymap, type CompletionContext } from '@codemirror/autocomplete';
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { lineNumbers, highlightActiveLine } from '@codemirror/view';
 import { StreamLanguage } from '@codemirror/language';
 import { stex } from '@codemirror/legacy-modes/mode/stex';
-import { plan as planDeAcentos, hints as sugerenciasLatex } from '@latex-local/latex-logic';
-import type { Completion } from '@codemirror/autocomplete';
+import { plan as planDeAcentos } from '@latex-local/latex-logic';
 import type { PlanAcentos } from './tipos';
 import { aplicarGuardado, encolarGuardado, interpretarGuardado, type ColaDeGuardado, type DocAbierto, type ResultadoGuardado } from './guardado';
 import ArbolArchivos, { type Entrada } from './ArbolArchivos';
@@ -98,51 +98,7 @@ const extensiones: Extension[] = [
   EditorView.lineWrapping,
   keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
   StreamLanguage.define(stex),
-  autocompletion({ override: [fuente] }),
 ];
-
-// Autocompletado con la lógica portada del proyecto original (latex-logic).
-function fuente(contexto: CompletionContext) {
-  const linea = contexto.state.doc.lineAt(contexto.pos);
-  const antes = linea.text.slice(0, contexto.pos - linea.from);
-  const m = antes.match(/\\([A-Za-z]*)$/);
-  if (!m) return null;
-  const inicio = contexto.pos - m[0].length;
-  const fino = contexto.matchBefore(/\\[A-Za-z]*/);
-  if (!fino) return null;
-  const cmFalso = {
-    text: linea.text,
-    cursor: contexto.pos - linea.from,
-    somethingSelected: () => false,
-    getCursor: () => ({ line: 0, ch: contexto.pos - linea.from }),
-    getLine: () => linea.text,
-    getTokenAt: () => ({ type: null }),
-    getOption: () => false,
-  };
-  const resultado = sugerenciasLatex(cmFalso as never);
-  if (!resultado.list.length) return null;
-  const desde = linea.from + resultado.from.ch;
-  const hasta = linea.from + resultado.to.ch;
-  const opciones: Completion[] = resultado.list.map((item) => ({
-    label: item.text,
-    type: 'keyword',
-    apply: (vista, _c, de, a) => {
-      // Inserta el comando completo reutilizando la lógica del port.
-      const texto = item.text;
-      const offset = texto.indexOf('{}');
-      vista.dispatch({
-        changes: { from: de, to: a, insert: texto },
-        selection: { anchor: de + (offset >= 0 ? offset + 1 : texto.length) },
-      });
-    },
-  }));
-  return {
-    from: desde,
-    to: Math.max(desde, Math.min(hasta, contexto.pos)),
-    options: opciones,
-    validFor: /^\\[A-Za-z]*$/,
-  };
-}
 
 export default function Editor(props: { nombre: string; limitado?: boolean; revision?: boolean }) {
   const { tr } = useIdioma();
@@ -169,7 +125,7 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
   const [conflicto, setConflicto] = useState<{ ruta: string; borrador: string; servidor: string; revision: string } | null>(null);
   const [planAcentos, setPlanAcentos] = useState<PlanAcentos | null>(null);
   const [aviso, setAviso] = useState<{ mensaje: string; tipo: 'error' | 'ok' } | null>(null);
-  const [config, setConfig] = useState<{ engine: string; mode: string; main_file: string } | null>(null);
+  const [config, setConfig] = useState<{ engine: string; mode: string; main_file: string; search_paths?: string[] } | null>(null);
   const [politica, setPolitica] = useState('apagado');
   // Vista previa en vivo: al guardar, el PDF se recompila solo en segundo
   // plano sin bloquear la edición (compilación con espera +cola).
@@ -236,10 +192,10 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
       // subcarpeta (archivoInicial).
       const [lista, cfg] = await Promise.all([
         api<Entrada[]>(`/api/motor/projects/${proyectoCod}/files?folders=true`),
-        api<Record<string, string>>(`/api/motor/projects/${proyectoCod}/config`),
+        api<NonNullable<typeof config>>(`/api/motor/projects/${proyectoCod}/config`),
       ]);
       setArchivos(lista);
-      setConfig({ engine: cfg.engine as string, mode: cfg.mode as string, main_file: cfg.main_file as string });
+      setConfig(cfg);
       const listaProyectos = await api<{ proyectos: Array<{ nombre: string; auto_commit: string }> }>('/api/proyectos');
       setPolitica(listaProyectos.proyectos.find((p) => p.nombre === nombre)?.auto_commit ?? 'apagado');
     } catch (error) {
@@ -989,6 +945,9 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
     const state = vistas.current[actual]?.state;
     return state ? state.doc.lineAt(state.selection.main.head).number : 0;
   });
+  const bloqueado = equipo.role === 'lector' || (!!props.revision && !equipo.role);
+  const sugerencias = useSugerencias(proyectoCod, actual, config?.main_file ?? 'main.tex',
+    archivos, docsRef, bloqueado, equipo.role, equipo.user, config?.search_paths);
   const columnas =
     vista === 'pdf'
       ? 'minmax(0, 1fr)'
@@ -1160,6 +1119,9 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
             className={`${vista === 'pdf' ? 'hidden' : ''} h-[68vh] min-w-0 rounded-2xl bg-white p-3 shadow-xl shadow-shadow-500 dark:!bg-navy-700 dark:shadow-none xl:h-auto`}
           >
             <div className="mb-2 flex gap-1 overflow-x-auto">
+              {sugerencias.status && <span role="status" className="max-w-full shrink-0 truncate text-xs text-navy-700 dark:text-white">
+                <Link className="underline" title={sugerencias.status} href={`/proyectos/${proyectoCod}/referencias`}>{sugerencias.status}</Link>
+              </span>}
               {abiertas.map((ruta) => (
                 <button
                   key={ruta}
@@ -1193,11 +1155,11 @@ export default function Editor(props: { nombre: string; limitado?: boolean; revi
                 cambiar={valor => alCambiar(actual, valor)} />
             ) : docActual ? (
               <CodeMirror
-                readOnly={equipo.role === 'lector'}
+                readOnly={bloqueado}
                 key={actual}
                 value={docActual.contenido}
                 height="calc(100% - 2.5rem)"
-                extensions={[...extensiones, EditorView.updateListener.of((v) => {
+                extensions={[...extensiones, ...sugerencias.extensions, EditorView.updateListener.of((v) => {
                   if (v.selectionSet || v.docChanged) {
                     const sel = v.state.selection.main;
                     if (!sel.empty) {

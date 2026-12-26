@@ -5,3 +5,4 @@ export * from './latex-completion';
 export * from './pdf-source-sync';
 export * from './unused-labels';
 export * from './version-diff';
+export * from './reference-search';

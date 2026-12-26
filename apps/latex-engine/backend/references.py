@@ -108,12 +108,15 @@ def bib_comments(text):
     return ''.join(chars)
 
 
+_ENTRY_START = re.compile(r'@([A-Za-z]+)\s*([({])')
+
+
 def parse_bib(text):
     clean=bib_comments(text); entries=[];pos=0
     while True:
-        match=re.search(r'@([A-Za-z]+)\s*([({])', clean[pos:])
+        match=_ENTRY_START.search(clean, pos)
         if not match:break
-        start=pos+match.start(); opening=pos+match.end()-1
+        start=match.start(); opening=match.end()-1
         body,end=group(clean,opening,match[2]);kind=match[1].lower()
         if kind not in {'comment','string','preamble'}:
             if ',' not in body:raise ValueError('Entrada BibTeX sin campos.')
@@ -199,7 +202,7 @@ def _expand_path(value, macros):
     return None
 
 
-def source_graph(store, main, search_paths=()):
+def source_graph(store, main, search_paths=(), *, reader=None, issues=None):
     carpetas = [Path(main).parent] + [Path(ruta) for ruta in search_paths]
     sources, macros = {}, {}
 
@@ -209,7 +212,7 @@ def source_graph(store, main, search_paths=()):
         if rel in sources:
             return
         sources[rel] = ''  # cortar ciclos de inclusión
-        text = comments(path.read_text())
+        text = reader(rel) if reader else comments(path.read_text())
         parts, stack, active, pos = [], [], True, 0
         for token in _SOURCE_TOKEN.finditer(text):
             segment = text[pos:token.start()]
@@ -240,16 +243,28 @@ def source_graph(store, main, search_paths=()):
                     value = value[:token.start('bib') - token.start()] + expanded + '}'
             elif token['file']:
                 name = _expand_path(token['file'].strip(), macros)
+                if not name and issues is not None:
+                    issues.add(rel)
+                if name and issues is not None and name.strip() in ('.', '/', '..'):
+                    issues.add(rel)
+                    continue
                 if name:
                     child = Path(name)
+                    if not child.name:
+                        continue
                     if not child.suffix:
                         child = child.with_suffix('.tex')
                     try:
                         hijo = _resolver(store, child, [Path(rel).parent] + carpetas)
                         if store.path(hijo).is_file():
                             visit(hijo)
-                    except ValueError:
-                        pass  # nunca seguir rutas fuera del proyecto
+                        elif issues is not None:
+                            issues.add(rel)
+                    except (OSError, ValueError, RecursionError) as exc:
+                        if issues is not None:
+                            issues.add(rel)
+                        elif not isinstance(exc, ValueError):
+                            raise
             parts.append(value)
         if active:
             parts.append(text[pos:])
