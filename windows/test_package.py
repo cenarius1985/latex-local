@@ -34,6 +34,12 @@ with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(ZIP) as package:
     assert "apps/web/src/i18n/en.json" in package.namelist()
     assert "apps/web/src/i18n/api.en.json" in package.namelist()
     assert "apps/latex-engine/backend/errores.en.json" in package.namelist()
+    for source in ("apps/latex-engine/backend/suggestions.py",
+                   "apps/web/src/features/editor/sugerencias.ts",
+                   "packages/latex-logic/src/reference-search.ts"):
+        assert package.read(source).decode().replace("\r\n", "\n") == (WINDOWS.parent / source).read_text(encoding="utf-8")
+    assert b"/references/suggestions" in package.read("apps/latex-engine/backend/main.py")
+    assert b"useSugerencias(" in package.read("apps/web/src/features/editor/Editor.tsx")
     assert b"LATEX_LANGUAGE" in package.read("docker-compose.yml")
     package.extractall(app)
     first = check_setup(app)

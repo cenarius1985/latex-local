@@ -2,9 +2,11 @@
 
 Versión de prueba para Windows 11 x64 actualizado, con virtualización habilitada, disco NTFS local e Internet. El instalador se ejecuta desde la cuenta de Windows que usará el editor. Puede pedir elevación para habilitar WSL2. No requiere que el usuario instale Docker Desktop, Kiri, Git ni Python.
 
-## Instalar la Beta 5
+## Instalar la Beta 6
 
-[Descarga directa para Windows 11 x64](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.5/LaTeX-Local-Setup.exe) · [Comprobar SHA-256](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.5/SHA256SUMS.txt)
+El editor busca citas (`\cite{`), etiquetas (`\ref{` y `\eqref{`) e imágenes (`\includegraphics{`) dentro del proyecto. Si el menú se cierra, pulsa **Ctrl + Espacio** para volver a abrirlo.
+
+[Descarga directa para Windows 11 x64](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.6/LaTeX-Local-Setup.exe) · [Comprobar SHA-256](https://github.com/cenarius1985/latex-local/releases/download/windows-v2.0.0-beta.6/SHA256SUMS.txt)
 
 1. Abre `LaTeX-Local-Setup.exe`. Elige **Español** o **English** por separado para el asistente y para la aplicación. Windows controla el idioma de sus propios permisos. El ejecutable no cuenta aún con firma Authenticode.
 2. Selecciona una carpeta vacía fuera de OneDrive o la carpeta original si vas a actualizar. Reserva espacio para TeX Live, los contenedores y tus documentos.
@@ -32,7 +34,7 @@ Los originales quedan como respaldo y dejan de sincronizarse. Si falla el cambio
 
 ## Actualizar conservando cuentas y documentos
 
-En las betas 2, 3 y 4, abre el acceso directo y selecciona **Actualizar** para instalar la Beta 5. Si tienes la Beta 1, ejecuta la Beta 5 directamente sobre la carpeta original. **No desinstales para actualizar.** Desde la Beta 2 se consulta el catálogo de versiones de GitHub al abrir el acceso directo. La consulta solo envía la versión del lanzador y los datos habituales de una petición HTTPS. Sin conexión puedes seguir trabajando con la versión instalada.
+En las betas 2, 3, 4 y 5, abre el acceso directo y selecciona **Actualizar** para instalar la Beta 6. Si tienes la Beta 1, ejecuta la Beta 6 directamente sobre la carpeta original. **No desinstales para actualizar.** Desde la Beta 2 se consulta el catálogo de versiones de GitHub al abrir el acceso directo. La consulta solo envía la versión del lanzador y los datos habituales de una petición HTTPS. Sin conexión puedes seguir trabajando con la versión instalada.
 
 Al aparecer una versión más reciente, guarda los documentos abiertos y elige **Actualizar** o **Más tarde**. El lanzador comprueba el SHA-256 publicado por GitHub, reinicia los servicios privados, verifica la web y sustituye el lanzador. Una descarga que no se puede verificar no se ejecuta. Se limpian las descargas temporales y las cachés de construcción del motor privado. Una descarga manual guardada por el usuario queda bajo su control.
 
